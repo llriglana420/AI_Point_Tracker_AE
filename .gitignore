@@ -18,6 +18,9 @@ cep/weights/
 runtime/
 *.log
 
+# Internal planning documents (kept locally only).
+/AI_Point_Tracker_roadmap.pdf
+
 # Generated QA previews and local working scripts.
 pdf-qa/
 working files/
