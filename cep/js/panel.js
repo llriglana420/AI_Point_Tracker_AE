@@ -1,0 +1,896 @@
+(function () {
+  "use strict";
+
+  var csInterface = window.CSInterface ? new CSInterface() : null;
+  var isCEP = !!window.__adobe_cep__;
+  var node = null;
+
+  var state = {
+    context: null,
+    point: null,
+    result: null,
+    resultPath: null,
+    process: null,
+    cancelRequested: false,
+    currentFrame: 0,
+    extensionPath: "",
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+    isPanning: false,
+    panStartX: 0,
+    panStartY: 0,
+    panOriginX: 0,
+    panOriginY: 0,
+    direction: "both",
+    language: localStorage.getItem("aipt.language") === "en" ? "en" : "ru",
+    messageKey: "ready",
+    messageType: "",
+    messageParams: {}
+  };
+
+  var elements = {};
+
+  function byId(id) {
+    return document.getElementById(id);
+  }
+
+  function clamp(value, minimum, maximum) {
+    return Math.max(minimum, Math.min(maximum, value));
+  }
+
+  function t(key, params) {
+    return window.AIPT_I18N.t(state.language, key, params);
+  }
+
+  function setMessage(key, type, params) {
+    state.messageKey = key;
+    state.messageType = type || "";
+    state.messageParams = params || {};
+    elements.message.textContent = t(key, params);
+    elements.message.className = "message" + (type ? " is-" + type : "");
+  }
+
+  function setRawMessage(text, type) {
+    state.messageKey = null;
+    state.messageType = type || "";
+    state.messageParams = {};
+    elements.message.textContent = text;
+    elements.message.className = "message" + (type ? " is-" + type : "");
+  }
+
+  function applyLanguage(language) {
+    state.language = language === "en" ? "en" : "ru";
+    localStorage.setItem("aipt.language", state.language);
+    document.documentElement.lang = state.language;
+    document.querySelectorAll("[data-i18n]").forEach(function (element) {
+      element.textContent = t(element.getAttribute("data-i18n"));
+    });
+    document.querySelectorAll("[data-i18n-html]").forEach(function (element) {
+      element.innerHTML = t(element.getAttribute("data-i18n-html"));
+    });
+    document.querySelectorAll("[data-i18n-title]").forEach(function (element) {
+      element.title = t(element.getAttribute("data-i18n-title"));
+    });
+    document.querySelectorAll("[data-i18n-aria]").forEach(function (element) {
+      element.setAttribute("aria-label", t(element.getAttribute("data-i18n-aria")));
+    });
+    elements.languageButtons.forEach(function (button) {
+      button.classList.toggle("is-active", button.getAttribute("data-language") === state.language);
+    });
+    updateSourceDisplay();
+    updatePointDisplay();
+    updateEmptyPrompt();
+    updateButtons();
+    if (state.messageKey) setMessage(state.messageKey, state.messageType, state.messageParams);
+  }
+
+  function setProgress(percent, visible, indeterminate) {
+    var value = clamp(Number(percent) || 0, 0, 100);
+    elements.progressWrap.classList.toggle("is-visible", visible !== false);
+    elements.progressWrap.classList.toggle("is-indeterminate", !!indeterminate);
+    elements.progressBar.style.width = indeterminate ? "35%" : value + "%";
+    elements.progressLabel.textContent = indeterminate ? "…" : Math.round(value) + "%";
+  }
+
+  function getNode() {
+    if (node) return node;
+    var nodeRequire = null;
+    if (window.cep_node && typeof window.cep_node.require === "function") {
+      nodeRequire = window.cep_node.require;
+    } else if (typeof window.require === "function") {
+      nodeRequire = window.require;
+    }
+    if (!nodeRequire) return null;
+    var childProcess = nodeRequire("child_process");
+    node = {
+      fs: nodeRequire("fs"),
+      os: nodeRequire("os"),
+      path: nodeRequire("path"),
+      process: nodeRequire("process"),
+      spawn: childProcess.spawn
+    };
+    return node;
+  }
+
+  function evalHost(call) {
+    return new Promise(function (resolve, reject) {
+      if (!csInterface || !isCEP) {
+        reject(new Error(t("hostUnavailable")));
+        return;
+      }
+      csInterface.evalScript(call, function (response) {
+        try {
+          var result = JSON.parse(response);
+          resolve(result);
+        } catch (error) {
+          reject(new Error(t("hostUnexpected", {response: response})));
+        }
+      });
+    });
+  }
+
+  function pathToFileURL(filePath) {
+    var normalized = String(filePath).replace(/\\/g, "/");
+    var prefix = "file:///";
+    if (normalized.indexOf("//") === 0) {
+      prefix = "file://";
+      normalized = normalized.slice(2);
+    }
+    return prefix + normalized.split("/").map(function (part) {
+      return encodeURIComponent(part).replace(/%3A/gi, ":");
+    }).join("/");
+  }
+
+  function formatTime(seconds, fps) {
+    var safeSeconds = Math.max(0, seconds || 0);
+    var whole = Math.floor(safeSeconds);
+    var minutes = Math.floor(whole / 60);
+    var secs = whole % 60;
+    var frames = Math.floor((safeSeconds - whole) * fps + 0.0001);
+    function pad(value) { return value < 10 ? "0" + value : String(value); }
+    return pad(minutes) + ":" + pad(secs) + ":" + pad(frames);
+  }
+
+  function minFrame() {
+    if (!state.context) return 0;
+    return typeof state.context.sourceTrimInFrame === "number" ? state.context.sourceTrimInFrame : 0;
+  }
+
+  function maxFrame() {
+    if (!state.context) return 0;
+    var lastFrame = typeof state.context.sourceTrimOutFrameExclusive === "number" ?
+      state.context.sourceTrimOutFrameExclusive : state.context.sourceFrameCount;
+    return Math.max(minFrame(), lastFrame - 1);
+  }
+
+  function updateSourceDisplay() {
+    if (state.context) {
+      var context = state.context;
+      elements.layerName.textContent = context.layerName;
+      elements.compName.textContent = context.compName + " · " + context.sourceName;
+      elements.sourceMeta.textContent = t("sourceMeta", {
+        width: context.sourceWidth,
+        height: context.sourceHeight,
+        fps: Number(context.sourceFrameRate.toFixed(3)),
+        min: minFrame(),
+        max: maxFrame(),
+        count: maxFrame() - minFrame() + 1
+      });
+    } else {
+      elements.layerName.textContent = t("noLayer");
+      elements.compName.textContent = t("selectLayer");
+      elements.sourceMeta.textContent = t("sourceMetaEmpty");
+    }
+  }
+
+  function updatePointDisplay() {
+    if (state.point) {
+      elements.pointLabel.textContent = t("pointCoordinates", {
+        x: state.point.x.toFixed(1),
+        y: state.point.y.toFixed(1),
+        frame: state.point.frame
+      });
+    } else {
+      elements.pointLabel.textContent = t("pointNotSet");
+    }
+  }
+
+  function updateEmptyPrompt() {
+    var hasDecodeError = state.context && elements.video.getAttribute("src") &&
+      elements.videoStage.classList.contains("is-empty");
+    elements.emptyState.innerHTML = '<span class="empty-icon">' + (hasDecodeError ? "!" : "⌖") +
+      '</span><span>' + t(hasDecodeError ? "decodeErrorPrompt" : "emptyPrompt") + "</span>";
+  }
+
+  function updateButtons() {
+    var ready = !!state.context;
+    var running = !!state.process;
+    elements.playButton.disabled = !ready || running;
+    elements.previousButton.disabled = !ready || running;
+    elements.nextButton.disabled = !ready || running;
+    elements.frameSlider.disabled = !ready || running;
+    elements.clearPointButton.disabled = !state.point || running;
+    elements.trackButton.disabled = !state.point || !ready;
+    var directionKeys = {
+      backward: "trackBackward",
+      forward: "trackForward",
+      both: "trackBoth"
+    };
+    elements.trackButton.textContent = running ? t("cancelTracking") : t(directionKeys[state.direction]);
+    elements.trackButton.classList.toggle("is-running", running);
+    elements.directionButtons.forEach(function (button) {
+      var active = button.getAttribute("data-direction") === state.direction;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      button.disabled = running;
+    });
+    elements.applyButton.disabled = !state.result || running;
+    elements.refreshButton.disabled = running;
+  }
+
+  function updateTimeUI() {
+    var fps = state.context ? state.context.sourceFrameRate : 25;
+    var time = (state.currentFrame - minFrame()) / fps;
+    elements.frameLabel.textContent = state.context ? String(state.currentFrame - minFrame()) : "—";
+    elements.timeLabel.textContent = formatTime(time, fps);
+    elements.frameSlider.value = String(state.currentFrame);
+    drawOverlay();
+  }
+
+  function setCurrentFrame(frame, pause) {
+    if (!state.context) return;
+    if (pause !== false && !elements.video.paused) elements.video.pause();
+    state.currentFrame = clamp(Math.round(frame), minFrame(), maxFrame());
+    var targetTime = state.currentFrame / state.context.sourceFrameRate + 0.00001;
+    if (Math.abs(elements.video.currentTime - targetTime) > 0.00002) {
+      elements.video.currentTime = targetTime;
+    }
+    updateTimeUI();
+  }
+
+  function resizeVideoStage() {
+    var availableWidth = Math.min(elements.viewerSection.clientWidth || 512, 512);
+    if (!state.context) {
+      elements.videoStage.style.width = availableWidth + "px";
+      elements.videoStage.style.height = Math.min(220, availableWidth) + "px";
+      applyZoom();
+      return;
+    }
+    var scale = Math.min(
+      availableWidth / state.context.sourceWidth,
+      512 / state.context.sourceHeight
+    );
+    var width = Math.max(1, Math.round(state.context.sourceWidth * scale));
+    var height = Math.max(1, Math.round(state.context.sourceHeight * scale));
+    elements.videoStage.style.width = width + "px";
+    elements.videoStage.style.height = height + "px";
+    applyZoom();
+  }
+
+  function applyZoom() {
+    var rect = elements.videoStage.getBoundingClientRect();
+    var minimumPanX = Math.min(0, rect.width - rect.width * state.zoom);
+    var minimumPanY = Math.min(0, rect.height - rect.height * state.zoom);
+    state.panX = clamp(state.panX, minimumPanX, 0);
+    state.panY = clamp(state.panY, minimumPanY, 0);
+    var transform = "translate(" + state.panX + "px," + state.panY + "px) scale(" + state.zoom + ")";
+    elements.video.style.transform = transform;
+    elements.overlay.style.transform = transform;
+    elements.resetZoomButton.textContent = Math.round(state.zoom * 100) + "%";
+  }
+
+  function resetZoom() {
+    state.zoom = 1;
+    state.panX = 0;
+    state.panY = 0;
+    applyZoom();
+  }
+
+  function handleVideoWheel(event) {
+    if (!state.context || elements.videoStage.classList.contains("is-empty")) return;
+    if (event.target === elements.resetZoomButton) return;
+    event.preventDefault();
+    var rect = elements.videoStage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    var delta = event.deltaY;
+    if (event.deltaMode === 1) delta *= 16;
+    if (event.deltaMode === 2) delta *= rect.height;
+    var nextZoom = clamp(state.zoom * Math.exp(-delta * 0.0015), 1, 8);
+    if (Math.abs(nextZoom - state.zoom) < 0.0001) return;
+
+    var pointerX = event.clientX - rect.left;
+    var pointerY = event.clientY - rect.top;
+    var sourceDisplayX = (pointerX - state.panX) / state.zoom;
+    var sourceDisplayY = (pointerY - state.panY) / state.zoom;
+    state.panX = pointerX - sourceDisplayX * nextZoom;
+    state.panY = pointerY - sourceDisplayY * nextZoom;
+    state.zoom = nextZoom;
+    applyZoom();
+  }
+
+  function handlePanStart(event) {
+    if (event.button !== 1 || !state.context || state.process) return;
+    if (elements.videoStage.classList.contains("is-empty")) return;
+    event.preventDefault();
+    event.stopPropagation();
+    state.isPanning = true;
+    state.panStartX = event.clientX;
+    state.panStartY = event.clientY;
+    state.panOriginX = state.panX;
+    state.panOriginY = state.panY;
+    elements.videoStage.classList.add("is-panning");
+  }
+
+  function handlePanMove(event) {
+    if (!state.isPanning) return;
+    event.preventDefault();
+    state.panX = state.panOriginX + event.clientX - state.panStartX;
+    state.panY = state.panOriginY + event.clientY - state.panStartY;
+    applyZoom();
+  }
+
+  function handlePanEnd(event) {
+    if (!state.isPanning) return;
+    if (event && event.type === "mouseup" && event.button !== 1) return;
+    state.isPanning = false;
+    elements.videoStage.classList.remove("is-panning");
+  }
+
+  function drawCircle(x, y, color, radius) {
+    var canvas = elements.overlay;
+    var context = canvas.getContext("2d");
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fillStyle = color;
+    context.fill();
+    context.lineWidth = Math.max(1.5, canvas.width / 480);
+    context.strokeStyle = "rgba(255,255,255,0.95)";
+    context.stroke();
+  }
+
+  function drawOverlay() {
+    if (!state.context) return;
+    var canvas = elements.overlay;
+    var width = state.context.sourceWidth;
+    var height = state.context.sourceHeight;
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    var context = canvas.getContext("2d");
+    context.clearRect(0, 0, width, height);
+
+    if (state.result) {
+      var track = state.result.tracks[0];
+      var positions = track.positions;
+      var occluded = track.occluded || [];
+      var relativeFrame = state.currentFrame - state.result.start_frame;
+      var i;
+      context.beginPath();
+      var penDown = false;
+      for (i = 0; i < positions.length; i++) {
+        if (occluded[i]) {
+          penDown = false;
+          continue;
+        }
+        if (!penDown) {
+          context.moveTo(positions[i][0], positions[i][1]);
+          penDown = true;
+        } else {
+          context.lineTo(positions[i][0], positions[i][1]);
+        }
+      }
+      context.lineWidth = Math.max(2, width / 320);
+      context.lineCap = "round";
+      context.lineJoin = "round";
+      context.strokeStyle = "rgba(29,98,219,0.82)";
+      context.stroke();
+
+      if (relativeFrame >= 0 && relativeFrame < positions.length && !occluded[relativeFrame]) {
+        drawCircle(
+          positions[relativeFrame][0],
+          positions[relativeFrame][1],
+          "#59d6a3",
+          Math.max(5, width / 150)
+        );
+      }
+    } else if (state.point) {
+      drawCircle(state.point.x, state.point.y, "#1d62db", Math.max(5, width / 150));
+      context.beginPath();
+      var cross = Math.max(10, width / 80);
+      context.moveTo(state.point.x - cross, state.point.y);
+      context.lineTo(state.point.x + cross, state.point.y);
+      context.moveTo(state.point.x, state.point.y - cross);
+      context.lineTo(state.point.x, state.point.y + cross);
+      context.lineWidth = Math.max(1.5, width / 500);
+      context.strokeStyle = "rgba(255,255,255,0.85)";
+      context.stroke();
+    }
+  }
+
+  function setDirection(direction) {
+    if (state.process || ["backward", "forward", "both"].indexOf(direction) === -1) return;
+    if (state.direction === direction) return;
+    state.direction = direction;
+    clearResult();
+    updateButtons();
+  }
+
+  function clearResult() {
+    state.result = null;
+    state.resultPath = null;
+    setProgress(0, false);
+    updateButtons();
+    drawOverlay();
+  }
+
+  function clearPoint() {
+    state.point = null;
+    elements.pointLabel.textContent = t("pointNotSet");
+    clearResult();
+    updateButtons();
+    drawOverlay();
+  }
+
+  function refreshFootage() {
+    if (state.process) return;
+    setMessage("refreshing");
+    evalHost("AIPT_getFootageContext(" + JSON.stringify(state.language) + ");").then(function (context) {
+      if (!context.ok) throw new Error(context.error);
+      state.context = context;
+      state.point = null;
+      state.result = null;
+      state.resultPath = null;
+      state.currentFrame = clamp(context.currentSourceFrame, minFrame(), maxFrame());
+      resizeVideoStage();
+      resetZoom();
+
+      updateSourceDisplay();
+      elements.sourceStatus.classList.add("is-ready");
+      updatePointDisplay();
+      elements.videoStage.classList.remove("is-empty");
+      elements.video.src = pathToFileURL(context.sourcePath);
+      elements.video.load();
+      elements.frameSlider.min = String(minFrame());
+      elements.frameSlider.max = String(maxFrame());
+      elements.frameSlider.value = String(state.currentFrame);
+      setProgress(0, false);
+      setMessage("videoLoaded");
+      updateButtons();
+      updateTimeUI();
+    }).catch(function (error) {
+      state.context = null;
+      state.point = null;
+      state.result = null;
+      resizeVideoStage();
+      resetZoom();
+      updateSourceDisplay();
+      elements.sourceStatus.classList.remove("is-ready");
+      elements.video.pause();
+      elements.video.removeAttribute("src");
+      elements.video.load();
+      elements.videoStage.classList.add("is-empty");
+      updateEmptyPrompt();
+      setRawMessage(error.message, "error");
+      updateButtons();
+      updateTimeUI();
+    });
+  }
+
+  function handleVideoClick(event) {
+    if (!state.context || state.process || elements.videoStage.classList.contains("is-empty")) return;
+    if (!elements.video.paused) elements.video.pause();
+    /* The transformed canvas rect includes both pan and zoom, so this still
+       converts the click directly to original source pixels. */
+    var rect = elements.overlay.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var x = (event.clientX - rect.left) * state.context.sourceWidth / rect.width;
+    var y = (event.clientY - rect.top) * state.context.sourceHeight / rect.height;
+    state.point = {
+      x: clamp(x, 0, state.context.sourceWidth - 1),
+      y: clamp(y, 0, state.context.sourceHeight - 1),
+      frame: state.currentFrame
+    };
+    clearResult();
+    updatePointDisplay();
+    setMessage("pointSet");
+    updateButtons();
+    drawOverlay();
+  }
+
+  function filePathFromURL(api, value) {
+    if (!value) return "";
+    var result = String(value);
+    try {
+      if (result.indexOf("file://") === 0) {
+        result = decodeURIComponent(result.replace(/^file:\/\/\/?/, ""));
+      } else if (result.charAt(0) === "/") {
+        result = decodeURIComponent(result);
+      }
+    } catch (error) {
+      return "";
+    }
+    if (api.process.platform === "win32") {
+      if (/^\/[A-Za-z]:\//.test(result)) result = result.slice(1);
+      result = result.replace(/\//g, "\\");
+    }
+    return result;
+  }
+
+  function locationExtensionPath(api) {
+    if (!window.location || !window.location.pathname) return "";
+    return api.path.dirname(filePathFromURL(api, window.location.pathname));
+  }
+
+  function resolveBackend(api) {
+    var roots = [];
+    var attempts = [];
+    var locationRoot = locationExtensionPath(api);
+    var systemRoot = "";
+    if (csInterface) {
+      systemRoot = filePathFromURL(
+        api,
+        csInterface.getSystemPath(CSInterface.SystemPath.EXTENSION)
+      );
+    }
+    [locationRoot, systemRoot, state.extensionPath].forEach(function (root) {
+      if (root && roots.indexOf(root) === -1) roots.push(root);
+    });
+
+    for (var i = 0; i < roots.length; i++) {
+      var candidate = api.path.join(roots[i], "backend", "tracker.py");
+      attempts.push(candidate);
+      if (api.fs.existsSync(candidate)) {
+        return {root: roots[i], scriptPath: candidate, attempts: attempts};
+      }
+    }
+    return {root: roots[0] || "", scriptPath: "", attempts: attempts};
+  }
+
+  function resolvePython(api) {
+    var configured = elements.pythonPath.value.trim();
+    if (configured) return configured;
+    var candidates = [
+      api.path.join(state.extensionPath, "venv", "Scripts", "python.exe"),
+      api.path.join(state.extensionPath, "venv", "bin", "python"),
+      api.path.join(state.extensionPath, "..", "venv", "Scripts", "python.exe"),
+      api.path.join(state.extensionPath, "..", "venv", "bin", "python")
+    ];
+    for (var i = 0; i < candidates.length; i++) {
+      if (api.fs.existsSync(candidates[i])) return candidates[i];
+    }
+    return api.process.platform === "win32" ? "python" : "python3";
+  }
+
+  function compactStderr(text) {
+    var lines = String(text || "").trim().split(/\r?\n/).filter(function (line) {
+      return line.trim() && line.indexOf("Traceback") === -1;
+    });
+    return lines.slice(-3).join(" ").slice(-900);
+  }
+
+  function runTracking() {
+    if (state.process) {
+      state.cancelRequested = true;
+      state.process.kill();
+      setMessage("stopping");
+      return;
+    }
+    if (!state.point || !state.context) return;
+    var api = getNode();
+    if (!api) {
+      setMessage("nodeUnavailable", "error");
+      return;
+    }
+    var backend = resolveBackend(api);
+    if (!backend.scriptPath) {
+      var checked = backend.attempts.length ? backend.attempts.join(" | ") : t("cepPathMissing");
+      setMessage("backendMissing", "error", {paths: checked});
+      return;
+    }
+    state.extensionPath = backend.root;
+    var scriptPath = backend.scriptPath;
+
+    var outputDir = api.path.join(api.os.tmpdir(), "ai-point-tracker");
+    if (!api.fs.existsSync(outputDir)) api.fs.mkdirSync(outputDir);
+    var outputPath = api.path.join(outputDir, "track-" + Date.now() + ".json");
+    var pythonPath = resolvePython(api);
+    var args = [
+      scriptPath,
+      "--video", state.context.sourcePath,
+      "--points", state.point.x + "," + state.point.y,
+      "--start-frame", String(state.point.frame),
+      "--direction", state.direction,
+      "--trim-start", String(minFrame()),
+      "--trim-end", String(maxFrame() + 1),
+      "--json-out", outputPath,
+      "--no-video",
+      "--res", elements.resolution.value,
+      "--device", elements.device.value,
+      "--lang", state.language
+    ];
+    if (elements.checkpointPath.value.trim()) {
+      args.push("--checkpoint", elements.checkpointPath.value.trim());
+    }
+
+    if (!elements.video.paused) elements.video.pause();
+    clearResult();
+    state.cancelRequested = false;
+    setProgress(0, true, true);
+    setMessage("initializing");
+    updateButtons();
+
+    var child;
+    try {
+      child = api.spawn(pythonPath, args, {
+        cwd: api.path.dirname(scriptPath),
+        windowsHide: true,
+        env: (function () {
+          var environment = {};
+          var key;
+          for (key in api.process.env) environment[key] = api.process.env[key];
+          environment.PYTHONUNBUFFERED = "1";
+          environment.PYTHONIOENCODING = "utf-8";
+          environment.PYTHONUTF8 = "1";
+          return environment;
+        }())
+      });
+    } catch (error) {
+      setMessage("pythonLaunchError", "error", {error: error.message});
+      setProgress(0, false);
+      updateButtons();
+      return;
+    }
+    state.process = child;
+    updateButtons();
+
+    var stdoutBuffer = "";
+    var stderr = "";
+    var backendError = "";
+    var settled = false;
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", function (chunk) {
+      stdoutBuffer += chunk;
+      var lines = stdoutBuffer.split(/\r?\n/);
+      stdoutBuffer = lines.pop();
+      lines.forEach(function (line) {
+        if (!line.trim()) return;
+        var event;
+        try { event = JSON.parse(line); } catch (error) { return; }
+        if (event.type === "video") {
+          setProgress(0, true, true);
+          setMessage("videoPrepared");
+        } else if (event.type === "stage") {
+          setProgress(0, true, event.stage === "initializing");
+          setRawMessage(event.message);
+        } else if (event.type === "progress") {
+          setProgress(event.percent, true);
+          var directionKey = event.direction === "backward" ? "directionBackward" : "directionForward";
+          setMessage("progress", "", {
+            direction: t(directionKey),
+            frame: event.frame,
+            current: event.current,
+            total: event.total
+          });
+        } else if (event.type === "log") {
+          setRawMessage(event.message);
+        } else if (event.type === "error") {
+          backendError = event.message;
+        }
+      });
+    });
+    child.stderr.on("data", function (chunk) {
+      stderr = (stderr + chunk).slice(-12000);
+    });
+    child.on("error", function (error) {
+      if (settled) return;
+      settled = true;
+      state.process = null;
+      setProgress(0, false);
+      setMessage("pythonNotStarted", "error", {error: error.message});
+      updateButtons();
+    });
+    child.on("close", function (code) {
+      if (settled) return;
+      settled = true;
+      state.process = null;
+      updateButtons();
+      if (state.cancelRequested) {
+        state.cancelRequested = false;
+        setProgress(0, false);
+        setMessage("cancelled");
+        return;
+      }
+      if (code !== 0) {
+        setProgress(0, false);
+        var errorDetails = backendError || compactStderr(stderr);
+        if (errorDetails) {
+          setRawMessage(errorDetails, "error");
+        } else {
+          setMessage("pythonExitCode", "error", {code: code});
+        }
+        return;
+      }
+      try {
+        var payload = JSON.parse(api.fs.readFileSync(outputPath, "utf8"));
+        if (!payload.tracks || !payload.tracks.length || !payload.tracks[0].positions.length) {
+          throw new Error(t("emptyResult"));
+        }
+        state.result = payload;
+        state.resultPath = outputPath;
+        setProgress(100, true);
+        setMessage("trackingComplete", "success", {count: payload.tracks[0].positions.length});
+        updateButtons();
+        drawOverlay();
+      } catch (error) {
+        setProgress(0, false);
+        setMessage("resultReadError", "error", {error: error.message});
+      }
+    });
+  }
+
+  function applyToNull() {
+    if (!state.result || !state.resultPath || !state.context || state.process) return;
+    elements.applyButton.disabled = true;
+    setMessage("applying");
+    var contextText = JSON.stringify(state.context);
+    var call = "AIPT_applyTrackToNull(" + JSON.stringify(contextText) + "," +
+      JSON.stringify(state.resultPath) + "," + JSON.stringify(state.language) + ");";
+    evalHost(call).then(function (response) {
+      if (!response.ok) throw new Error(response.error);
+      var messageKey = response.occludedFrames ? "nullCompleteWithOccluded" : "nullComplete";
+      setMessage(messageKey, "success", {
+        name: response.nullName,
+        count: response.keyframes,
+        occluded: response.occludedFrames
+      });
+      updateButtons();
+    }).catch(function (error) {
+      setRawMessage(error.message, "error");
+      updateButtons();
+    });
+  }
+
+  function loadSettings() {
+    elements.pythonPath.value = localStorage.getItem("aipt.pythonPath") || "";
+    elements.checkpointPath.value = localStorage.getItem("aipt.checkpointPath") || "";
+    elements.resolution.value = localStorage.getItem("aipt.resolution") || "512";
+    elements.device.value = localStorage.getItem("aipt.device") || "auto";
+  }
+
+  function saveSettings() {
+    localStorage.setItem("aipt.pythonPath", elements.pythonPath.value.trim());
+    localStorage.setItem("aipt.checkpointPath", elements.checkpointPath.value.trim());
+    localStorage.setItem("aipt.resolution", elements.resolution.value);
+    localStorage.setItem("aipt.device", elements.device.value);
+    setMessage("settingsSaved", "success");
+  }
+
+  function bindEvents() {
+    elements.refreshButton.addEventListener("click", refreshFootage);
+    elements.updateButton.addEventListener("click", function () {
+      setMessage("updateStub");
+    });
+    elements.languageButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        applyLanguage(button.getAttribute("data-language"));
+      });
+    });
+    elements.resetZoomButton.addEventListener("click", resetZoom);
+    elements.videoStage.addEventListener("wheel", handleVideoWheel, {passive: false});
+    elements.videoStage.addEventListener("mousedown", handlePanStart);
+    elements.videoStage.addEventListener("auxclick", function (event) {
+      if (event.button === 1) event.preventDefault();
+    });
+    document.addEventListener("mousemove", handlePanMove);
+    document.addEventListener("mouseup", handlePanEnd);
+    window.addEventListener("blur", handlePanEnd);
+    elements.overlay.addEventListener("click", handleVideoClick);
+    elements.clearPointButton.addEventListener("click", clearPoint);
+    elements.trackButton.addEventListener("click", runTracking);
+    elements.directionButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        setDirection(button.getAttribute("data-direction"));
+      });
+    });
+    elements.applyButton.addEventListener("click", applyToNull);
+    elements.saveSettingsButton.addEventListener("click", saveSettings);
+
+    elements.playButton.addEventListener("click", function () {
+      if (elements.video.paused) {
+        if (state.currentFrame >= maxFrame()) setCurrentFrame(minFrame());
+        elements.video.play();
+      } else {
+        elements.video.pause();
+      }
+    });
+    elements.previousButton.addEventListener("click", function () {
+      setCurrentFrame(state.currentFrame - 1);
+    });
+    elements.nextButton.addEventListener("click", function () {
+      setCurrentFrame(state.currentFrame + 1);
+    });
+    elements.frameSlider.addEventListener("input", function () {
+      setCurrentFrame(Number(elements.frameSlider.value));
+    });
+
+    elements.video.addEventListener("loadedmetadata", function () {
+      if (!state.context) return;
+      elements.videoStage.classList.remove("is-empty");
+      resizeVideoStage();
+      setCurrentFrame(state.currentFrame, true);
+      updateButtons();
+    });
+    elements.video.addEventListener("timeupdate", function () {
+      if (!state.context || state.process) return;
+      var trimOutTime = (maxFrame() + 1) / state.context.sourceFrameRate;
+      if (elements.video.currentTime >= trimOutTime - 0.00001) {
+        setCurrentFrame(maxFrame(), true);
+        return;
+      }
+      state.currentFrame = clamp(
+        Math.floor(elements.video.currentTime * state.context.sourceFrameRate + 0.0001),
+        minFrame(),
+        maxFrame()
+      );
+      updateTimeUI();
+    });
+    elements.video.addEventListener("play", function () {
+      elements.playButton.textContent = "❚❚";
+    });
+    elements.video.addEventListener("pause", function () {
+      elements.playButton.textContent = "▶";
+    });
+    elements.video.addEventListener("ended", function () {
+      elements.playButton.textContent = "▶";
+    });
+    elements.video.addEventListener("error", function () {
+      if (!state.context || !elements.video.getAttribute("src")) return;
+      elements.videoStage.classList.add("is-empty");
+      updateEmptyPrompt();
+      setMessage("decodeError", "error");
+    });
+    window.addEventListener("resize", function () {
+      resizeVideoStage();
+      drawOverlay();
+    });
+  }
+
+  function init() {
+    [
+      "refreshButton", "updateButton", "sourceStatus", "layerName", "compName", "sourceMeta",
+      "viewerSection", "videoStage", "video", "overlay", "emptyState", "resetZoomButton", "playButton",
+      "previousButton", "nextButton", "timeLabel", "frameSlider", "frameLabel",
+      "pointLabel", "clearPointButton", "trackButton", "applyButton", "message",
+      "progressBar", "progressLabel", "pythonPath", "checkpointPath", "resolution",
+      "device", "saveSettingsButton"
+    ].forEach(function (id) { elements[id] = byId(id); });
+    elements.progressWrap = document.querySelector(".progress-wrap");
+    elements.directionButtons = Array.prototype.slice.call(
+      document.querySelectorAll(".direction-control button")
+    );
+    elements.languageButtons = Array.prototype.slice.call(
+      document.querySelectorAll(".language-switch button")
+    );
+
+    loadSettings();
+    bindEvents();
+    applyLanguage(state.language);
+    resizeVideoStage();
+    if (isCEP) {
+      state.extensionPath = csInterface.getSystemPath(CSInterface.SystemPath.EXTENSION);
+      refreshFootage();
+    } else {
+      setMessage("openInAE", "error");
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
+}());

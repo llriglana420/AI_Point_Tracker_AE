@@ -1,0 +1,323 @@
+/* AI Point Tracker — After Effects ExtendScript (ES3-compatible). */
+
+var AIPT_currentLanguage = "ru";
+var AIPT_MESSAGES = {
+    ru: {
+        selectOneVideo: "Выделите один файловый видеослой в активной композиции.",
+        openComp: "Откройте композицию и выделите видеослой.",
+        missingSource: "Файл исходника недоступен. Переподключите footage.",
+        timeRemap: "Time Remap пока не поддерживается. Отключите его для этого слоя.",
+        reverseStretch: "Обратный Time Stretch пока не поддерживается.",
+        emptyRange: "Диапазон слоя не содержит доступных кадров исходника.",
+        resultFileMissing: "Файл результата не найден: ",
+        resultRead: "Не удалось прочитать файл результата.",
+        compChanged: "Активная композиция изменилась. Повторите трекинг.",
+        layerChanged: "Исходный слой изменился. Обновите панель и повторите трекинг.",
+        noTracks: "В JSON отсутствуют треки.",
+        sizeMismatch: "Размер результата не совпадает с текущим исходником.",
+        noVisible: "Нет видимых ключей внутри диапазона слоя."
+    },
+    en: {
+        selectOneVideo: "Select one file-based video layer in the active composition.",
+        openComp: "Open a composition and select a video layer.",
+        missingSource: "The source file is unavailable. Relink the footage.",
+        timeRemap: "Time Remap is not supported yet. Disable it for this layer.",
+        reverseStretch: "Negative Time Stretch is not supported yet.",
+        emptyRange: "The layer range contains no available source frames.",
+        resultFileMissing: "Tracking result file not found: ",
+        resultRead: "Could not read the tracking result file.",
+        compChanged: "The active composition changed. Run the tracking again.",
+        layerChanged: "The source layer changed. Refresh the panel and run the tracking again.",
+        noTracks: "The JSON contains no tracks.",
+        sizeMismatch: "The result dimensions do not match the current source.",
+        noVisible: "No visible keyframes inside the layer range."
+    }
+};
+
+function AIPT_setLanguage(language) {
+    AIPT_currentLanguage = language === "en" ? "en" : "ru";
+}
+
+function AIPT_text(key) {
+    var table = AIPT_MESSAGES[AIPT_currentLanguage];
+    return table[key] || AIPT_MESSAGES.en[key] || key;
+}
+
+function AIPT_stringify(value) {
+    var type = typeof value;
+    var key;
+    var items;
+    var i;
+
+    if (value === null || value === undefined) return "null";
+    if (type === "number") return isFinite(value) ? String(value) : "null";
+    if (type === "boolean") return value ? "true" : "false";
+    if (type === "string") {
+        return '"' + value.replace(/\\/g, "\\\\")
+            .replace(/"/g, '\\"')
+            .replace(/\r/g, "\\r")
+            .replace(/\n/g, "\\n")
+            .replace(/\t/g, "\\t") + '"';
+    }
+    if (Object.prototype.toString.call(value) === "[object Array]") {
+        items = [];
+        for (i = 0; i < value.length; i++) items.push(AIPT_stringify(value[i]));
+        return "[" + items.join(",") + "]";
+    }
+    if (type === "object") {
+        items = [];
+        for (key in value) {
+            if (value.hasOwnProperty(key) && typeof value[key] !== "function" && value[key] !== undefined) {
+                items.push(AIPT_stringify(String(key)) + ":" + AIPT_stringify(value[key]));
+            }
+        }
+        return "{" + items.join(",") + "}";
+    }
+    return "null";
+}
+
+function AIPT_result(ok, payload) {
+    payload = payload || {};
+    payload.ok = ok;
+    return AIPT_stringify(payload);
+}
+
+function AIPT_parse(text) {
+    /* Input comes only from the panel and its own local backend output. */
+    return eval("(" + text + ")");
+}
+
+function AIPT_isVideoLayer(layer) {
+    return layer && layer.source && layer.source.file && layer.source.duration > 0;
+}
+
+function AIPT_findTargetLayer(comp) {
+    var selected = comp.selectedLayers;
+    var i;
+    var fallback = null;
+    var fallbackCount = 0;
+
+    for (i = 0; i < selected.length; i++) {
+        if (AIPT_isVideoLayer(selected[i])) return selected[i];
+    }
+    for (i = 1; i <= comp.numLayers; i++) {
+        if (AIPT_isVideoLayer(comp.layer(i))) {
+            fallback = comp.layer(i);
+            fallbackCount++;
+        }
+    }
+    if (fallbackCount === 1) return fallback;
+    throw new Error(AIPT_text("selectOneVideo"));
+}
+
+function AIPT_getFootageContext(language) {
+    AIPT_setLanguage(language);
+    try {
+        if (!app.project || !(app.project.activeItem instanceof CompItem)) {
+            return AIPT_result(false, {error: AIPT_text("openComp")});
+        }
+        var comp = app.project.activeItem;
+        var layer = AIPT_findTargetLayer(comp);
+        var source = layer.source;
+        var file = source.file;
+        if (!file || !file.exists) {
+            return AIPT_result(false, {error: AIPT_text("missingSource")});
+        }
+        if (layer.timeRemapEnabled) {
+            return AIPT_result(false, {error: AIPT_text("timeRemap")});
+        }
+        if (layer.stretch <= 0) {
+            return AIPT_result(false, {error: AIPT_text("reverseStretch")});
+        }
+
+        var sourceFPS = 1 / source.frameDuration;
+        var sourceFrameCount = Math.round(source.duration * sourceFPS);
+        /* startTime is where source frame zero lies on the composition timeline. */
+        var trimSourceIn = Math.max(0, (layer.inPoint - layer.startTime) * layer.stretch / 100);
+        var trimSourceOut = Math.min(source.duration, (layer.outPoint - layer.startTime) * layer.stretch / 100);
+        if (trimSourceOut <= trimSourceIn) {
+            return AIPT_result(false, {error: AIPT_text("emptyRange")});
+        }
+        var trimInFrame = Math.max(0, Math.ceil(trimSourceIn * sourceFPS - 0.0001));
+        var trimOutFrame = Math.min(
+            sourceFrameCount,
+            Math.max(trimInFrame + 1, Math.ceil(trimSourceOut * sourceFPS - 0.0001))
+        );
+        var sourceTime = (comp.time - layer.startTime) * layer.stretch / 100;
+        sourceTime = Math.max(trimSourceIn, Math.min(trimSourceOut, sourceTime));
+        var currentSourceFrame = Math.max(
+            trimInFrame,
+            Math.min(trimOutFrame - 1, Math.floor(sourceTime * sourceFPS + 0.0001))
+        );
+        return AIPT_result(true, {
+            layerIndex: layer.index,
+            layerId: (typeof layer.id === "number" ? layer.id : 0),
+            layerName: layer.name,
+            compName: comp.name,
+            compWidth: comp.width,
+            compHeight: comp.height,
+            compDuration: comp.duration,
+            compTime: comp.time,
+            sourcePath: file.fsName,
+            sourceName: source.name,
+            sourceWidth: source.width,
+            sourceHeight: source.height,
+            sourceDuration: source.duration,
+            sourceFrameRate: sourceFPS,
+            sourceFrameCount: sourceFrameCount,
+            sourceTrimInFrame: trimInFrame,
+            sourceTrimOutFrameExclusive: trimOutFrame,
+            sourceTrimInTime: trimSourceIn,
+            sourceTrimOutTime: trimSourceOut,
+            currentSourceTime: sourceTime,
+            currentSourceFrame: currentSourceFrame,
+            layerStartTime: layer.startTime,
+            layerInPoint: layer.inPoint,
+            layerOutPoint: layer.outPoint,
+            layerStretch: layer.stretch,
+            threeDLayer: layer.threeDLayer,
+            pixelAspect: source.pixelAspect
+        });
+    } catch (error) {
+        return AIPT_result(false, {error: error.toString()});
+    }
+}
+
+function AIPT_readText(path) {
+    var file = new File(path);
+    if (!file.exists) throw new Error(AIPT_text("resultFileMissing") + path);
+    file.encoding = "UTF-8";
+    if (!file.open("r")) throw new Error(AIPT_text("resultRead"));
+    var text = file.read();
+    file.close();
+    return text;
+}
+
+function AIPT_sourceToComp(comp, layer, x, y, time) {
+    if (typeof layer.sourcePointToComp === "function") {
+        /* This AE API evaluates transforms at comp.time, not at an argument. */
+        comp.time = time;
+        return layer.sourcePointToComp([x, y]);
+    }
+
+    /* Fallback for older hosts: ordinary 2D layer transforms only. */
+    var position = layer.property("Transform").property("Position").valueAtTime(time, false);
+    var anchor = layer.property("Transform").property("Anchor Point").valueAtTime(time, false);
+    var scale = layer.property("Transform").property("Scale").valueAtTime(time, false);
+    var rotation = layer.property("Transform").property("Rotation").valueAtTime(time, false);
+    var dx = (x - anchor[0]) * scale[0] / 100;
+    var dy = (y - anchor[1]) * scale[1] / 100;
+    var radians = rotation * Math.PI / 180;
+    var cos = Math.cos(radians);
+    var sin = Math.sin(radians);
+    return [
+        position[0] + dx * cos - dy * sin,
+        position[1] + dx * sin + dy * cos
+    ];
+}
+
+function AIPT_findLayerById(comp, id) {
+    if (!id) return null;
+    for (var i = 1; i <= comp.numLayers; i++) {
+        if (comp.layer(i).id === id) return comp.layer(i);
+    }
+    return null;
+}
+
+function AIPT_applyTrackToNull(contextText, resultPath, language) {
+    AIPT_setLanguage(language);
+    var undoOpen = false;
+    var comp = null;
+    var originalCompTime = null;
+    try {
+        var context = AIPT_parse(contextText);
+        var result = AIPT_parse(AIPT_readText(resultPath));
+        if (!app.project || !(app.project.activeItem instanceof CompItem)) {
+            throw new Error(AIPT_text("compChanged"));
+        }
+        comp = app.project.activeItem;
+        originalCompTime = comp.time;
+        var layer = AIPT_findLayerById(comp, context.layerId);
+        if (!layer) layer = comp.layer(context.layerIndex);
+        if (!AIPT_isVideoLayer(layer) || layer.source.file.fsName !== context.sourcePath) {
+            throw new Error(AIPT_text("layerChanged"));
+        }
+        if (!result.tracks || !result.tracks.length) {
+            throw new Error(AIPT_text("noTracks"));
+        }
+        if (Math.abs(result.resolution[0] - context.sourceWidth) > 1 ||
+                Math.abs(result.resolution[1] - context.sourceHeight) > 1) {
+            throw new Error(AIPT_text("sizeMismatch"));
+        }
+
+        var track = result.tracks[0];
+        var positions = track.positions;
+        var occluded = track.occluded || [];
+        var fps = result.fps || context.sourceFrameRate;
+        var nullLayer;
+        var positionProperty;
+        var times = [];
+        var values = [];
+        var skippedOccluded = 0;
+        var skippedOutside = 0;
+        var i;
+        var sourceTime;
+        var compTime;
+        var point;
+
+        app.beginUndoGroup("AI Point Tracker: create tracked Null");
+        undoOpen = true;
+        nullLayer = comp.layers.addNull();
+        nullLayer.name = "AI Track — " + layer.name;
+        nullLayer.label = 9;
+        nullLayer.comment = "AI Point Tracker | " + context.sourcePath;
+        nullLayer.moveBefore(layer);
+        positionProperty = nullLayer.property("Transform").property("Position");
+
+        for (i = 0; i < positions.length; i++) {
+            if (occluded[i] === true) {
+                skippedOccluded++;
+                continue;
+            }
+            sourceTime = (result.start_frame + i) / fps;
+            compTime = layer.startTime + sourceTime * 100 / layer.stretch;
+            if (compTime < layer.inPoint - 0.00001 || compTime > layer.outPoint + 0.00001 ||
+                    compTime < -0.00001 || compTime > comp.duration + 0.00001) {
+                skippedOutside++;
+                continue;
+            }
+            point = AIPT_sourceToComp(comp, layer, positions[i][0], positions[i][1], compTime);
+            times.push(compTime);
+            values.push([point[0], point[1]]);
+        }
+
+        comp.time = originalCompTime;
+
+        if (!times.length) {
+            throw new Error(AIPT_text("noVisible"));
+        }
+        positionProperty.setValuesAtTimes(times, values);
+        for (i = 1; i <= positionProperty.numKeys; i++) {
+            positionProperty.setInterpolationTypeAtKey(
+                i,
+                KeyframeInterpolationType.LINEAR,
+                KeyframeInterpolationType.LINEAR
+            );
+        }
+        layer.selected = false;
+        nullLayer.selected = true;
+        app.endUndoGroup();
+        undoOpen = false;
+
+        return AIPT_result(true, {
+            nullName: nullLayer.name,
+            keyframes: times.length,
+            occludedFrames: skippedOccluded,
+            outsideFrames: skippedOutside
+        });
+    } catch (error) {
+        if (comp && originalCompTime !== null) comp.time = originalCompTime;
+        if (undoOpen) app.endUndoGroup();
+        return AIPT_result(false, {error: error.toString()});
+    }
+}
