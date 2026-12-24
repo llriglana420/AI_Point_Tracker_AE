@@ -1,6 +1,9 @@
 (function () {
   "use strict";
 
+  var CURRENT_VERSION = "1.0.0";
+  var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
+
   var csInterface = window.CSInterface ? new CSInterface() : null;
   var isCEP = !!window.__adobe_cep__;
   var node = null;
@@ -11,6 +14,9 @@
     result: null,
     resultPath: null,
     process: null,
+    updateProcess: null,
+    updatePhase: "idle",
+    updateInfo: null,
     cancelRequested: false,
     currentFrame: 0,
     extensionPath: "",
@@ -211,7 +217,8 @@
     elements.nextButton.disabled = !ready || running;
     elements.frameSlider.disabled = !ready || running;
     elements.clearPointButton.disabled = !state.point || running;
-    elements.trackButton.disabled = !state.point || !ready;
+    var updating = !!state.updateProcess;
+    elements.trackButton.disabled = !state.point || !ready || updating;
     var directionKeys = {
       backward: "trackBackward",
       forward: "trackForward",
@@ -225,8 +232,21 @@
       button.setAttribute("aria-pressed", active ? "true" : "false");
       button.disabled = running;
     });
-    elements.applyButton.disabled = !state.result || running;
-    elements.refreshButton.disabled = running;
+    elements.applyButton.disabled = !state.result || running || updating;
+    elements.refreshButton.disabled = running || updating;
+    elements.updateButton.disabled = running || updating || state.updatePhase === "installed";
+    elements.updateButton.classList.toggle("is-update-available", state.updatePhase === "available");
+    if (state.updatePhase === "checking") {
+      elements.updateButton.textContent = t("updateCheckingButton");
+    } else if (state.updatePhase === "installing") {
+      elements.updateButton.textContent = t("updateInstallingButton");
+    } else if (state.updatePhase === "installed") {
+      elements.updateButton.textContent = t("updateRestartButton");
+    } else if (state.updatePhase === "available" && state.updateInfo) {
+      elements.updateButton.textContent = t("updateInstall", {version: state.updateInfo.version});
+    } else {
+      elements.updateButton.textContent = t("updateCheck");
+    }
   }
 
   function updateTimeUI() {
@@ -435,7 +455,7 @@
   }
 
   function refreshFootage() {
-    if (state.process) return;
+    if (state.process || state.updateProcess) return;
     setMessage("refreshing");
     evalHost("AIPT_getFootageContext(" + JSON.stringify(state.language) + ");").then(function (context) {
       if (!context.ok) throw new Error(context.error);
@@ -572,6 +592,7 @@
   }
 
   function runTracking() {
+    if (state.updateProcess) return;
     if (state.process) {
       state.cancelRequested = true;
       state.process.kill();
@@ -733,7 +754,7 @@
   }
 
   function applyToNull() {
-    if (!state.result || !state.resultPath || !state.context || state.process) return;
+    if (!state.result || !state.resultPath || !state.context || state.process || state.updateProcess) return;
     elements.applyButton.disabled = true;
     setMessage("applying");
     var contextText = JSON.stringify(state.context);
@@ -769,11 +790,155 @@
     setMessage("settingsSaved", "success");
   }
 
+  function parseUpdaterPayload(stdout) {
+    var lines = String(stdout || "").trim().split(/\r?\n/).reverse();
+    for (var i = 0; i < lines.length; i++) {
+      if (!lines[i].trim()) continue;
+      try { return JSON.parse(lines[i]); } catch (error) { return null; }
+    }
+    return null;
+  }
+
+  function updateErrorText(payload) {
+    var code = payload && payload.code;
+    if (code === "network") return t("updateError_network");
+    if (code === "rate_limited") return t("updateError_rate_limited");
+    if (code === "invalid_response") return t("updateError_invalid_response");
+    if (code === "invalid_package") return t("updateError_invalid_package");
+    if (code === "install_failed") return t("updateError_install_failed");
+    return t("updateError_unknown", {
+      detail: payload && payload.detail ? payload.detail : t("updateError_invalid_response")
+    });
+  }
+
+  function runUpdate(mode) {
+    if (state.process || state.updateProcess) return;
+    if (mode === "install" && (!state.updateInfo || state.updatePhase !== "available")) return;
+    var api = getNode();
+    if (!api) {
+      setMessage("nodeUnavailable", "error");
+      return;
+    }
+    var backend = resolveBackend(api);
+    if (!backend.scriptPath) {
+      var checked = backend.attempts.length ? backend.attempts.join(" | ") : t("cepPathMissing");
+      setMessage("backendMissing", "error", {paths: checked});
+      return;
+    }
+    state.extensionPath = backend.root;
+    var updaterPath = api.path.join(backend.root, "backend", "updater.py");
+    if (!api.fs.existsSync(updaterPath)) {
+      setMessage("updateUpdaterMissing", "error");
+      return;
+    }
+
+    var args = [
+      updaterPath,
+      mode,
+      "--repo", UPDATE_REPO,
+      "--current", CURRENT_VERSION
+    ];
+    if (mode === "install") {
+      args.push(
+        "--target", backend.root,
+        "--url", state.updateInfo.zipball_url,
+        "--expected-version", state.updateInfo.version
+      );
+    }
+
+    var child;
+    try {
+      child = api.spawn(resolvePython(api), args, {
+        cwd: api.path.dirname(updaterPath),
+        windowsHide: true,
+        env: (function () {
+          var environment = {};
+          var key;
+          for (key in api.process.env) environment[key] = api.process.env[key];
+          environment.PYTHONUNBUFFERED = "1";
+          environment.PYTHONIOENCODING = "utf-8";
+          environment.PYTHONUTF8 = "1";
+          return environment;
+        }())
+      });
+    } catch (error) {
+      state.updatePhase = state.updateInfo ? "available" : "idle";
+      setMessage("pythonNotStarted", "error", {error: error.message});
+      updateButtons();
+      return;
+    }
+
+    state.updateProcess = child;
+    state.updatePhase = mode === "check" ? "checking" : "installing";
+    if (mode === "check") {
+      setMessage("updateChecking");
+    } else {
+      setMessage("updateDownloading", "", {version: state.updateInfo.version});
+    }
+    updateButtons();
+
+    var stdout = "";
+    var stderr = "";
+    var settled = false;
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", function (chunk) { stdout += chunk; });
+    child.stderr.on("data", function (chunk) { stderr = (stderr + chunk).slice(-8000); });
+
+    child.on("error", function (error) {
+      if (settled) return;
+      settled = true;
+      state.updateProcess = null;
+      state.updatePhase = state.updateInfo ? "available" : "idle";
+      setMessage("pythonNotStarted", "error", {error: error.message});
+      updateButtons();
+    });
+    child.on("close", function () {
+      if (settled) return;
+      settled = true;
+      state.updateProcess = null;
+      var payload = parseUpdaterPayload(stdout);
+      if (!payload) {
+        state.updatePhase = state.updateInfo ? "available" : "idle";
+        setMessage("updateFailed", "error", {error: compactStderr(stderr) || t("updateError_invalid_response")});
+        updateButtons();
+        return;
+      }
+      if (!payload.ok) {
+        state.updatePhase = state.updateInfo ? "available" : "idle";
+        setMessage(mode === "check" ? "updateCheckFailed" : "updateFailed", "error", {
+          error: updateErrorText(payload)
+        });
+        updateButtons();
+        return;
+      }
+
+      if (mode === "check") {
+        if (payload.update_available) {
+          state.updateInfo = payload;
+          state.updatePhase = "available";
+          setMessage("updateFound", "success", {version: payload.version});
+        } else {
+          state.updateInfo = null;
+          state.updatePhase = "idle";
+          setMessage("updateLatest", "success", {version: payload.latest_version});
+        }
+      } else {
+        state.updateInfo = null;
+        state.updatePhase = "installed";
+        setMessage("updateInstalled", "success", {version: payload.version});
+      }
+      updateButtons();
+    });
+  }
+
+  function handleUpdateClick() {
+    runUpdate(state.updatePhase === "available" ? "install" : "check");
+  }
+
   function bindEvents() {
     elements.refreshButton.addEventListener("click", refreshFootage);
-    elements.updateButton.addEventListener("click", function () {
-      setMessage("updateStub");
-    });
+    elements.updateButton.addEventListener("click", handleUpdateClick);
     elements.languageButtons.forEach(function (button) {
       button.addEventListener("click", function () {
         applyLanguage(button.getAttribute("data-language"));
@@ -866,7 +1031,7 @@
       "previousButton", "nextButton", "timeLabel", "frameSlider", "frameLabel",
       "pointLabel", "clearPointButton", "trackButton", "applyButton", "message",
       "progressBar", "progressLabel", "pythonPath", "checkpointPath", "resolution",
-      "device", "saveSettingsButton"
+      "device", "saveSettingsButton", "versionLabel"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
     elements.directionButtons = Array.prototype.slice.call(
@@ -877,6 +1042,7 @@
     );
 
     loadSettings();
+    elements.versionLabel.textContent = "v" + CURRENT_VERSION;
     bindEvents();
     applyLanguage(state.language);
     resizeVideoStage();

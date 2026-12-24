@@ -64,7 +64,9 @@ The 512 model uses `tapnextpp_512.ckpt`; the 256 model uses `tapnextpp_256.ckpt`
 
 ## Updates
 
-The **Check for updates** button is currently a UI placeholder and does not contact GitHub. The intended next state is a single two-state button: blue for checking and green when an update is available. GitHub Releases integration is a separate next step.
+The **Check for updates** button reads semantic-version tags (`vX.Y.Z`) from `llriglana420/AI_Point_Tracker_AE`. When a newer tag is available, the button turns green; click it again to install the update. The updater downloads the GitHub source archive, validates the extension ID and manifest version, backs up replaced files, and restores them if installation fails.
+
+Restart After Effects after a successful update. The `venv` junction, custom checkpoint files, and panel settings are preserved. Updates are checked only on demand; there is no background network activity.
 
 ## Project structure
 
@@ -78,12 +80,15 @@ cep/
   js/panel.js             Preview, navigation, Python process, progress
   jsx/hostscript.jsx      Localized After Effects API and Null creation
   backend/tracker.py      Localized TAPNext++ backend and JSON output
+  backend/updater.py      GitHub update check, validation, backup, install
 tests/
   backend_smoke.py        Backend, ranges, and bidirectional merging
   hostscript_smoke.js     After Effects mock and Null keyframe checks
   panel_zoom_smoke.js     Zoom, middle-button pan, and click coordinates
   panel_path_smoke.js     Installed-panel backend discovery
   i18n_smoke.js           RU/EN dictionary completeness
+  updater_smoke.py        GitHub tags, package validation, safe installation
+  update_panel_smoke.js   Update UI helpers and version consistency
 README.md                 English documentation
 README.ru.md              Russian documentation
 ```
@@ -97,7 +102,8 @@ node tests/hostscript_smoke.js
 node tests/panel_zoom_smoke.js
 node tests/panel_path_smoke.js
 node tests/i18n_smoke.js
-./venv/Scripts/python.exe -m unittest tests/backend_smoke.py -v
+node tests/update_panel_smoke.js
+./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/updater_smoke.py -v
 ```
 
 The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed layer, 50% scale, occlusion handling, linear keyframes, and composition-time restoration. Smoke tests complement rather than replace testing inside After Effects.
@@ -108,4 +114,4 @@ The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed lay
 - Time Remap and negative Time Stretch are rejected with a localized message.
 - The built-in preview requires a CEP-decodable format; H.264 MP4 is recommended. Other After Effects formats require a separate preview converter.
 - The source movie must remain available at its original path; image sequences are not supported yet.
-- Update checking and installation are not connected to GitHub yet.
+- Update checks require access to GitHub and are performed only when the button is clicked.
