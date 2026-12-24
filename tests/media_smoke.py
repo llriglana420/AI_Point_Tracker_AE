@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -18,6 +19,20 @@ SPEC.loader.exec_module(media)
 
 
 class MediaSmokeTest(unittest.TestCase):
+    def test_missing_numpy_returns_structured_error(self):
+        stdout = io.StringIO()
+        with (
+            mock.patch.object(media, "np", None),
+            mock.patch.object(sys, "argv", ["media.py", "preview"]),
+            redirect_stdout(stdout),
+        ):
+            result = media.main()
+        self.assertEqual(result, 2)
+        payload = media.json.loads(stdout.getvalue())
+        self.assertEqual(payload["code"], "dependencies_missing")
+        self.assertEqual(payload["dependencies"], ["numpy"])
+        self.assertIn("install.bat", payload["message"])
+
     @classmethod
     def setUpClass(cls):
         try:

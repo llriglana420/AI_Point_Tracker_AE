@@ -1,0 +1,6 @@
+# Installed into the dedicated runtime by install.bat.
+# PyTorch is installed separately so the installer can select CPU or default NVIDIA builds.
+numpy>=1.26,<3
+opencv-python>=4.8,<6
+imageio-ffmpeg>=0.5,<1
+tapnet==0.1.0

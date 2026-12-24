@@ -13,7 +13,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-import numpy as np
+try:
+    import numpy as np
+except Exception as exc:  # Report a useful CEP event instead of a raw ImportError.
+    np = None
+    NUMPY_IMPORT_ERROR = str(exc)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -373,6 +377,12 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
+    if np is None:
+        emit(
+            "error", code="dependencies_missing", dependencies=["numpy"],
+            message="NumPy is unavailable. Run install.bat from the AI Point Tracker package.",
+        )
+        return 2
     args = make_parser().parse_args()
     try:
         create_preview(args)

@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.4";
+  var CURRENT_VERSION = "1.0.5";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
 
   var csInterface = window.CSInterface ? new CSInterface() : null;
@@ -471,6 +471,7 @@
   function mediaErrorText(payload) {
     var code = payload && payload.code;
     if (code === "ffmpeg_not_found") return t("mediaError_ffmpeg_not_found");
+    if (code === "dependencies_missing") return t("dependenciesMissing");
     if (code === "source_missing") return t("mediaError_source_missing");
     if (code === "invalid_source") return t("mediaError_invalid_source");
     if (code === "decode_failed") return t("mediaError_decode_failed");
@@ -733,6 +734,11 @@
       api.path.join(state.extensionPath, "..", "venv", "Scripts", "python.exe"),
       api.path.join(state.extensionPath, "..", "venv", "bin", "python")
     ];
+    if (api.process.env.LOCALAPPDATA) {
+      candidates.push(api.path.join(
+        api.process.env.LOCALAPPDATA, "AI_Point_Tracker", "venv", "Scripts", "python.exe"
+      ));
+    }
     for (var i = 0; i < candidates.length; i++) {
       if (api.fs.existsSync(candidates[i])) return candidates[i];
     }
@@ -839,6 +845,7 @@
     var stdoutBuffer = "";
     var stderr = "";
     var backendError = "";
+    var backendErrorCode = "";
     var settled = false;
     child.stdout.setEncoding("utf8");
     child.stderr.setEncoding("utf8");
@@ -869,6 +876,7 @@
           setRawMessage(event.message);
         } else if (event.type === "error") {
           backendError = event.message;
+          backendErrorCode = event.code || "";
         }
       });
     });
@@ -896,6 +904,10 @@
       }
       if (code !== 0) {
         setProgress(0, false);
+        if (backendErrorCode === "dependencies_missing") {
+          setMessage("dependenciesMissing", "error");
+          return;
+        }
         var errorDetails = backendError || compactStderr(stderr);
         if (errorDetails) {
           setRawMessage(errorDetails, "error");

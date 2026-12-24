@@ -31,6 +31,20 @@ class BackendSmokeTest(unittest.TestCase):
         tracker.set_language("ru")
         self.assertEqual(tracker.text("no_frames"), "Видео не содержит кадров")
 
+    def test_dependency_diagnostics(self):
+        with (
+            mock.patch.object(tracker, "np", None),
+            mock.patch.object(tracker, "cv2", None),
+            mock.patch.object(tracker, "torch", None),
+            mock.patch.object(tracker.importlib.util, "find_spec", return_value=None),
+        ):
+            self.assertEqual(
+                tracker.missing_dependencies(),
+                ["numpy", "opencv-python", "torch", "tapnet"],
+            )
+        tracker.set_language("ru")
+        self.assertIn("install.bat", tracker.text("dependencies_missing", packages="numpy"))
+
     def test_points(self):
         points = tracker.parse_points("10.5,20;30,40")
         np.testing.assert_allclose(points, [[10.5, 20], [30, 40]])

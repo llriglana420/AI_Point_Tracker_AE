@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Create and verify the dedicated AI Point Tracker runtime using only stdlib."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+APP_DIR_NAME = "AI_Point_Tracker"
+EXTENSION_ID = "com.aipointtracker.panel"
+REQUIREMENTS = ROOT / "requirements.txt"
+CEP_SOURCE = ROOT / "cep"
+CPU_TORCH_INDEX = "https://download.pytorch.org/whl/cpu"
+
+VERIFY_SCRIPT = r"""
+import importlib
+import json
+import sys
+modules = {}
+for name in ("numpy", "cv2", "torch", "imageio_ffmpeg", "tapnet"):
+    try:
+        importlib.import_module(name)
+        modules[name] = {"ok": True}
+    except Exception as exc:
+        modules[name] = {"ok": False, "error": str(exc)}
+model_error = ""
+if all(item["ok"] for item in modules.values()):
+    try:
+        from tapnet.tapnextpp.votsp2026.model import TAPNextPP
+    except Exception as exc:
+        model_error = str(exc)
+result = {
+    "ok": all(item["ok"] for item in modules.values()) and not model_error,
+    "python": sys.executable,
+    "pythonVersion": sys.version.split()[0],
+    "modules": modules,
+    "modelError": model_error,
+}
+try:
+    import torch
+    result["torchVersion"] = torch.__version__
+    result["cudaAvailable"] = bool(torch.cuda.is_available())
+except Exception:
+    pass
+print(json.dumps(result, ensure_ascii=False))
+"""
+
+
+class InstallError(RuntimeError):
+    pass
+
+
+def default_runtime_dir() -> Path:
+    base = os.environ.get("LOCALAPPDATA")
+    return Path(base) / APP_DIR_NAME if base else Path.home() / ".local" / "share" / APP_DIR_NAME
+
+
+def default_extension_dir() -> Path:
+    base = os.environ.get("APPDATA")
+    if not base:
+        raise InstallError("APPDATA is unavailable; use --extension-dir")
+    return Path(base) / "Adobe" / "CEP" / "extensions" / EXTENSION_ID
+
+
+def runtime_python(runtime_dir: Path) -> Path:
+    return runtime_dir / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def nvidia_available() -> bool:
+    executable = shutil.which("nvidia-smi")
+    if not executable:
+        return False
+    try:
+        return subprocess.run(
+            [executable], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            timeout=10, check=False,
+        ).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def run_command(command: list[str]) -> None:
+    print("\n> " + subprocess.list2cmdline(command), flush=True)
+    result = subprocess.run(command, cwd=ROOT, check=False)
+    if result.returncode:
+        raise InstallError(f"Command failed with exit code {result.returncode}")
+
+
+def verify_environment(python_path: Path) -> dict:
+    if not python_path.is_file():
+        return {"ok": False, "python": str(python_path), "error": "Python executable is missing"}
+    result = subprocess.run(
+        [str(python_path), "-c", VERIFY_SCRIPT],
+        cwd=ROOT, capture_output=True, text=True, encoding="utf-8", errors="replace",
+        check=False,
+    )
+    lines = [line for line in result.stdout.splitlines() if line.strip()]
+    if not lines:
+        detail = result.stderr.strip()[-1000:] or f"Verification exited with {result.returncode}"
+        return {"ok": False, "python": str(python_path), "error": detail}
+    try:
+        payload = json.loads(lines[-1])
+    except json.JSONDecodeError:
+        return {"ok": False, "python": str(python_path), "error": lines[-1][-1000:]}
+    if result.returncode:
+        payload["ok"] = False
+        payload["error"] = result.stderr.strip()[-1000:]
+    return payload
+
+
+def verification_summary(result: dict) -> str:
+    missing = [name for name, item in result.get("modules", {}).items() if not item.get("ok")]
+    if result.get("modelError"):
+        missing.append("TAPNextPP model import")
+    if result.get("error"):
+        missing.append(result["error"])
+    return ", ".join(missing) if missing else "all checks passed"
+
+
+def ensure_runtime(args: argparse.Namespace) -> tuple[Path, dict]:
+    runtime_dir = args.runtime_dir.expanduser().resolve()
+    python_path = runtime_python(runtime_dir)
+    if args.verify_only:
+        result = verify_environment(python_path)
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        if not result.get("ok"):
+            raise InstallError("Runtime verification failed: " + verification_summary(result))
+        return python_path, result
+
+    initial = verify_environment(python_path)
+    if initial.get("ok"):
+        print("Existing runtime is complete; package installation is skipped.")
+        return python_path, initial
+
+    if not python_path.is_file():
+        print(f"Creating runtime: {runtime_dir / 'venv'}")
+        runtime_dir.mkdir(parents=True, exist_ok=True)
+        run_command([sys.executable, "-m", "venv", str(runtime_dir / "venv")])
+    else:
+        print("Incomplete runtime found; missing packages will be installed.")
+
+    run_command([str(python_path), "-m", "pip", "install", "--upgrade", "pip"])
+    modules = initial.get("modules", {})
+    if not modules.get("torch", {}).get("ok"):
+        torch_command = [str(python_path), "-m", "pip", "install", "torch"]
+        if args.torch_index:
+            torch_command += ["--index-url", args.torch_index]
+        elif args.cpu or not nvidia_available():
+            print("No usable NVIDIA GPU was selected; installing the CPU PyTorch build.")
+            torch_command += ["--index-url", CPU_TORCH_INDEX]
+        else:
+            print("NVIDIA GPU detected; installing the default PyTorch build.")
+        run_command(torch_command)
+
+    run_command([str(python_path), "-m", "pip", "install", "-r", str(REQUIREMENTS)])
+    result = verify_environment(python_path)
+    if not result.get("ok"):
+        raise InstallError("Runtime verification failed: " + verification_summary(result))
+    return python_path, result
+
+
+def install_panel(extension_dir: Path, enable_debug: bool = True) -> None:
+    if not CEP_SOURCE.is_dir() or not (CEP_SOURCE / "CSXS" / "manifest.xml").is_file():
+        raise InstallError("The cep folder or its manifest is missing")
+    extension_dir = extension_dir.expanduser().resolve()
+    extension_dir.mkdir(parents=True, exist_ok=True)
+    for source in sorted(CEP_SOURCE.rglob("*")):
+        if not source.is_file():
+            continue
+        relative = source.relative_to(CEP_SOURCE)
+        if "__pycache__" in relative.parts or source.suffix in {".pyc", ".pyo"}:
+            continue
+        destination = extension_dir / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
+    if enable_debug and os.name == "nt":
+        for version in range(9, 15):
+            subprocess.run([
+                "reg", "add", rf"HKCU\Software\Adobe\CSXS.{version}",
+                "/v", "PlayerDebugMode", "/t", "REG_SZ", "/d", "1", "/f",
+            ], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=False)
+
+
+def make_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--runtime-dir", type=Path, default=default_runtime_dir())
+    parser.add_argument("--extension-dir", type=Path, default=None)
+    parser.add_argument("--cpu", action="store_true", help="Force the CPU-only PyTorch build")
+    parser.add_argument("--torch-index", default=None, help="Custom PyTorch wheel index URL")
+    parser.add_argument("--dry-run", action="store_true")
+    parser.add_argument("--verify-only", action="store_true")
+    return parser
+
+
+def main() -> int:
+    args = make_parser().parse_args()
+    if sys.version_info < (3, 10) or sys.maxsize <= 2**32:
+        print("Python 3.10+ x64 is required.", file=sys.stderr)
+        return 1
+    extension_dir = args.extension_dir or default_extension_dir()
+    print(f"Bootstrap Python: {sys.executable}")
+    print(f"Runtime directory: {args.runtime_dir.expanduser().resolve()}")
+    print(f"Extension directory: {extension_dir.expanduser().resolve()}")
+    print("PyTorch mode: " + ("CPU" if args.cpu else "automatic"))
+    if args.dry_run:
+        print("Dry run: no files or packages were changed.")
+        return 0
+    try:
+        python_path, verification = ensure_runtime(args)
+        if not args.verify_only:
+            install_panel(extension_dir)
+            verification["installedPanel"] = str(extension_dir.expanduser().resolve())
+            args.runtime_dir.mkdir(parents=True, exist_ok=True)
+            (args.runtime_dir / "runtime.json").write_text(
+                json.dumps(verification, ensure_ascii=False, indent=2), encoding="utf-8",
+            )
+        print("\nRuntime verified: " + str(python_path))
+        print("Torch: " + str(verification.get("torchVersion", "unknown")))
+        print("CUDA available: " + str(verification.get("cudaAvailable", False)))
+        return 0
+    except (InstallError, OSError) as exc:
+        print(f"\nInstallation error: {exc}", file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

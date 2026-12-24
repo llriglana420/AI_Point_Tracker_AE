@@ -8,6 +8,7 @@ The original standalone CLI remains in the repository root.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import math
 import sys
@@ -15,9 +16,18 @@ import traceback
 import urllib.request
 from pathlib import Path
 
-import cv2
-import numpy as np
-import torch
+try:
+    import cv2
+except Exception:
+    cv2 = None
+try:
+    import numpy as np
+except Exception:
+    np = None
+try:
+    import torch
+except Exception:
+    torch = None
 
 import media
 
@@ -27,7 +37,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-VERSION = "1.0.4"
+VERSION = "1.0.5"
 LANGUAGE = "ru"
 MESSAGES = {
     "ru": {
@@ -53,6 +63,7 @@ MESSAGES = {
         "output_create_failed": "Не удалось создать видео: {path}",
         "frame_read_failed": "Не удалось прочитать кадр {frame}",
         "no_track_frames": "Трекер не вернул ни одного кадра",
+        "dependencies_missing": "Не установлены зависимости: {packages}. Запустите install.bat из установочного архива AI Point Tracker.",
     },
     "en": {
         "points_format": "Points must use the x,y or x,y;x,y format",
@@ -77,6 +88,7 @@ MESSAGES = {
         "output_create_failed": "Could not create the video: {path}",
         "frame_read_failed": "Could not read frame {frame}",
         "no_track_frames": "The tracker returned no frames",
+        "dependencies_missing": "Required dependencies are missing: {packages}. Run install.bat from the AI Point Tracker package.",
     },
 }
 
@@ -84,6 +96,19 @@ MESSAGES = {
 def set_language(language: str | None) -> None:
     global LANGUAGE
     LANGUAGE = "en" if language == "en" else "ru"
+
+
+def missing_dependencies() -> list[str]:
+    missing = []
+    if np is None:
+        missing.append("numpy")
+    if cv2 is None:
+        missing.append("opencv-python")
+    if torch is None:
+        missing.append("torch")
+    if importlib.util.find_spec("tapnet") is None:
+        missing.append("tapnet")
+    return missing
 
 
 def text(key: str, **params) -> str:
@@ -465,6 +490,14 @@ def make_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = make_parser().parse_args()
+    set_language(args.lang)
+    missing = missing_dependencies()
+    if missing:
+        emit(
+            "error", code="dependencies_missing", dependencies=missing,
+            message=text("dependencies_missing", packages=", ".join(missing)),
+        )
+        return 2
     try:
         run(args)
         return 0

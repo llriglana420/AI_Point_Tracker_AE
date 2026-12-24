@@ -4,6 +4,35 @@
 
 ## Русский
 
+### [1.0.5] — 2026-12-24
+
+#### Добавлено
+
+- Автоматический установщик `install.bat` и bootstrap на стандартной библиотеке Python.
+- Постоянное окружение `%LOCALAPPDATA%\AI_Point_Tracker\venv`, которое сохраняется при обновлениях панели.
+- Автоматическая установка NumPy, OpenCV, PyTorch, TAPNet и `imageio-ffmpeg` из `requirements.txt` и отдельного шага PyTorch.
+- Автоматический выбор CPU-сборки PyTorch при отсутствии NVIDIA, параметры `--cpu` и `--torch-index`.
+- Повторный запуск после прерванной установки без переустановки уже готового окружения.
+- Проверка всех обязательных импортов и реального импорта TAPNext++; команда `install.bat --verify-only`.
+- Автоматический поиск постоянного окружения в панели.
+- Локализованное сообщение с инструкцией запустить `install.bat` при отсутствии зависимостей.
+- Тесты чистого запуска установщика, сохранения пользовательских файлов и диагностики окружения.
+
+#### Изменено
+
+- Установочный архив теперь включает `install.bat`, `requirements.txt`, `installer/bootstrap.py` и папку `cep`.
+- Панель и backend обновлены до версии **1.0.5**.
+- Обновлены русская и английская инструкции по установке.
+
+#### Исправлено
+
+- `ModuleNotFoundError`, например отсутствие NumPy в системном Python, больше не показывается пользователю как необработанный traceback.
+
+#### Известные проблемы
+
+- Суффикс после диапазона в имени секвенции, например `rgba_[00001-00376]_.png`, остаётся известной проблемой. Используйте имена без суффикса.
+- Для автоматической установки нужен системный Python 3.10+ x64; готовый `venv` в архив не включён.
+
 ### [1.0.4] — 2026-12-24
 
 #### Добавлено
@@ -30,6 +59,35 @@
 
 ## English
 
+### [1.0.5] — 2026-12-24
+
+#### Added
+
+- Automatic `install.bat` and a standard-library Python bootstrap.
+- Persistent runtime in `%LOCALAPPDATA%\AI_Point_Tracker\venv`, preserved across panel updates.
+- Automatic installation of NumPy, OpenCV, PyTorch, TAPNet, and `imageio-ffmpeg` using `requirements.txt` and a separate PyTorch step.
+- Automatic CPU PyTorch selection without NVIDIA, plus `--cpu` and `--torch-index` options.
+- Resumable setup that skips package installation when the existing runtime is complete.
+- Verification of every required import and the real TAPNext++ import; `install.bat --verify-only` diagnostics.
+- Automatic persistent-runtime discovery in the panel.
+- Localized `install.bat` instructions when dependencies are missing.
+- Tests for clean installer launch, custom-file preservation, and runtime diagnostics.
+
+#### Changed
+
+- The installation archive now includes `install.bat`, `requirements.txt`, `installer/bootstrap.py`, and the `cep` folder.
+- Panel and backend version updated to **1.0.5**.
+- Russian and English installation documentation updated.
+
+#### Fixed
+
+- `ModuleNotFoundError`, such as missing NumPy in system Python, is no longer presented as an unhandled traceback.
+
+#### Known issues
+
+- A suffix after a sequence range, such as `rgba_[00001-00376]_.png`, remains a known issue. Use names without the suffix.
+- Automatic installation requires system Python 3.10+ x64; the archive does not include a prebuilt `venv`.
+
 ### [1.0.4] — 2026-12-24
 
 #### Added
@@ -54,4 +112,5 @@
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.5]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.5
 [1.0.4]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.4

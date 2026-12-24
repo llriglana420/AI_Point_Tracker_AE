@@ -25,6 +25,17 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 - Main engine settings stay visible; custom Python, FFmpeg, and checkpoint paths are grouped in a separate submenu.
 - Automatic Python and checkpoint detection with optional custom paths.
 
+## Automatic installation (Windows)
+
+1. Install **64-bit Python 3.10+** with the Python launcher or **Add Python to PATH** enabled.
+2. Download and extract `AI-Point-Tracker-Setup-v1.0.5.zip`.
+3. Close After Effects and run `install.bat`.
+4. Start After Effects and open **Window → Extensions → AI Point Tracker**.
+
+The installer creates a persistent runtime in `%LOCALAPPDATA%\AI_Point_Tracker\venv`, installs NumPy, OpenCV, PyTorch, TAPNet, and FFmpeg support, verifies every import including TAPNext++, copies the CEP panel, and enables unsigned-extension debugging for the current user. An internet connection is required for Python packages. Model weights are downloaded separately on first use.
+
+The installer is safe to rerun after an interrupted setup: a complete runtime is detected and package installation is skipped. Use `install.bat --cpu` to force a CPU-only PyTorch build, `install.bat --verify-only` to check the runtime, or `install.bat --torch-index <URL>` for a specific PyTorch wheel index.
+
 ## Development installation (Windows)
 
 1. Close After Effects.
@@ -39,13 +50,7 @@ For manual installation, copy the contents of `cep` to:
 
 If Python is not detected automatically, set its path under **Engine settings → Custom paths**.
 
-For MOV, image sequences, and MP4 codecs that require automatic fallback, install FFmpeg support in the development environment:
-
-```bash
-./venv/Scripts/python.exe -m pip install imageio-ffmpeg
-```
-
-The backend automatically finds the FFmpeg executable supplied by `imageio-ffmpeg`. Alternatively, install FFmpeg into `PATH` or set the full path to `ffmpeg.exe` under **Engine settings → Custom paths**. No conversion is needed for directly supported MP4/M4V previews.
+The automatic installer provides FFmpeg support. For a manually maintained development environment, install `requirements.txt` and a suitable PyTorch build. The backend automatically finds the FFmpeg executable supplied by `imageio-ffmpeg`. Alternatively, install FFmpeg into `PATH` or set the full path to `ffmpeg.exe` under **Engine settings → Custom paths**. No conversion is needed for directly supported MP4/M4V previews.
 
 ## Usage
 
@@ -67,7 +72,7 @@ Use **RU | EN** in the header to switch the interface language. The selection is
 
 ## Python and checkpoints
 
-The backend requires `torch`, `opencv`, `numpy`, and `tapnet`; MOV/sequence support additionally requires FFmpeg or `imageio-ffmpeg`. Checkpoints are searched in this order:
+The backend requires `torch`, `opencv`, `numpy`, and `tapnet`; MOV/sequence support additionally requires FFmpeg or `imageio-ffmpeg`. The panel automatically checks the custom Python path, development `venv`, and `%LOCALAPPDATA%\AI_Point_Tracker\venv`. Missing dependencies produce a localized instruction to run `install.bat` instead of a raw import traceback. Checkpoints are searched in this order:
 
 1. Custom path in the panel settings.
 2. `cep/backend/weights`.
@@ -87,6 +92,9 @@ Restart After Effects after a successful update. The `venv` junction, custom che
 ## Project structure
 
 ```text
+install.bat              Automatic Windows installer
+requirements.txt         Runtime dependencies (PyTorch installed separately)
+installer/bootstrap.py   Runtime creation, verification, and panel installation
 cep/
   CSXS/manifest.xml       CEP manifest
   index.html              Panel layout and localization attributes
@@ -100,6 +108,7 @@ cep/
   backend/updater.py      GitHub update check, validation, backup, install
 tests/
   backend_smoke.py        Backend, ranges, and bidirectional merging
+  bootstrap_smoke.py      Installer, clean dry-run, and runtime verification
   media_smoke.py          ProRes/HEVC, PNG/EXR, ranges, cache, frame accuracy
   media_panel_smoke.js    Trimmed timing and automatic codec fallback
   hostscript_smoke.js     After Effects mock and Null keyframe checks
@@ -124,7 +133,7 @@ node tests/panel_zoom_smoke.js
 node tests/panel_path_smoke.js
 node tests/i18n_smoke.js
 node tests/update_panel_smoke.js
-./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/media_smoke.py tests/updater_smoke.py -v
+./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/bootstrap_smoke.py tests/media_smoke.py tests/updater_smoke.py -v
 ```
 
 The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed layer, 50% scale, occlusion handling, linear keyframes, and composition-time restoration. Smoke tests complement rather than replace testing inside After Effects.

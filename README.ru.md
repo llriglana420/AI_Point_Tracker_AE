@@ -25,6 +25,17 @@
 - Основные настройки отделены от вложенного подменю пользовательских путей Python, FFmpeg и чекпоинта.
 - Автоматический поиск Python и весов с возможностью задать пути вручную.
 
+## Автоматическая установка (Windows)
+
+1. Установите **64-bit Python 3.10+**, включив Python launcher или **Add Python to PATH**.
+2. Скачайте и распакуйте `AI-Point-Tracker-Setup-v1.0.5.zip`.
+3. Закройте After Effects и запустите `install.bat`.
+4. Откройте After Effects и выберите **Window → Extensions → AI Point Tracker**.
+
+Установщик создаёт постоянное окружение в `%LOCALAPPDATA%\AI_Point_Tracker\venv`, устанавливает NumPy, OpenCV, PyTorch, TAPNet и поддержку FFmpeg, проверяет все импорты включая TAPNext++, копирует CEP-панель и включает режим отладки неподписанных расширений для текущего пользователя. Для загрузки Python-пакетов нужен интернет. Веса модели загружаются отдельно при первом использовании.
+
+После прерванной установки `install.bat` можно запустить повторно: готовое окружение будет распознано, а установка пакетов пропущена. Команда `install.bat --cpu` принудительно выбирает CPU-сборку PyTorch, `install.bat --verify-only` проверяет окружение, а `install.bat --torch-index <URL>` позволяет задать конкретный индекс сборок PyTorch.
+
 ## Установка для разработки (Windows)
 
 1. Закройте After Effects.
@@ -39,13 +50,7 @@
 
 Если Python не найден автоматически, укажите его в **Настройки движка → Кастомные пути**.
 
-Для MOV, секвенций и MP4-кодеков, которым нужен автоматический fallback, установите FFmpeg в среду разработки:
-
-```bash
-./venv/Scripts/python.exe -m pip install imageio-ffmpeg
-```
-
-Backend автоматически находит исполняемый файл FFmpeg из `imageio-ffmpeg`. Также можно установить FFmpeg в `PATH` или указать полный путь к `ffmpeg.exe` в **Настройки движка → Кастомные пути**. Для напрямую поддерживаемых MP4/M4V преобразование превью не требуется.
+Автоматический установщик уже устанавливает поддержку FFmpeg. Для вручную поддерживаемого окружения разработчика установите `requirements.txt` и подходящую сборку PyTorch. Backend автоматически находит исполняемый файл FFmpeg из `imageio-ffmpeg`. Также можно установить FFmpeg в `PATH` или указать полный путь к `ffmpeg.exe` в **Настройки движка → Кастомные пути**. Для напрямую поддерживаемых MP4/M4V преобразование превью не требуется.
 
 ## Использование
 
@@ -67,7 +72,7 @@ EXR интерпретируется как scene-linear и преобразуе
 
 ## Python и веса
 
-Backend использует `torch`, `opencv`, `numpy` и `tapnet`; для MOV и секвенций дополнительно нужен FFmpeg или `imageio-ffmpeg`. Порядок поиска чекпоинта:
+Backend использует `torch`, `opencv`, `numpy` и `tapnet`; для MOV и секвенций дополнительно нужен FFmpeg или `imageio-ffmpeg`. Панель автоматически проверяет пользовательский путь Python, `venv` разработчика и `%LOCALAPPDATA%\AI_Point_Tracker\venv`. При отсутствии зависимостей показывается локализованная инструкция запустить `install.bat`, а не traceback импорта. Порядок поиска чекпоинта:
 
 1. Путь в настройках панели.
 2. `cep/backend/weights`.
@@ -87,6 +92,9 @@ Backend использует `torch`, `opencv`, `numpy` и `tapnet`; для MOV 
 ## Структура проекта
 
 ```text
+install.bat              Автоматический установщик Windows
+requirements.txt         Зависимости (PyTorch устанавливается отдельно)
+installer/bootstrap.py   Создание и проверка окружения, установка панели
 cep/
   CSXS/manifest.xml       CEP-манифест
   index.html              Разметка и атрибуты локализации
@@ -100,6 +108,7 @@ cep/
   backend/updater.py      Проверка GitHub, валидация, backup и обновление
 tests/
   backend_smoke.py        Backend, диапазоны и двустороннее объединение
+  bootstrap_smoke.py      Установщик, чистый dry-run и проверка окружения
   media_smoke.py          ProRes/HEVC, PNG/EXR, диапазоны, кеш, кадры
   media_panel_smoke.js    Тайминг и автоматический fallback кодеков
   hostscript_smoke.js     Mock After Effects и ключи Null
@@ -124,7 +133,7 @@ node tests/panel_zoom_smoke.js
 node tests/panel_path_smoke.js
 node tests/i18n_smoke.js
 node tests/update_panel_smoke.js
-./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/media_smoke.py tests/updater_smoke.py -v
+./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/bootstrap_smoke.py tests/media_smoke.py tests/updater_smoke.py -v
 ```
 
 Smoke-тест ExtendScript использует реальный `tracks.json`: проверяет обрезанный слой, масштаб 50%, окклюзии, линейные ключи и восстановление времени композиции. Тесты дополняют, но не заменяют проверку внутри After Effects.

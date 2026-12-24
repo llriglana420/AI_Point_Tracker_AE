@@ -101,4 +101,13 @@ assert.ok(source.includes("state.context.requiresFFmpegPreview || state.context.
 assert.ok(source.includes('"--video", state.context.sourceMediaPath || state.context.sourcePath'));
 assert.ok(source.includes('"--cache-source", context.sourceMediaPath || context.sourcePath'));
 
-console.log("Media panel smoke test: OK (trimmed timing, automatic codec fallback, real sequence paths)");
+const mediaErrorStart = source.indexOf("  function mediaErrorText(payload) {");
+const mediaErrorEnd = source.indexOf("  function attachPreview", mediaErrorStart);
+assert.ok(mediaErrorStart >= 0 && mediaErrorEnd > mediaErrorStart);
+context.t = function (key) { return key; };
+vm.runInContext(source.slice(mediaErrorStart, mediaErrorEnd), context);
+assert.strictEqual(context.mediaErrorText({code: "dependencies_missing"}), "dependenciesMissing");
+assert.ok(source.includes('backendErrorCode === "dependencies_missing"'));
+assert.ok(source.includes('"AI_Point_Tracker", "venv", "Scripts", "python.exe"'));
+
+console.log("Media panel smoke test: OK (timing, codec fallback, runtime diagnostics and paths)");
