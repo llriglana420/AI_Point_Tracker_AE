@@ -75,10 +75,104 @@ class BootstrapSmokeTest(unittest.TestCase):
             ), mock.patch.object(bootstrap, "run_command") as run:
                 bootstrap.ensure_runtime(args)
             commands = [call.args[0] for call in run.call_args_list]
-            torch_command = next(command for command in commands if "torchvision" in command)
+            torch_command = next(command for command in commands if "torchvision==0.26.0+cpu" in command)
             self.assertEqual(torch_command[-4:], [
-                "torch", "torchvision", "--index-url", bootstrap.CPU_TORCH_INDEX,
+                "torch==2.11.0+cpu", "torchvision==0.26.0+cpu",
+                "--index-url", bootstrap.CPU_TORCH_INDEX,
             ])
+
+    def test_complete_cpu_runtime_is_repaired_for_nvidia(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as temporary:
+            runtime = Path(temporary) / "runtime"
+            python_path = bootstrap.runtime_python(runtime)
+            python_path.parent.mkdir(parents=True)
+            python_path.write_bytes(b"complete-cpu-runtime")
+            args = bootstrap.make_parser().parse_args(["--runtime-dir", str(runtime)])
+            initial = {
+                "ok": True, "torchVersion": "2.16.0+cpu", "cudaRuntime": None,
+                "modules": {"torch": {"ok": True}, "torchvision": {"ok": True}},
+            }
+            upgraded = {"ok": True, "cudaRuntime": "12.8", "cudaAvailable": True}
+            with mock.patch.object(
+                bootstrap, "verify_environment", side_effect=[initial, upgraded],
+            ), mock.patch.object(
+                bootstrap, "archive_incompatible_runtime", return_value=None,
+            ), mock.patch.object(
+                bootstrap, "nvidia_available", return_value=True,
+            ), mock.patch.object(bootstrap, "run_command") as run:
+                _, result = bootstrap.ensure_runtime(args)
+            self.assertIs(result["cudaAvailable"], True)
+            commands = [call.args[0] for call in run.call_args_list]
+            torch_command = next(command for command in commands if "torchvision==0.26.0+cu128" in command)
+            self.assertEqual(torch_command[-4:], [
+                "torch==2.11.0+cu128", "torchvision==0.26.0+cu128",
+                "--index-url", bootstrap.CUDA_TORCH_INDEX,
+            ])
+
+    def test_forced_cuda_ignores_failed_nvidia_detection(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as temporary:
+            runtime = Path(temporary) / "runtime"
+            python_path = bootstrap.runtime_python(runtime)
+            python_path.parent.mkdir(parents=True)
+            python_path.write_bytes(b"complete-cpu-runtime")
+            args = bootstrap.make_parser().parse_args([
+                "--runtime-dir", str(runtime), "--cuda",
+            ])
+            initial = {
+                "ok": True, "torchVersion": "2.16.0+cpu", "cudaRuntime": None,
+                "modules": {"torch": {"ok": True}, "torchvision": {"ok": True}},
+            }
+            upgraded = {"ok": True, "cudaRuntime": "12.8", "cudaAvailable": True}
+            with mock.patch.object(
+                bootstrap, "verify_environment", side_effect=[initial, upgraded],
+            ), mock.patch.object(
+                bootstrap, "archive_incompatible_runtime", return_value=None,
+            ), mock.patch.object(
+                bootstrap, "nvidia_available", side_effect=AssertionError("must not be called"),
+            ), mock.patch.object(bootstrap, "run_command") as run:
+                bootstrap.ensure_runtime(args)
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertTrue(any(bootstrap.CUDA_TORCH_INDEX in command for command in commands))
+
+    def test_complete_cpu_runtime_is_preserved_without_nvidia(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as temporary:
+            runtime = Path(temporary) / "runtime"
+            python_path = bootstrap.runtime_python(runtime)
+            python_path.parent.mkdir(parents=True)
+            python_path.write_bytes(b"complete-cpu-runtime")
+            args = bootstrap.make_parser().parse_args(["--runtime-dir", str(runtime)])
+            initial = {"ok": True, "cudaRuntime": None}
+            with mock.patch.object(
+                bootstrap, "verify_environment", return_value=initial,
+            ), mock.patch.object(
+                bootstrap, "archive_incompatible_runtime", return_value=None,
+            ), mock.patch.object(
+                bootstrap, "nvidia_available", return_value=False,
+            ), mock.patch.object(bootstrap, "run_command") as run:
+                bootstrap.ensure_runtime(args)
+            run.assert_not_called()
+
+    def test_failed_cuda_initialization_has_clear_error(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as temporary:
+            runtime = Path(temporary) / "runtime"
+            python_path = bootstrap.runtime_python(runtime)
+            python_path.parent.mkdir(parents=True)
+            python_path.write_bytes(b"complete-cpu-runtime")
+            args = bootstrap.make_parser().parse_args([
+                "--runtime-dir", str(runtime), "--cuda",
+            ])
+            initial = {
+                "ok": True, "cudaRuntime": None,
+                "modules": {"torch": {"ok": True}, "torchvision": {"ok": True}},
+            }
+            unavailable = {"ok": True, "cudaRuntime": "12.8", "cudaAvailable": False}
+            with mock.patch.object(
+                bootstrap, "verify_environment", side_effect=[initial, unavailable],
+            ), mock.patch.object(
+                bootstrap, "archive_incompatible_runtime", return_value=None,
+            ), mock.patch.object(bootstrap, "run_command"):
+                with self.assertRaisesRegex(bootstrap.InstallError, "NVIDIA driver"):
+                    bootstrap.ensure_runtime(args)
 
     def test_incompatible_runtime_is_preserved(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "tests") as temporary:
@@ -113,6 +207,47 @@ class BootstrapSmokeTest(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertIn("missing", result["error"])
 
+    def test_private_python_bootstrap_is_pinned_and_isolated(self):
+        script = (ROOT / "installer" / "install-python.ps1").read_text(encoding="utf-8")
+        self.assertIn("https://github.com/astral-sh/python-build-standalone/", script)
+        self.assertIn("355EE61B8207B91574491B1C6DC9B0EBB4408FC56BFAFE498F3EF439314B52DC", script)
+        self.assertIn("Get-FileHash", script)
+        self.assertIn("tar.exe", script)
+        self.assertNotIn("InstallAllUsers", script)
+        self.assertNotIn("PrependPath=1", script)
+        installer = (ROOT / "install.bat").read_text(encoding="utf-8")
+        self.assertIn("installer\\install-python.ps1", installer)
+        self.assertIn("pause", installer)
+        cuda_installer = (ROOT / "install-cuda.bat").read_text(encoding="utf-8")
+        self.assertIn("install.bat\" --cuda", cuda_installer)
+
+    def test_failed_installation_writes_log(self):
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as temporary:
+            runtime = Path(temporary) / "runtime"
+            result = subprocess.run([
+                str(ROOT / "venv" / "Scripts" / "python.exe"),
+                str(ROOT / "installer" / "bootstrap.py"),
+                "--verify-only", "--runtime-dir", str(runtime),
+            ], capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertNotEqual(result.returncode, 0)
+            log = (runtime / "install.log").read_text(encoding="utf-8")
+            self.assertIn("Runtime verification failed", log)
+            self.assertIn("Python executable is missing", log)
+
+    @unittest.skipUnless(os.name == "nt", "PowerShell syntax test")
+    def test_private_python_bootstrap_syntax(self):
+        command = (
+            "$tokens=$null; $errors=$null; "
+            "[System.Management.Automation.Language.Parser]::ParseFile("
+            "$env:AI_TRACK_PS1,[ref]$tokens,[ref]$errors) | Out-Null; "
+            "if ($errors.Count) { $errors | ForEach-Object { $_.Message }; exit 1 }"
+        )
+        environment = dict(os.environ, AI_TRACK_PS1=str(ROOT / "installer" / "install-python.ps1"))
+        result = subprocess.run([
+            "powershell.exe", "-NoProfile", "-Command", command,
+        ], capture_output=True, text=True, encoding="utf-8", errors="replace", env=environment)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
     @unittest.skipUnless(os.name == "nt", "Windows installer test")
     def test_bat_dry_run_without_repository_venv(self):
         if not shutil.which("py") and not shutil.which("python"):
@@ -123,6 +258,7 @@ class BootstrapSmokeTest(unittest.TestCase):
             shutil.copy2(ROOT / "install.bat", package / "install.bat")
             shutil.copy2(ROOT / "requirements.txt", package / "requirements.txt")
             shutil.copy2(ROOT / "installer" / "bootstrap.py", package / "installer" / "bootstrap.py")
+            shutil.copy2(ROOT / "installer" / "install-python.ps1", package / "installer" / "install-python.ps1")
             runtime = package / "new-runtime"
             extension = package / "new-extension"
             result = subprocess.run([

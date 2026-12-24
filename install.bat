@@ -2,15 +2,29 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-echo AI Point Tracker 1.0.6 - automatic installation
+echo AI Point Tracker 1.0.7 - automatic installation
 echo.
 
+set "APP_ROOT=%LOCALAPPDATA%\AI_Point_Tracker"
+if not defined LOCALAPPDATA set "APP_ROOT=%USERPROFILE%\.local\share\AI_Point_Tracker"
+set "MANAGED_PYTHON=%APP_ROOT%\python\python.exe"
 set "PYTHON_CMD="
-if exist "%~dp0venv\Scripts\python.exe" (
-  "%~dp0venv\Scripts\python.exe" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info < (3,13) and sys.maxsize > 2**32 else 1)" >nul 2>&1
-  if not errorlevel 1 set PYTHON_CMD="%~dp0venv\Scripts\python.exe"
+
+rem Prefer the private Python installed by this setup.
+if exist "%MANAGED_PYTHON%" (
+  "%MANAGED_PYTHON%" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info < (3,13) and sys.maxsize > 2**32 else 1)" >nul 2>&1
+  if not errorlevel 1 set PYTHON_CMD="%MANAGED_PYTHON%"
 )
 
+rem Preserve the development workflow when running from a repository.
+if not defined PYTHON_CMD (
+  if exist "%~dp0venv\Scripts\python.exe" (
+    "%~dp0venv\Scripts\python.exe" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info < (3,13) and sys.maxsize > 2**32 else 1)" >nul 2>&1
+    if not errorlevel 1 set PYTHON_CMD="%~dp0venv\Scripts\python.exe"
+  )
+)
+
+rem Reuse a supported system Python when one is already available.
 if not defined PYTHON_CMD (
   where py >nul 2>&1
   if not errorlevel 1 (
@@ -31,12 +45,30 @@ if not defined PYTHON_CMD (
   )
 )
 
+rem No compatible Python: install a private copy without changing the system.
 if not defined PYTHON_CMD (
-  echo [ERROR] Supported Python 3.10-3.12 ^(64-bit^) was not found.
-  echo Python 3.12 is recommended: https://www.python.org/downloads/windows/
-  echo Install it with the Python launcher or "Add Python to PATH", then run this file again.
-  echo This installer currently supports Python 3.10-3.12 only.
-  echo The Microsoft Store Python alias is not a complete Python installation.
+  echo No supported system Python was found.
+  echo AI Point Tracker will download and install private Python 3.12 x64.
+  echo Existing Python installations and PATH will not be changed.
+  echo.
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\install-python.ps1" -RootDir "%APP_ROOT%"
+  if errorlevel 1 (
+    echo.
+    echo [ERROR] Private Python installation failed. See:
+    echo %APP_ROOT%\install-python.log
+    if "%~1"=="" pause
+    exit /b 1
+  )
+  if exist "%MANAGED_PYTHON%" (
+    "%MANAGED_PYTHON%" -c "import sys; raise SystemExit(0 if (3,10) <= sys.version_info < (3,13) and sys.maxsize > 2**32 else 1)" >nul 2>&1
+    if not errorlevel 1 set PYTHON_CMD="%MANAGED_PYTHON%"
+  )
+)
+
+if not defined PYTHON_CMD (
+  echo [ERROR] Python installation finished, but a supported interpreter was not found.
+  echo See %APP_ROOT%\install-python.log
+  if "%~1"=="" pause
   exit /b 1
 )
 
@@ -46,10 +78,14 @@ if not "%RESULT%"=="0" (
   echo.
   echo [ERROR] Installation was not completed. Review the message above and run install.bat again.
   echo Existing panel files were preserved; an incompatible runtime may have been moved to backups.
+  echo Log: %APP_ROOT%\install.log
+  if "%~1"=="" pause
   exit /b %RESULT%
 )
 
 echo.
 echo Installation completed. Start After Effects and open:
 echo Window ^> Extensions ^> AI Point Tracker
+echo Log: %APP_ROOT%\install.log
+if "%~1"=="" pause
 endlocal

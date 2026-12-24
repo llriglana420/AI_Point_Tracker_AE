@@ -27,14 +27,19 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 
 ## Automatic installation (Windows)
 
-1. Install **64-bit Python 3.10–3.12** (3.12 recommended) with the Python launcher or **Add Python to PATH** enabled.
-2. Download and extract `AI-Point-Tracker-Setup-v1.0.6.zip`.
-3. Close After Effects and run `install.bat`.
-4. Start After Effects and open **Window → Extensions → AI Point Tracker**.
+1. Download and extract `AI-Point-Tracker-Setup-v1.0.7.zip`.
+2. Close After Effects and run `install.bat`.
+3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
+
+No manual Python installation is required. The installer reuses a supported 64-bit Python 3.10–3.12 when available. Otherwise it downloads a SHA-256-pinned portable CPython 3.12.16 build into `%LOCALAPPDATA%\AI_Point_Tracker\python`. This private interpreter does not change the system Python, Python registry entries, file associations, or PATH and requires no administrator rights.
 
 The installer creates a persistent runtime in `%LOCALAPPDATA%\AI_Point_Tracker\venv`, installs NumPy, OpenCV, PyTorch, TAPNet, and FFmpeg support, verifies every import including TAPNext++, copies the CEP panel, and enables unsigned-extension debugging for the current user. An internet connection is required for Python packages. Model weights are downloaded separately on first use.
 
 The installer is safe to rerun after an interrupted setup: a complete runtime is detected and package installation is skipped. TAPNet is installed from a pinned official Google DeepMind source archive, so Git is not required. An incomplete runtime created by an unsupported Python version is preserved under `%LOCALAPPDATA%\AI_Point_Tracker\backups` before a compatible runtime is created. Use `install.bat --cpu` to force a CPU-only PyTorch build, `install.bat --verify-only` to check the runtime, or `install.bat --torch-index <URL>` for a specific PyTorch wheel index.
+
+For NVIDIA GPUs, run `install-cuda.bat`. It installs the matching `torch 2.11.0+cu128` and `torchvision 0.26.0+cu128` pair and replaces an existing CPU build even when the rest of the runtime is complete. The regular `install.bat` selects this CUDA build automatically when its `nvidia-smi` check succeeds; the separate launcher helps when auto-detection is unavailable. An up-to-date NVIDIA driver and an internet connection are required; a separate CUDA Toolkit installation is not. The final log reports the CUDA runtime, availability check, and GPU name.
+
+The installer window stays open after an interactive run. Logs are written to `%LOCALAPPDATA%\AI_Point_Tracker\install.log`; automatic Python preparation is recorded in `install-python.log` in the same directory.
 
 ## Development installation (Windows)
 
@@ -72,7 +77,7 @@ Use **RU | EN** in the header to switch the interface language. The selection is
 
 ## Python and checkpoints
 
-The backend requires `torch`, `torchvision`, `opencv`, `numpy`, `einops`, and `tapnet`; MOV/sequence support additionally requires FFmpeg or `imageio-ffmpeg`. The panel automatically checks the custom Python path, development `venv`, and `%LOCALAPPDATA%\AI_Point_Tracker\venv`. Missing dependencies produce a localized instruction to run `install.bat` instead of a raw import traceback. Checkpoints are searched in this order:
+The backend requires `torch`, `torchvision`, `opencv`, `numpy`, `einops`, and `tapnet`; MOV/sequence support additionally requires FFmpeg or `imageio-ffmpeg`. The panel automatically checks the custom Python path, development `venv`, and `%LOCALAPPDATA%\AI_Point_Tracker\venv`. A working custom path keeps priority; if its Python is unsupported or dependencies are missing, the panel automatically falls back to the installed runtime. Panel settings are stored in CEP's internal storage and survive extension-file reinstallation. Missing dependencies produce a localized instruction to run `install.bat` instead of a raw import traceback. Checkpoints are searched in this order:
 
 1. Custom path in the panel settings.
 2. `cep/backend/weights`.
@@ -93,6 +98,7 @@ Restart After Effects after a successful update. The `venv` junction, custom che
 
 ```text
 install.bat              Automatic Windows installer
+install-cuda.bat         CUDA PyTorch installation / repair for NVIDIA GPUs
 requirements.txt         Runtime dependencies (PyTorch installed separately)
 installer/bootstrap.py   Runtime creation, verification, and panel installation
 cep/

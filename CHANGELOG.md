@@ -4,6 +4,29 @@
 
 ## Русский
 
+### [1.0.7] — 2026-12-24
+
+#### Добавлено
+
+- Автоматическая загрузка переносимого CPython 3.12.16 x64 при отсутствии поддерживаемого системного Python.
+- Отдельный интерпретатор в `%LOCALAPPDATA%\AI_Point_Tracker\python`: системный Python, PATH, ассоциации файлов и записи Python в реестре не изменяются, права администратора не нужны.
+- Проверка SHA-256 архива Python перед распаковкой и кеширование проверенного архива для повторной установки.
+- Подробный журнал `%LOCALAPPDATA%\AI_Point_Tracker\install.log` и отдельный `install-python.log`.
+- Окно установщика остаётся открытым после интерактивного запуска, включая ошибки.
+- `install-cuda.bat` для принудительной установки или восстановления NVIDIA CUDA 12.8 PyTorch без зависимости от автоопределения `nvidia-smi`.
+- Автоматическая замена уже готовой CPU-сборки PyTorch на согласованные `torch 2.11.0+cu128` и `torchvision 0.26.0+cu128` при обнаружении NVIDIA или запуске CUDA-установщика.
+- Проверка сохранённого пользовательского Python: при несовместимой версии или отсутствии зависимостей панель автоматически выбирает постоянное окружение вместо ошибки запуска.
+
+#### Изменено
+
+- Панель и backend обновлены до версии **1.0.7**.
+- Поддерживаемый системный Python 3.10–3.12 по-прежнему используется при наличии; переносимый Python загружается только при необходимости.
+- Русская и английская инструкции больше не требуют ручной установки Python.
+
+#### Известные проблемы
+
+- Суффикс после диапазона в имени секвенции, например `rgba_[00001-00376]_.png`, остаётся известной проблемой. Используйте имена без суффикса.
+
 ### [1.0.6] — 2026-12-24
 
 #### Исправлено
@@ -77,6 +100,29 @@
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.7] — 2026-12-24
+
+#### Added
+
+- Automatic download of portable CPython 3.12.16 x64 when no supported system Python is available.
+- A private interpreter in `%LOCALAPPDATA%\AI_Point_Tracker\python`: the system Python, PATH, file associations, and Python registry entries are not changed, and administrator rights are not required.
+- SHA-256 verification of the Python archive before extraction and caching of the verified archive for repeat installations.
+- Detailed `%LOCALAPPDATA%\AI_Point_Tracker\install.log` plus a separate `install-python.log`.
+- The installer window remains open after interactive runs, including failures.
+- `install-cuda.bat` to force installation or repair of NVIDIA CUDA 12.8 PyTorch without relying on `nvidia-smi` auto-detection.
+- Automatic replacement of an existing CPU PyTorch build with the matching `torch 2.11.0+cu128` and `torchvision 0.26.0+cu128` pair when NVIDIA is detected or the CUDA installer is used.
+- Validation of the saved custom Python path: unsupported versions and missing dependencies now trigger an automatic fallback to the persistent runtime instead of a launch error.
+
+#### Changed
+
+- Panel and backend version updated to **1.0.7**.
+- A supported system Python 3.10–3.12 is still reused when available; portable Python is downloaded only when needed.
+- Russian and English instructions no longer require manual Python installation.
+
+#### Known issues
+
+- A suffix after a sequence range, such as `rgba_[00001-00376]_.png`, remains a known issue. Use names without the suffix.
 
 ### [1.0.6] — 2026-12-24
 

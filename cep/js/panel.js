@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.6";
+  var CURRENT_VERSION = "1.0.7";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
 
   var csInterface = window.CSInterface ? new CSInterface() : null;
@@ -118,7 +118,8 @@
       os: nodeRequire("os"),
       path: nodeRequire("path"),
       process: nodeRequire("process"),
-      spawn: childProcess.spawn
+      spawn: childProcess.spawn,
+      spawnSync: childProcess.spawnSync
     };
     return node;
   }
@@ -725,23 +726,59 @@
     return {root: roots[0] || "", scriptPath: "", attempts: attempts};
   }
 
+  function pythonHasRuntime(api, candidate) {
+    if (!candidate || typeof api.spawnSync !== "function") return false;
+    var probe = [
+      "import importlib.util,sys",
+      "names=('numpy','cv2','torch','torchvision','imageio_ffmpeg','einops','tapnet')",
+      "ok=(3,10)<=sys.version_info[:2]<(3,13) and sys.maxsize>2**32",
+      "ok=ok and all(importlib.util.find_spec(name) is not None for name in names)",
+      "raise SystemExit(0 if ok else 1)"
+    ].join(";");
+    try {
+      var result = api.spawnSync(candidate, ["-c", probe], {
+        windowsHide: true,
+        stdio: "ignore",
+        timeout: 10000
+      });
+      return !!result && !result.error && result.status === 0;
+    } catch (error) {
+      return false;
+    }
+  }
+
   function resolvePython(api) {
     var configured = elements.pythonPath.value.trim();
-    if (configured) return configured;
-    var candidates = [
+    var candidates = [];
+    if (configured) candidates.push(configured);
+    candidates = candidates.concat([
       api.path.join(state.extensionPath, "venv", "Scripts", "python.exe"),
       api.path.join(state.extensionPath, "venv", "bin", "python"),
       api.path.join(state.extensionPath, "..", "venv", "Scripts", "python.exe"),
       api.path.join(state.extensionPath, "..", "venv", "bin", "python")
-    ];
-    if (api.process.env.LOCALAPPDATA) {
+    ]);
+    var environment = api.process.env || {};
+    var localAppData = environment.LOCALAPPDATA;
+    if (!localAppData && environment.USERPROFILE) {
+      localAppData = api.path.join(environment.USERPROFILE, "AppData", "Local");
+    }
+    if (localAppData) {
       candidates.push(api.path.join(
-        api.process.env.LOCALAPPDATA, "AI_Point_Tracker", "venv", "Scripts", "python.exe"
+        localAppData, "AI_Point_Tracker", "venv", "Scripts", "python.exe"
       ));
     }
+
+    var checked = [];
+    var existingFallback = "";
     for (var i = 0; i < candidates.length; i++) {
-      if (api.fs.existsSync(candidates[i])) return candidates[i];
+      var candidate = candidates[i];
+      if (!candidate || checked.indexOf(candidate) !== -1) continue;
+      checked.push(candidate);
+      if (pythonHasRuntime(api, candidate)) return candidate;
+      if (!existingFallback && api.fs.existsSync(candidate)) existingFallback = candidate;
     }
+    if (configured) return configured;
+    if (existingFallback) return existingFallback;
     return api.process.platform === "win32" ? "python" : "python3";
   }
 

@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+from contextlib import redirect_stderr, redirect_stdout
 from datetime import datetime
 from pathlib import Path
 
@@ -18,6 +19,9 @@ EXTENSION_ID = "com.aipointtracker.panel"
 REQUIREMENTS = ROOT / "requirements.txt"
 CEP_SOURCE = ROOT / "cep"
 CPU_TORCH_INDEX = "https://download.pytorch.org/whl/cpu"
+CUDA_TORCH_INDEX = "https://download.pytorch.org/whl/cu128"
+TORCH_VERSION = "2.11.0"
+TORCHVISION_VERSION = "0.26.0"
 
 VERIFY_SCRIPT = r"""
 import importlib
@@ -48,7 +52,9 @@ result = {
 try:
     import torch
     result["torchVersion"] = torch.__version__
+    result["cudaRuntime"] = torch.version.cuda
     result["cudaAvailable"] = bool(torch.cuda.is_available())
+    result["cudaDevice"] = torch.cuda.get_device_name(0) if result["cudaAvailable"] else ""
 except Exception:
     pass
 print(json.dumps(result, ensure_ascii=False))
@@ -57,6 +63,22 @@ print(json.dumps(result, ensure_ascii=False))
 
 class InstallError(RuntimeError):
     pass
+
+
+class TeeStream:
+    """Write installer output to the console and a UTF-8 log simultaneously."""
+
+    def __init__(self, *streams):
+        self.streams = streams
+
+    def write(self, text):
+        for stream in self.streams:
+            stream.write(text)
+        return len(text)
+
+    def flush(self):
+        for stream in self.streams:
+            stream.flush()
 
 
 def default_runtime_dir() -> Path:
@@ -130,9 +152,16 @@ def nvidia_available() -> bool:
 
 def run_command(command: list[str]) -> None:
     print("\n> " + subprocess.list2cmdline(command), flush=True)
-    result = subprocess.run(command, cwd=ROOT, check=False)
-    if result.returncode:
-        raise InstallError(f"Command failed with exit code {result.returncode}")
+    process = subprocess.Popen(
+        command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, encoding="utf-8", errors="replace", bufsize=1,
+    )
+    assert process.stdout is not None
+    for line in process.stdout:
+        print(line, end="", flush=True)
+    returncode = process.wait()
+    if returncode:
+        raise InstallError(f"Command failed with exit code {returncode}")
 
 
 def verify_environment(python_path: Path) -> dict:
@@ -168,6 +197,29 @@ def verification_summary(result: dict) -> str:
     return ", ".join(missing) if missing else "all checks passed"
 
 
+def torch_packages(index_url: str | None) -> list[str]:
+    suffix = ""
+    if index_url == CPU_TORCH_INDEX:
+        suffix = "+cpu"
+    elif index_url == CUDA_TORCH_INDEX:
+        suffix = "+cu128"
+    return [
+        f"torch=={TORCH_VERSION}{suffix}",
+        f"torchvision=={TORCHVISION_VERSION}{suffix}",
+    ]
+
+
+def require_cuda(result: dict) -> None:
+    if result.get("cudaAvailable"):
+        return
+    if not result.get("cudaRuntime"):
+        raise InstallError("The installed PyTorch does not contain CUDA support. Run install-cuda.bat again.")
+    raise InstallError(
+        "The CUDA PyTorch build is installed, but the GPU is unavailable. "
+        "Update or reinstall the NVIDIA driver, then run install-cuda.bat --verify-only."
+    )
+
+
 def ensure_runtime(args: argparse.Namespace) -> tuple[Path, dict]:
     runtime_dir = args.runtime_dir.expanduser().resolve()
     python_path = runtime_python(runtime_dir)
@@ -176,11 +228,19 @@ def ensure_runtime(args: argparse.Namespace) -> tuple[Path, dict]:
         print(json.dumps(result, ensure_ascii=False, indent=2))
         if not result.get("ok"):
             raise InstallError("Runtime verification failed: " + verification_summary(result))
+        if args.cuda:
+            require_cuda(result)
         return python_path, result
 
     archive_incompatible_runtime(runtime_dir)
     initial = verify_environment(python_path)
-    if initial.get("ok"):
+    use_cuda = not args.cpu and (
+        args.cuda or (not args.torch_index and nvidia_available())
+    )
+    cuda_upgrade = bool(use_cuda and initial.get("ok") and not initial.get("cudaRuntime"))
+    if initial.get("ok") and not cuda_upgrade:
+        if use_cuda:
+            require_cuda(initial)
         print("Existing runtime is complete; package installation is skipped.")
         return python_path, initial
 
@@ -188,26 +248,38 @@ def ensure_runtime(args: argparse.Namespace) -> tuple[Path, dict]:
         print(f"Creating runtime: {runtime_dir / 'venv'}")
         runtime_dir.mkdir(parents=True, exist_ok=True)
         run_command([sys.executable, "-m", "venv", str(runtime_dir / "venv")])
+    elif cuda_upgrade:
+        print("A CPU PyTorch build was found. Replacing it with the CUDA 12.8 build.")
     else:
         print("Incomplete runtime found; missing packages will be installed.")
 
     run_command([str(python_path), "-m", "pip", "install", "--upgrade", "pip"])
     modules = initial.get("modules", {})
-    if not modules.get("torch", {}).get("ok") or not modules.get("torchvision", {}).get("ok"):
-        torch_command = [str(python_path), "-m", "pip", "install", "torch", "torchvision"]
+    if cuda_upgrade or not modules.get("torch", {}).get("ok") or not modules.get("torchvision", {}).get("ok"):
         if args.torch_index:
-            torch_command += ["--index-url", args.torch_index]
-        elif args.cpu or not nvidia_available():
-            print("No usable NVIDIA GPU was selected; installing the CPU PyTorch build.")
-            torch_command += ["--index-url", CPU_TORCH_INDEX]
+            torch_index = args.torch_index
+        elif args.cpu:
+            torch_index = CPU_TORCH_INDEX
+        elif use_cuda:
+            torch_index = CUDA_TORCH_INDEX
         else:
-            print("NVIDIA GPU detected; installing the default PyTorch build.")
+            torch_index = CPU_TORCH_INDEX
+        if torch_index == CPU_TORCH_INDEX:
+            print("Installing the pinned CPU PyTorch build.")
+        elif torch_index == CUDA_TORCH_INDEX:
+            print("Installing the pinned NVIDIA CUDA 12.8 PyTorch build (large download).")
+        else:
+            print(f"Installing PyTorch from the custom index: {torch_index}")
+        torch_command = [str(python_path), "-m", "pip", "install", "--upgrade"]
+        torch_command += torch_packages(torch_index) + ["--index-url", torch_index]
         run_command(torch_command)
 
     run_command([str(python_path), "-m", "pip", "install", "-r", str(REQUIREMENTS)])
     result = verify_environment(python_path)
     if not result.get("ok"):
         raise InstallError("Runtime verification failed: " + verification_summary(result))
+    if use_cuda:
+        require_cuda(result)
     return python_path, result
 
 
@@ -237,15 +309,16 @@ def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--runtime-dir", type=Path, default=default_runtime_dir())
     parser.add_argument("--extension-dir", type=Path, default=None)
-    parser.add_argument("--cpu", action="store_true", help="Force the CPU-only PyTorch build")
+    device = parser.add_mutually_exclusive_group()
+    device.add_argument("--cpu", action="store_true", help="Force the CPU-only PyTorch build")
+    device.add_argument("--cuda", action="store_true", help="Force the NVIDIA CUDA 12.8 PyTorch build")
     parser.add_argument("--torch-index", default=None, help="Custom PyTorch wheel index URL")
     parser.add_argument("--dry-run", action="store_true")
     parser.add_argument("--verify-only", action="store_true")
     return parser
 
 
-def main() -> int:
-    args = make_parser().parse_args()
+def run_installer(args: argparse.Namespace) -> int:
     if not python_is_supported(sys.version_info, sys.maxsize):
         print("Python 3.10-3.12 x64 is required; Python 3.12 is recommended.", file=sys.stderr)
         return 1
@@ -253,7 +326,7 @@ def main() -> int:
     print(f"Bootstrap Python: {sys.executable}")
     print(f"Runtime directory: {args.runtime_dir.expanduser().resolve()}")
     print(f"Extension directory: {extension_dir.expanduser().resolve()}")
-    print("PyTorch mode: " + ("CPU" if args.cpu else "automatic"))
+    print("PyTorch mode: " + ("CPU" if args.cpu else "CUDA 12.8" if args.cuda else "automatic"))
     if args.dry_run:
         print("Dry run: no files or packages were changed.")
         return 0
@@ -268,11 +341,37 @@ def main() -> int:
             )
         print("\nRuntime verified: " + str(python_path))
         print("Torch: " + str(verification.get("torchVersion", "unknown")))
+        print("CUDA runtime: " + str(verification.get("cudaRuntime") or "not included"))
         print("CUDA available: " + str(verification.get("cudaAvailable", False)))
+        if verification.get("cudaDevice"):
+            print("GPU: " + str(verification["cudaDevice"]))
         return 0
     except (InstallError, OSError) as exc:
         print(f"\nInstallation error: {exc}", file=sys.stderr)
         return 1
+
+
+def main() -> int:
+    args = make_parser().parse_args()
+    if args.dry_run:
+        return run_installer(args)
+
+    runtime_dir = args.runtime_dir.expanduser().resolve()
+    log_path = runtime_dir / "install.log"
+    try:
+        runtime_dir.mkdir(parents=True, exist_ok=True)
+        log_file = log_path.open("a", encoding="utf-8")
+    except OSError as exc:
+        print(f"Cannot create the installation log {log_path}: {exc}", file=sys.stderr)
+        return 1
+
+    with log_file:
+        stdout = TeeStream(sys.stdout, log_file)
+        stderr = TeeStream(sys.stderr, log_file)
+        with redirect_stdout(stdout), redirect_stderr(stderr):
+            print(f"\n--- Installation {datetime.now().isoformat(timespec='seconds')} ---")
+            print(f"Log: {log_path}")
+            return run_installer(args)
 
 
 if __name__ == "__main__":
