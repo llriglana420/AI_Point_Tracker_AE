@@ -6,6 +6,7 @@ var AIPT_MESSAGES = {
         selectOneVideo: "Выделите один файловый видеослой в активной композиции.",
         openComp: "Откройте композицию и выделите видеослой.",
         missingSource: "Файл исходника недоступен. Переподключите footage.",
+        sequencePattern: "Имя секвенции должно содержать номер кадра, например shot_0001.exr или shot_[0001-0376].exr.",
         timeRemap: "Time Remap пока не поддерживается. Отключите его для этого слоя.",
         reverseStretch: "Обратный Time Stretch пока не поддерживается.",
         emptyRange: "Диапазон слоя не содержит доступных кадров исходника.",
@@ -21,6 +22,7 @@ var AIPT_MESSAGES = {
         selectOneVideo: "Select one file-based video layer in the active composition.",
         openComp: "Open a composition and select a video layer.",
         missingSource: "The source file is unavailable. Relink the footage.",
+        sequencePattern: "The sequence name must contain a frame number, for example shot_0001.exr or shot_[0001-0376].exr.",
         timeRemap: "Time Remap is not supported yet. Disable it for this layer.",
         reverseStretch: "Negative Time Stretch is not supported yet.",
         emptyRange: "The layer range contains no available source frames.",
@@ -91,6 +93,38 @@ function AIPT_isVideoLayer(layer) {
     return layer && layer.source && layer.source.file && layer.source.duration > 0;
 }
 
+function AIPT_extension(path) {
+    var name = String(path).replace(/\\/g, "/");
+    var slash = name.lastIndexOf("/");
+    var dot = name.lastIndexOf(".");
+    return dot > slash ? name.substring(dot + 1).toLowerCase() : "";
+}
+
+function AIPT_isSequenceExtension(extension) {
+    return extension === "png" || extension === "exr" || extension === "jpg" ||
+        extension === "jpeg" || extension === "tif" || extension === "tiff" || extension === "dpx";
+}
+
+function AIPT_sequenceDescriptor(path) {
+    var value = String(path);
+    var range = value.match(/^(.*)\[(\d+)-(\d+)\](.*)(\.[^.\/\\]+)$/);
+    if (range) {
+        var rangeStart = parseInt(range[2], 10);
+        var rangeEnd = parseInt(range[3], 10);
+        if (rangeEnd < rangeStart) throw new Error(AIPT_text("sequencePattern"));
+        return {
+            pattern: range[1] + "%0" + range[2].length + "d" + range[4] + range[5],
+            start: rangeStart,
+            firstPath: range[1] + range[2] + range[4] + range[5]
+        };
+    }
+    var match = value.match(/^(.*?)(\d+)(\.[^.\/\\]+)$/);
+    if (!match) throw new Error(AIPT_text("sequencePattern"));
+    var padding = match[2].length;
+    var pattern = match[1] + "%0" + padding + "d" + match[3];
+    return {pattern: pattern, start: parseInt(match[2], 10), firstPath: value};
+}
+
 function AIPT_findTargetLayer(comp) {
     var selected = comp.selectedLayers;
     var i;
@@ -149,6 +183,10 @@ function AIPT_getFootageContext(language) {
             trimInFrame,
             Math.min(trimOutFrame - 1, Math.floor(sourceTime * sourceFPS + 0.0001))
         );
+        var extension = AIPT_extension(file.fsName);
+        var isSequence = AIPT_isSequenceExtension(extension);
+        var sequence = isSequence ? AIPT_sequenceDescriptor(file.fsName) : null;
+        var directPreview = extension === "mp4" || extension === "m4v";
         return AIPT_result(true, {
             layerIndex: layer.index,
             layerId: (typeof layer.id === "number" ? layer.id : 0),
@@ -159,6 +197,13 @@ function AIPT_getFootageContext(language) {
             compDuration: comp.duration,
             compTime: comp.time,
             sourcePath: file.fsName,
+            sourceMediaPath: sequence ? sequence.firstPath : file.fsName,
+            sourceInputPath: sequence ? sequence.pattern : file.fsName,
+            sourceKind: isSequence ? "sequence" : "movie",
+            sourceSequenceStart: sequence ? sequence.start : 0,
+            sourceColorSpace: extension === "exr" ? "linear" : "srgb",
+            requiresFFmpegPreview: !directPreview,
+            sourceExtension: extension,
             sourceName: source.name,
             sourceWidth: source.width,
             sourceHeight: source.height,

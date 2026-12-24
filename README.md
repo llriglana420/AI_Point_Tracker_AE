@@ -1,6 +1,6 @@
 # AI Point Tracker for After Effects
 
-**[English](README.md) | [Русский](README.ru.md)**
+**[English](README.md) | [Русский](README.ru.md) | [Changelog](CHANGELOG.md)**
 
 A local CEP panel that previews the selected After Effects video layer, accepts a tracking point, runs TAPNext++, and creates a Null with frame-by-frame **Position** keyframes.
 
@@ -8,6 +8,8 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 
 - Russian and English interface with persistent language selection.
 - Automatic detection of the selected file-based video layer.
+- Direct MP4/M4V preview with automatic FFmpeg fallback for HEVC and other codecs that CEP cannot decode; FFmpeg-powered preview and tracking for MOV, PNG sequences, and EXR sequences.
+- Cached, trimmed H.264 previews for sources that CEP cannot decode directly; original media is never modified.
 - Proportionally sized video preview limited to **512 × 512 px**, including 4K and vertical sources.
 - Playback, frame slider, and ±1 frame navigation.
 - Mouse-wheel zoom around the cursor (100–800%), middle-button panning, and one-click zoom reset.
@@ -20,7 +22,7 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 - Source-to-composition coordinate conversion through `sourcePointToComp()`, including animated transforms, scale, rotation, Anchor Point, and parenting.
 - Occluded frames are excluded from Position keyframes.
 - Blue `#1D62DB` interface theme.
-- Main engine settings stay visible; custom Python and checkpoint paths are grouped in a separate submenu.
+- Main engine settings stay visible; custom Python, FFmpeg, and checkpoint paths are grouped in a separate submenu.
 - Automatic Python and checkpoint detection with optional custom paths.
 
 ## Development installation (Windows)
@@ -37,6 +39,14 @@ For manual installation, copy the contents of `cep` to:
 
 If Python is not detected automatically, set its path under **Engine settings → Custom paths**.
 
+For MOV, image sequences, and MP4 codecs that require automatic fallback, install FFmpeg support in the development environment:
+
+```bash
+./venv/Scripts/python.exe -m pip install imageio-ffmpeg
+```
+
+The backend automatically finds the FFmpeg executable supplied by `imageio-ffmpeg`. Alternatively, install FFmpeg into `PATH` or set the full path to `ffmpeg.exe` under **Engine settings → Custom paths**. No conversion is needed for directly supported MP4/M4V previews.
+
 ## Usage
 
 1. Open a composition and select one file-based video layer. If the composition contains only one eligible layer, the panel finds it automatically.
@@ -47,11 +57,17 @@ If Python is not detected automatically, set its path under **Engine settings �
 
 The Null is created above the source layer and selected. The original composition time is restored.
 
+For MOV, image sequences, and unsupported MP4 codecs, the panel shows FFmpeg conversion progress. Directly playable MP4/M4V files switch to FFmpeg automatically after a CEP decoding error; tracking then uses FFmpeg as well. The trimmed H.264 preview is cached in `~/.cache/ai-point-tracker/previews` and reused until relevant source metadata changes.
+
+Ordinary numbered files and After Effects range notation without a trailing suffix are supported. For example, `shot_0100.exr` becomes `shot_%04d.exr`, and `frame_[00000-00032].exr` becomes `frame_%05d.exr`. Prefixes and zero padding are preserved. Sequence frames must be consecutive and have identical dimensions.
+
+EXR is treated as scene-linear and converted to BT.709 for both preview and tracking. This is a basic Linear → BT.709 conversion, not a full ACES/OCIO color-management pipeline.
+
 Use **RU | EN** in the header to switch the interface language. The selection is saved locally.
 
 ## Python and checkpoints
 
-The backend requires `torch`, `opencv`, `numpy`, and `tapnet`. Checkpoints are searched in this order:
+The backend requires `torch`, `opencv`, `numpy`, and `tapnet`; MOV/sequence support additionally requires FFmpeg or `imageio-ffmpeg`. Checkpoints are searched in this order:
 
 1. Custom path in the panel settings.
 2. `cep/backend/weights`.
@@ -80,9 +96,12 @@ cep/
   js/panel.js             Preview, navigation, Python process, progress
   jsx/hostscript.jsx      Localized After Effects API and Null creation
   backend/tracker.py      Localized TAPNext++ backend and JSON output
+  backend/media.py        FFmpeg preview cache and directional frame decoding
   backend/updater.py      GitHub update check, validation, backup, install
 tests/
   backend_smoke.py        Backend, ranges, and bidirectional merging
+  media_smoke.py          ProRes/HEVC, PNG/EXR, ranges, cache, frame accuracy
+  media_panel_smoke.js    Trimmed timing and automatic codec fallback
   hostscript_smoke.js     After Effects mock and Null keyframe checks
   panel_zoom_smoke.js     Zoom, middle-button pan, and click coordinates
   panel_path_smoke.js     Installed-panel backend discovery
@@ -91,6 +110,7 @@ tests/
   update_panel_smoke.js   Update UI helpers and version consistency
 README.md                 English documentation
 README.ru.md              Russian documentation
+CHANGELOG.md              Release history and known issues
 ```
 
 ## Checks
@@ -99,11 +119,12 @@ README.ru.md              Russian documentation
 node --check cep/js/panel.js
 node --check cep/js/i18n.js
 node tests/hostscript_smoke.js
+node tests/media_panel_smoke.js
 node tests/panel_zoom_smoke.js
 node tests/panel_path_smoke.js
 node tests/i18n_smoke.js
 node tests/update_panel_smoke.js
-./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/updater_smoke.py -v
+./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/media_smoke.py tests/updater_smoke.py -v
 ```
 
 The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed layer, 50% scale, occlusion handling, linear keyframes, and composition-time restoration. Smoke tests complement rather than replace testing inside After Effects.
@@ -112,6 +133,9 @@ The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed lay
 
 - One track/Null per run, although the backend accepts multiple points.
 - Time Remap and negative Time Stretch are rejected with a localized message.
-- The built-in preview requires a CEP-decodable format; H.264 MP4 is recommended. Other After Effects formats require a separate preview converter.
-- The source movie must remain available at its original path; image sequences are not supported yet.
+- MP4/M4V try direct preview first; unsupported codecs fall back to the decoders available in the selected FFmpeg build.
+- Numbered image sequences must be consecutive, and every frame must have the same dimensions.
+- **Known issue:** range names with a suffix after the closing bracket, such as `rgba_[00001-00376]_.png`, may not open correctly in After Effects integration. Rename the frames to remove the suffix, for example `rgba_00001.png` / `rgba_[00001-00376].png`.
+- EXR currently uses basic Linear → BT.709 conversion rather than the After Effects OCIO/ACES project settings.
+- The source movie or sequence must remain available at its original path.
 - Update checks require access to GitHub and are performed only when the button is clicked.

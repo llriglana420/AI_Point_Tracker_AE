@@ -2,6 +2,7 @@ import importlib.util
 import io
 import json
 import sys
+import tempfile
 import types
 import unittest
 from contextlib import redirect_stdout
@@ -9,8 +10,10 @@ from pathlib import Path
 from unittest import mock
 
 import numpy as np
+import cv2
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "cep" / "backend"))
 SPEC = importlib.util.spec_from_file_location("tracker", ROOT / "cep" / "backend" / "tracker.py")
 tracker = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(tracker)
@@ -134,6 +137,63 @@ class BackendSmokeTest(unittest.TestCase):
         }
         self.assertEqual(progress_directions, {"backward", "forward"})
         self.assertEqual(events[-1]["type"], "complete")
+
+    def test_bidirectional_tracking_on_png_sequence(self):
+        class FakeSequenceModel:
+            initializations = 0
+
+            @classmethod
+            def from_checkpoint(cls, *args, **kwargs):
+                return cls()
+
+            def track_frame(self, frame, query_points_xy=None, state=None):
+                if state is None:
+                    type(self).initializations += 1
+                    state = {"step": 0, "base": query_points_xy.copy()}
+                else:
+                    state["step"] += 1
+                position = state["base"] + np.array([[state["step"], 0]], dtype=np.float32)
+                return position, np.ones((len(position),), dtype=bool), state
+
+        fake_module = types.ModuleType("tapnet.tapnextpp.votsp2026.model")
+        fake_module.TAPNextPP = FakeSequenceModel
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as temporary:
+            root = Path(temporary)
+            for index in range(6):
+                frame = np.full((48, 64, 3), 20 + index * 20, dtype=np.uint8)
+                self.assertTrue(cv2.imwrite(str(root / f"shot_{100 + index:04d}.png"), frame))
+            args = tracker.make_parser().parse_args([
+                "--video", str(root / "shot_0100.png"),
+                "--input", str(root / "shot_%04d.png"),
+                "--use-ffmpeg",
+                "--source-kind", "sequence",
+                "--source-sequence-start", "100",
+                "--source-width", "64",
+                "--source-height", "48",
+                "--fps", "24",
+                "--source-frame-count", "6",
+                "--points", "10,12",
+                "--start-frame", "2",
+                "--direction", "both",
+                "--trim-start", "1",
+                "--trim-end", "5",
+                "--json-out", str(root / "result.json"),
+                "--no-video",
+                "--device", "cpu",
+            ])
+            with (
+                mock.patch.dict(sys.modules, {"tapnet.tapnextpp.votsp2026.model": fake_module}),
+                mock.patch.object(tracker, "load_checkpoint", return_value="fake.ckpt"),
+                redirect_stdout(io.StringIO()),
+            ):
+                result = tracker.run(args)
+            saved = json.loads((root / "result.json").read_text(encoding="utf-8"))
+
+        self.assertEqual(FakeSequenceModel.initializations, 2)
+        self.assertEqual(result["start_frame"], 1)
+        self.assertEqual(result["query_frame"], 2)
+        self.assertEqual(result["frame_count"], 4)
+        self.assertEqual(saved["tracks"][0]["positions"], [[11.0, 12.0], [10.0, 12.0], [11.0, 12.0], [12.0, 12.0]])
 
 
 if __name__ == "__main__":

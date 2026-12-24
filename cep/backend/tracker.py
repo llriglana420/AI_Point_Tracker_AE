@@ -19,13 +19,15 @@ import cv2
 import numpy as np
 import torch
 
+import media
+
 # CEP reads both pipes as UTF-8, independently of the Windows console code page.
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-VERSION = "1.0.1"
+VERSION = "1.0.4"
 LANGUAGE = "ru"
 MESSAGES = {
     "ru": {
@@ -38,6 +40,8 @@ MESSAGES = {
         "video_not_found": "Видео не найдено: {path}",
         "visual_forward_only": "Видео с визуализацией поддерживается только при --direction forward",
         "opencv_open": "OpenCV не может открыть видео: {path}",
+        "ffmpeg_not_found": "FFmpeg не найден. Укажите путь в настройках или установите imageio-ffmpeg.",
+        "ffmpeg_decode": "FFmpeg не смог прочитать кадр {frame}: {detail}",
         "dimensions_failed": "Не удалось определить размер видео",
         "fps_failed": "Не удалось определить частоту кадров видео",
         "no_frames": "Видео не содержит кадров",
@@ -60,6 +64,8 @@ MESSAGES = {
         "video_not_found": "Video not found: {path}",
         "visual_forward_only": "Visualization video is supported only with --direction forward",
         "opencv_open": "OpenCV cannot open the video: {path}",
+        "ffmpeg_not_found": "FFmpeg was not found. Set its path in Settings or install imageio-ffmpeg.",
+        "ffmpeg_decode": "FFmpeg could not read frame {frame}: {detail}",
         "dimensions_failed": "Could not determine video dimensions",
         "fps_failed": "Could not determine the video frame rate",
         "no_frames": "The video contains no frames",
@@ -223,18 +229,33 @@ def run(args: argparse.Namespace) -> dict:
         raise ValueError(text("visual_forward_only"))
 
     points = parse_points(args.points)
-    cap = cv2.VideoCapture(str(video_path))
-    if not cap.isOpened():
-        raise RuntimeError(text("opencv_open", path=video_path))
+    use_ffmpeg = bool(getattr(args, "use_ffmpeg", False))
+    input_path = str(Path(getattr(args, "input", None) or args.video).expanduser().resolve())
+    cap = None
+    ffmpeg_source = None
+    ffmpeg_path = None
 
     records_by_frame: dict[int, tuple[np.ndarray, np.ndarray]] = {}
     output_video = None
     writer = None
     try:
-        width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
-        height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-        source_frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
-        fps = float(cap.get(cv2.CAP_PROP_FPS))
+        if use_ffmpeg:
+            try:
+                ffmpeg_path = media.resolve_ffmpeg(getattr(args, "ffmpeg", None))
+            except media.MediaError as exc:
+                raise RuntimeError(text("ffmpeg_not_found")) from exc
+            width = int(args.source_width or 0)
+            height = int(args.source_height or 0)
+            source_frame_count = int(args.source_frame_count or 0)
+            fps = float(args.fps or 0)
+        else:
+            cap = cv2.VideoCapture(str(video_path))
+            if not cap.isOpened():
+                raise RuntimeError(text("opencv_open", path=video_path))
+            width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
+            height = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
+            source_frame_count = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
+            fps = float(cap.get(cv2.CAP_PROP_FPS))
         if width <= 0 or height <= 0:
             raise RuntimeError(text("dimensions_failed"))
         if not math.isfinite(fps) or fps <= 0:
@@ -259,6 +280,21 @@ def run(args: argparse.Namespace) -> dict:
             or np.any(points[:, 1] >= height)
         ):
             raise ValueError(text("point_outside", width=width, height=height))
+
+        if use_ffmpeg:
+            ffmpeg_source = media.FFmpegFrameSource(
+                ffmpeg=ffmpeg_path,
+                kind=args.source_kind,
+                input_path=input_path,
+                color_space=args.source_color_space,
+                width=width,
+                height=height,
+                fps=fps,
+                frame_count=source_frame_count,
+                sequence_start=args.source_sequence_start,
+                trim_start=trim_start,
+                trim_end=trim_end,
+            )
 
         passes = []
         if args.direction in ("backward", "both"):
@@ -321,11 +357,19 @@ def run(args: argparse.Namespace) -> dict:
             for frame_index in pass_frame_indices(
                 args.start_frame, trim_start, trim_end, reverse
             ):
-                if reverse or frame_index == args.start_frame:
-                    cap.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
-                ok, frame = cap.read()
-                if not ok:
-                    raise RuntimeError(text("frame_read_failed", frame=frame_index))
+                if ffmpeg_source is not None:
+                    try:
+                        frame = ffmpeg_source.read(frame_index, reverse=reverse)
+                    except media.MediaError as exc:
+                        raise RuntimeError(text(
+                            "ffmpeg_decode", frame=frame_index, detail=exc.detail
+                        )) from exc
+                else:
+                    if reverse or frame_index == args.start_frame:
+                        cap.set(cv2.CAP_PROP_POS_FRAMES, frame_index)
+                    ok, frame = cap.read()
+                    if not ok:
+                        raise RuntimeError(text("frame_read_failed", frame=frame_index))
 
                 if state is None:
                     position, visible, state = model.track_frame(frame, points)
@@ -351,7 +395,10 @@ def run(args: argparse.Namespace) -> dict:
     finally:
         if writer is not None:
             writer.release()
-        cap.release()
+        if ffmpeg_source is not None:
+            ffmpeg_source.close()
+        if cap is not None:
+            cap.release()
 
     if not records_by_frame:
         raise RuntimeError(text("no_track_frames"))
@@ -389,7 +436,17 @@ def run(args: argparse.Namespace) -> dict:
 
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="AI Point Tracker CEP backend")
-    parser.add_argument("--video", required=True)
+    parser.add_argument("--video", required=True, help="Original movie or first sequence frame")
+    parser.add_argument("--input", default=None, help="FFmpeg input path or sequence pattern")
+    parser.add_argument("--use-ffmpeg", action="store_true")
+    parser.add_argument("--ffmpeg", default=None)
+    parser.add_argument("--source-kind", default="movie", choices=("movie", "sequence"))
+    parser.add_argument("--source-color-space", default="srgb", choices=("srgb", "linear"))
+    parser.add_argument("--source-sequence-start", type=int, default=0)
+    parser.add_argument("--source-width", type=int, default=None)
+    parser.add_argument("--source-height", type=int, default=None)
+    parser.add_argument("--fps", type=float, default=None)
+    parser.add_argument("--source-frame-count", type=int, default=None)
     parser.add_argument("--points", required=True, help="x,y или x,y;x,y в пикселях исходника")
     parser.add_argument("--res", type=int, default=512, choices=(256, 512))
     parser.add_argument("--out", default=None, help="Необязательное видео с визуализацией")

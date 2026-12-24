@@ -143,4 +143,37 @@ assert.ok(Math.abs(createdNull.position.values[0][0] - (480 + (firstPoint[0] - 4
 assert.ok(Math.abs(createdNull.position.values[0][1] - (272 + (firstPoint[1] - 272) * 0.5)) < 1e-9);
 assert.strictEqual(createdNull.position.interpolations.length, 13);
 
-console.log("Host JSX smoke test: OK (13 keys, 8 occluded frames skipped)");
+file.fsName = path.join(root, "shot_0100.exr");
+videoLayer.source.name = "shot_0100.exr";
+const sequenceFootage = JSON.parse(vm.runInContext("AIPT_getFootageContext()", context));
+assert.strictEqual(sequenceFootage.ok, true, sequenceFootage.error);
+assert.strictEqual(sequenceFootage.sourceKind, "sequence");
+assert.ok(sequenceFootage.sourceInputPath.endsWith("shot_%04d.exr"));
+assert.strictEqual(sequenceFootage.sourceSequenceStart, 100);
+assert.strictEqual(sequenceFootage.sourceColorSpace, "linear");
+assert.strictEqual(sequenceFootage.requiresFFmpegPreview, true);
+
+function descriptor(fileName) {
+  return JSON.parse(vm.runInContext(
+    "AIPT_stringify(AIPT_sequenceDescriptor(" + JSON.stringify(fileName) + "))", context
+  ));
+}
+const exrRange = descriptor("frame_[00000-00032].exr");
+assert.strictEqual(exrRange.pattern, "frame_%05d.exr");
+assert.strictEqual(exrRange.start, 0);
+assert.strictEqual(exrRange.firstPath, "frame_00000.exr");
+const pngRange = descriptor("rgba_[00001-00376]_.png");
+assert.strictEqual(pngRange.pattern, "rgba_%05d_.png");
+assert.strictEqual(pngRange.start, 1);
+assert.strictEqual(pngRange.firstPath, "rgba_00001_.png");
+
+file.fsName = path.join(root, "rgba_[00001-00376]_.png");
+videoLayer.source.name = "rgba_[00001-00376]_.png";
+const rangedFootage = JSON.parse(vm.runInContext("AIPT_getFootageContext()", context));
+assert.strictEqual(rangedFootage.ok, true, rangedFootage.error);
+assert.ok(rangedFootage.sourceInputPath.endsWith("rgba_%05d_.png"));
+assert.ok(rangedFootage.sourceMediaPath.endsWith("rgba_00001_.png"));
+assert.strictEqual(rangedFootage.sourceSequenceStart, 1);
+assert.strictEqual(rangedFootage.sourceColorSpace, "srgb");
+
+console.log("Host JSX smoke test: OK (13 keys, 8 occluded frames, numbered/ranged sequences)");

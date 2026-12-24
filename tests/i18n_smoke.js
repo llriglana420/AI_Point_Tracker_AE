@@ -30,7 +30,9 @@ for (const match of panel.matchAll(/\bt\("([^"]+)"/g)) {
   "nullComplete",
   "nullCompleteWithOccluded",
   "directionBackward",
-  "directionForward"
+  "directionForward",
+  "previewPreparing",
+  "previewFallback"
 ].forEach((key) => keys.add(key));
 
 assert.ok(keys.size >= 50, "The localization test must cover the complete panel dictionary");
@@ -65,10 +67,11 @@ for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
     `Missing HTML resource: ${resource}`
   );
 }
-for (const id of ["updateButton", "viewerSection", "videoStage", "pythonPath", "checkpointPath"]) {
+for (const id of ["updateButton", "viewerSection", "videoStage", "pythonPath", "checkpointPath", "ffmpegPath"]) {
   assert.ok(html.includes(`id="${id}"`), `Missing panel element: ${id}`);
 }
 assert.ok(html.includes('data-language="ru"') && html.includes('data-language="en"'));
+assert.ok(fs.existsSync(path.join(extensionRoot, "backend", "media.py")), "Missing FFmpeg media backend");
 assert.ok(
   /<details class="settings">[\s\S]*<details class="custom-paths">[\s\S]*<\/details>[\s\S]*<\/details>/.test(html),
   "Custom paths must remain nested inside engine settings"

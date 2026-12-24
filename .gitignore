@@ -18,6 +18,9 @@ cep/weights/
 runtime/
 *.log
 
+# Generated release packages.
+/release/
+
 # Internal planning documents (kept locally only).
 /AI_Point_Tracker_roadmap.pdf
 

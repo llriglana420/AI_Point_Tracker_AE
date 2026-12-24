@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.1";
+  var CURRENT_VERSION = "1.0.4";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
 
   var csInterface = window.CSInterface ? new CSInterface() : null;
@@ -14,6 +14,10 @@
     result: null,
     resultPath: null,
     process: null,
+    previewProcess: null,
+    previewRequestId: 0,
+    previewStartFrame: 0,
+    previewError: false,
     updateProcess: null,
     updatePhase: "idle",
     updateInfo: null,
@@ -203,14 +207,14 @@
   }
 
   function updateEmptyPrompt() {
-    var hasDecodeError = state.context && elements.video.getAttribute("src") &&
-      elements.videoStage.classList.contains("is-empty");
+    var hasDecodeError = state.previewError || (state.context && elements.video.getAttribute("src") &&
+      elements.videoStage.classList.contains("is-empty"));
     elements.emptyState.innerHTML = '<span class="empty-icon">' + (hasDecodeError ? "!" : "⌖") +
       '</span><span>' + t(hasDecodeError ? "decodeErrorPrompt" : "emptyPrompt") + "</span>";
   }
 
   function updateButtons() {
-    var ready = !!state.context;
+    var ready = !!state.context && !state.previewProcess;
     var running = !!state.process;
     elements.playButton.disabled = !ready || running;
     elements.previousButton.disabled = !ready || running;
@@ -234,7 +238,7 @@
     });
     elements.applyButton.disabled = !state.result || running || updating;
     elements.refreshButton.disabled = running || updating;
-    elements.updateButton.disabled = running || updating || state.updatePhase === "installed";
+    elements.updateButton.disabled = running || updating || !!state.previewProcess || state.updatePhase === "installed";
     elements.updateButton.classList.toggle("is-update-available", state.updatePhase === "available");
     if (state.updatePhase === "checking") {
       elements.updateButton.textContent = t("updateCheckingButton");
@@ -262,7 +266,7 @@
     if (!state.context) return;
     if (pause !== false && !elements.video.paused) elements.video.pause();
     state.currentFrame = clamp(Math.round(frame), minFrame(), maxFrame());
-    var targetTime = state.currentFrame / state.context.sourceFrameRate + 0.00001;
+    var targetTime = (state.currentFrame - state.previewStartFrame) / state.context.sourceFrameRate + 0.00001;
     if (Math.abs(elements.video.currentTime - targetTime) > 0.00002) {
       elements.video.currentTime = targetTime;
     }
@@ -454,8 +458,154 @@
     drawOverlay();
   }
 
+  function cancelPreview() {
+    state.previewRequestId++;
+    if (state.previewProcess) {
+      var process = state.previewProcess;
+      state.previewProcess = null;
+      process.kill();
+    }
+    setProgress(0, false);
+  }
+
+  function mediaErrorText(payload) {
+    var code = payload && payload.code;
+    if (code === "ffmpeg_not_found") return t("mediaError_ffmpeg_not_found");
+    if (code === "source_missing") return t("mediaError_source_missing");
+    if (code === "invalid_source") return t("mediaError_invalid_source");
+    if (code === "decode_failed") return t("mediaError_decode_failed");
+    return payload && payload.message ? payload.message : t("mediaError_preview_failed");
+  }
+
+  function attachPreview(filePath, previewStartFrame) {
+    state.previewStartFrame = Number(previewStartFrame) || 0;
+    state.previewError = false;
+    elements.video.src = pathToFileURL(filePath);
+    elements.video.load();
+    elements.videoStage.classList.remove("is-empty");
+    setCurrentFrame(state.currentFrame, true);
+    setMessage("videoLoaded");
+  }
+
+  function preparePreview(context, automaticFallback) {
+    var api = getNode();
+    if (!api) {
+      setMessage("nodeUnavailable", "error");
+      return;
+    }
+    var backend = resolveBackend(api);
+    var mediaPath = api.path.join(backend.root, "backend", "media.py");
+    if (!backend.root || !api.fs.existsSync(mediaPath)) {
+      setMessage("mediaBackendMissing", "error");
+      return;
+    }
+    state.extensionPath = backend.root;
+    var args = [
+      mediaPath,
+      "preview",
+      "--input", context.sourceInputPath || context.sourcePath,
+      "--cache-source", context.sourceMediaPath || context.sourcePath,
+      "--source-kind", context.sourceKind || "movie",
+      "--color-space", context.sourceColorSpace || "srgb",
+      "--sequence-start", String(context.sourceSequenceStart || 0),
+      "--fps", String(context.sourceFrameRate),
+      "--width", String(context.sourceWidth),
+      "--height", String(context.sourceHeight),
+      "--trim-start", String(minFrame()),
+      "--trim-end", String(maxFrame() + 1)
+    ];
+    if (elements.ffmpegPath.value.trim()) args.push("--ffmpeg", elements.ffmpegPath.value.trim());
+
+    var requestId = ++state.previewRequestId;
+    state.previewError = false;
+    elements.video.pause();
+    elements.video.removeAttribute("src");
+    elements.video.load();
+    elements.videoStage.classList.add("is-empty");
+    updateEmptyPrompt();
+    setProgress(0, true, true);
+    setMessage(automaticFallback ? "previewFallback" : "previewPreparing");
+
+    var child;
+    try {
+      child = api.spawn(resolvePython(api), args, {
+        cwd: api.path.dirname(mediaPath),
+        windowsHide: true,
+        env: (function () {
+          var environment = {};
+          var key;
+          for (key in api.process.env) environment[key] = api.process.env[key];
+          environment.PYTHONUNBUFFERED = "1";
+          environment.PYTHONIOENCODING = "utf-8";
+          environment.PYTHONUTF8 = "1";
+          return environment;
+        }())
+      });
+    } catch (error) {
+      setMessage("pythonLaunchError", "error", {error: error.message});
+      setProgress(0, false);
+      return;
+    }
+    state.previewProcess = child;
+    updateButtons();
+
+    var stdoutBuffer = "";
+    var stderr = "";
+    var mediaError = null;
+    var attached = false;
+    var settled = false;
+    child.stdout.setEncoding("utf8");
+    child.stderr.setEncoding("utf8");
+    child.stdout.on("data", function (chunk) {
+      stdoutBuffer += chunk;
+      var lines = stdoutBuffer.split(/\r?\n/);
+      stdoutBuffer = lines.pop();
+      lines.forEach(function (line) {
+        if (!line.trim()) return;
+        var event;
+        try { event = JSON.parse(line); } catch (error) { return; }
+        if (requestId !== state.previewRequestId) return;
+        if (event.type === "progress") {
+          setProgress(event.percent, true);
+          setMessage("previewProgress", "", {percent: Math.round(event.percent)});
+        } else if (event.type === "preview") {
+          attached = true;
+          attachPreview(event.path, event.previewStartFrame);
+        } else if (event.type === "error") {
+          mediaError = event;
+        }
+      });
+    });
+    child.stderr.on("data", function (chunk) { stderr = (stderr + chunk).slice(-8000); });
+    child.on("error", function (error) {
+      if (settled || requestId !== state.previewRequestId) return;
+      settled = true;
+      state.previewProcess = null;
+      state.previewError = true;
+      setProgress(0, false);
+      setMessage("pythonNotStarted", "error", {error: error.message});
+      updateEmptyPrompt();
+      updateButtons();
+    });
+    child.on("close", function (code) {
+      if (settled || requestId !== state.previewRequestId) return;
+      settled = true;
+      state.previewProcess = null;
+      if (code !== 0 || !attached) {
+        state.previewError = true;
+        elements.videoStage.classList.add("is-empty");
+        setProgress(0, false);
+        setRawMessage(mediaError ? mediaErrorText(mediaError) :
+          (compactStderr(stderr) || t("mediaError_preview_failed")), "error");
+        updateEmptyPrompt();
+      }
+      updateButtons();
+    });
+  }
+
   function refreshFootage() {
     if (state.process || state.updateProcess) return;
+    cancelPreview();
     setMessage("refreshing");
     evalHost("AIPT_getFootageContext(" + JSON.stringify(state.language) + ");").then(function (context) {
       if (!context.ok) throw new Error(context.error);
@@ -463,6 +613,8 @@
       state.point = null;
       state.result = null;
       state.resultPath = null;
+      state.previewError = false;
+      state.previewStartFrame = 0;
       state.currentFrame = clamp(context.currentSourceFrame, minFrame(), maxFrame());
       resizeVideoStage();
       resetZoom();
@@ -470,20 +622,23 @@
       updateSourceDisplay();
       elements.sourceStatus.classList.add("is-ready");
       updatePointDisplay();
-      elements.videoStage.classList.remove("is-empty");
-      elements.video.src = pathToFileURL(context.sourcePath);
-      elements.video.load();
       elements.frameSlider.min = String(minFrame());
       elements.frameSlider.max = String(maxFrame());
       elements.frameSlider.value = String(state.currentFrame);
-      setProgress(0, false);
-      setMessage("videoLoaded");
+      if (context.requiresFFmpegPreview) {
+        preparePreview(context);
+      } else {
+        setProgress(0, false);
+        attachPreview(context.sourcePath, 0);
+      }
       updateButtons();
       updateTimeUI();
     }).catch(function (error) {
+      cancelPreview();
       state.context = null;
       state.point = null;
       state.result = null;
+      state.previewError = false;
       resizeVideoStage();
       resetZoom();
       updateSourceDisplay();
@@ -500,7 +655,7 @@
   }
 
   function handleVideoClick(event) {
-    if (!state.context || state.process || elements.videoStage.classList.contains("is-empty")) return;
+    if (!state.context || state.process || state.previewProcess || elements.videoStage.classList.contains("is-empty")) return;
     if (!elements.video.paused) elements.video.pause();
     /* The transformed canvas rect includes both pan and zoom, so this still
        converts the click directly to original source pixels. */
@@ -592,7 +747,7 @@
   }
 
   function runTracking() {
-    if (state.updateProcess) return;
+    if (state.updateProcess || state.previewProcess) return;
     if (state.process) {
       state.cancelRequested = true;
       state.process.kill();
@@ -620,7 +775,7 @@
     var pythonPath = resolvePython(api);
     var args = [
       scriptPath,
-      "--video", state.context.sourcePath,
+      "--video", state.context.sourceMediaPath || state.context.sourcePath,
       "--points", state.point.x + "," + state.point.y,
       "--start-frame", String(state.point.frame),
       "--direction", state.direction,
@@ -632,6 +787,20 @@
       "--device", elements.device.value,
       "--lang", state.language
     ];
+    if (state.context.requiresFFmpegPreview || state.context.sourceKind === "sequence") {
+      args.push(
+        "--use-ffmpeg",
+        "--input", state.context.sourceInputPath || state.context.sourcePath,
+        "--source-kind", state.context.sourceKind || "movie",
+        "--source-color-space", state.context.sourceColorSpace || "srgb",
+        "--source-sequence-start", String(state.context.sourceSequenceStart || 0),
+        "--source-width", String(state.context.sourceWidth),
+        "--source-height", String(state.context.sourceHeight),
+        "--fps", String(state.context.sourceFrameRate),
+        "--source-frame-count", String(state.context.sourceFrameCount)
+      );
+      if (elements.ffmpegPath.value.trim()) args.push("--ffmpeg", elements.ffmpegPath.value.trim());
+    }
     if (elements.checkpointPath.value.trim()) {
       args.push("--checkpoint", elements.checkpointPath.value.trim());
     }
@@ -778,6 +947,7 @@
   function loadSettings() {
     elements.pythonPath.value = localStorage.getItem("aipt.pythonPath") || "";
     elements.checkpointPath.value = localStorage.getItem("aipt.checkpointPath") || "";
+    elements.ffmpegPath.value = localStorage.getItem("aipt.ffmpegPath") || "";
     elements.resolution.value = localStorage.getItem("aipt.resolution") || "512";
     elements.device.value = localStorage.getItem("aipt.device") || "auto";
   }
@@ -785,6 +955,7 @@
   function saveSettings() {
     localStorage.setItem("aipt.pythonPath", elements.pythonPath.value.trim());
     localStorage.setItem("aipt.checkpointPath", elements.checkpointPath.value.trim());
+    localStorage.setItem("aipt.ffmpegPath", elements.ffmpegPath.value.trim());
     localStorage.setItem("aipt.resolution", elements.resolution.value);
     localStorage.setItem("aipt.device", elements.device.value);
     setMessage("settingsSaved", "success");
@@ -984,6 +1155,7 @@
 
     elements.video.addEventListener("loadedmetadata", function () {
       if (!state.context) return;
+      state.previewError = false;
       elements.videoStage.classList.remove("is-empty");
       resizeVideoStage();
       setCurrentFrame(state.currentFrame, true);
@@ -991,13 +1163,13 @@
     });
     elements.video.addEventListener("timeupdate", function () {
       if (!state.context || state.process) return;
-      var trimOutTime = (maxFrame() + 1) / state.context.sourceFrameRate;
+      var trimOutTime = (maxFrame() + 1 - state.previewStartFrame) / state.context.sourceFrameRate;
       if (elements.video.currentTime >= trimOutTime - 0.00001) {
         setCurrentFrame(maxFrame(), true);
         return;
       }
       state.currentFrame = clamp(
-        Math.floor(elements.video.currentTime * state.context.sourceFrameRate + 0.0001),
+        state.previewStartFrame + Math.floor(elements.video.currentTime * state.context.sourceFrameRate + 0.0001),
         minFrame(),
         maxFrame()
       );
@@ -1013,7 +1185,16 @@
       elements.playButton.textContent = "▶";
     });
     elements.video.addEventListener("error", function () {
-      if (!state.context || !elements.video.getAttribute("src")) return;
+      if (!state.context || !elements.video.getAttribute("src") || state.previewProcess) return;
+      if (!state.context.requiresFFmpegPreview) {
+        /* MP4 is only a container: CEP may reject HEVC and other codecs.
+           Reuse the cached FFmpeg path for both preview and tracking. */
+        state.context.requiresFFmpegPreview = true;
+        state.previewError = false;
+        preparePreview(state.context, true);
+        return;
+      }
+      state.previewError = true;
       elements.videoStage.classList.add("is-empty");
       updateEmptyPrompt();
       setMessage("decodeError", "error");
@@ -1030,7 +1211,7 @@
       "viewerSection", "videoStage", "video", "overlay", "emptyState", "resetZoomButton", "playButton",
       "previousButton", "nextButton", "timeLabel", "frameSlider", "frameLabel",
       "pointLabel", "clearPointButton", "trackButton", "applyButton", "message",
-      "progressBar", "progressLabel", "pythonPath", "checkpointPath", "resolution",
+      "progressBar", "progressLabel", "pythonPath", "checkpointPath", "ffmpegPath", "resolution",
       "device", "saveSettingsButton", "versionLabel"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
