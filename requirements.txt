@@ -3,4 +3,8 @@
 numpy>=1.26,<3
 opencv-python>=4.8,<6
 imageio-ffmpeg>=0.5,<1
-tapnet==0.1.0
+# Required by tapnet.tapnext.tapnext_torch but omitted from TAPNet's base metadata.
+einops>=0.8,<1
+# TAPNet is not published on PyPI. Pin the verified Google DeepMind source archive;
+# the direct ZIP URL does not require users to install Git.
+tapnet @ https://github.com/google-deepmind/tapnet/archive/ceedd60bb9f6c9f7c74796e4445aff6c6ddf7c9b.zip

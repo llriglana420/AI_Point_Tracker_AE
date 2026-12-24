@@ -4,6 +4,25 @@
 
 ## Русский
 
+### [1.0.6] — 2026-12-24
+
+#### Исправлено
+
+- Автоматическая установка TAPNet больше не обращается к несуществующему пакету PyPI `tapnet==0.1.0`: используется зафиксированный архив официального репозитория Google DeepMind, Git не требуется.
+- Установщик выбирает поддерживаемый 64-bit Python 3.10–3.12, отдавая предпочтение Python 3.12, вместо автоматического выбора новейшей несовместимой версии.
+- Незавершённое окружение от неподдерживаемой версии Python сохраняется в `%LOCALAPPDATA%\AI_Point_Tracker\backups`, после чего создаётся новое окружение.
+- Явно устанавливаются необходимые TAPNext++ зависимости `einops` и совместимая с PyTorch версия `torchvision`, отсутствующие в базовых метаданных TAPNet.
+
+#### Изменено
+
+- Панель и backend обновлены до версии **1.0.6**.
+- Русская и английская инструкции уточняют поддерживаемые версии Python и поведение повторной установки.
+
+#### Известные проблемы
+
+- Суффикс после диапазона в имени секвенции, например `rgba_[00001-00376]_.png`, остаётся известной проблемой. Используйте имена без суффикса.
+- Для автоматической установки нужен системный Python 3.10–3.12 x64; готовый `venv` в архив не включён.
+
 ### [1.0.5] — 2026-12-24
 
 #### Добавлено
@@ -59,6 +78,25 @@
 
 ## English
 
+### [1.0.6] — 2026-12-24
+
+#### Fixed
+
+- Automatic TAPNet installation no longer requests the nonexistent PyPI package `tapnet==0.1.0`: it uses a pinned archive of the official Google DeepMind repository and does not require Git.
+- The installer selects a supported 64-bit Python 3.10–3.12, preferring Python 3.12, instead of automatically choosing the newest incompatible version.
+- An incomplete runtime created by an unsupported Python version is preserved under `%LOCALAPPDATA%\AI_Point_Tracker\backups` before a new runtime is created.
+- The `einops` dependency and a PyTorch-compatible `torchvision` build required by TAPNext++ are installed explicitly because they are omitted from TAPNet's base metadata.
+
+#### Changed
+
+- Panel and backend version updated to **1.0.6**.
+- Russian and English instructions now specify supported Python versions and repeat-installation behavior.
+
+#### Known issues
+
+- A suffix after a sequence range, such as `rgba_[00001-00376]_.png`, remains a known issue. Use names without the suffix.
+- Automatic installation requires system Python 3.10–3.12 x64; the archive does not include a prebuilt `venv`.
+
 ### [1.0.5] — 2026-12-24
 
 #### Added
@@ -112,5 +150,6 @@
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.6]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.6
 [1.0.5]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.5
 [1.0.4]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.4

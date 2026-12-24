@@ -9,6 +9,7 @@ import os
 import shutil
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -23,7 +24,7 @@ import importlib
 import json
 import sys
 modules = {}
-for name in ("numpy", "cv2", "torch", "imageio_ffmpeg", "tapnet"):
+for name in ("numpy", "cv2", "torch", "torchvision", "imageio_ffmpeg", "tapnet"):
     try:
         importlib.import_module(name)
         modules[name] = {"ok": True}
@@ -36,7 +37,9 @@ if all(item["ok"] for item in modules.values()):
     except Exception as exc:
         model_error = str(exc)
 result = {
-    "ok": all(item["ok"] for item in modules.values()) and not model_error,
+    "ok": all(item["ok"] for item in modules.values()) and not model_error
+          and (3, 10) <= sys.version_info < (3, 13) and sys.maxsize > 2**32,
+    "supported": (3, 10) <= sys.version_info < (3, 13) and sys.maxsize > 2**32,
     "python": sys.executable,
     "pythonVersion": sys.version.split()[0],
     "modules": modules,
@@ -70,6 +73,46 @@ def default_extension_dir() -> Path:
 
 def runtime_python(runtime_dir: Path) -> Path:
     return runtime_dir / "venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+def python_is_supported(version_info, maxsize: int) -> bool:
+    return (3, 10) <= tuple(version_info[:2]) < (3, 13) and maxsize > 2**32
+
+
+def inspect_runtime_python(python_path: Path) -> dict:
+    command = (
+        "import json,sys; print(json.dumps({"
+        "'version': list(sys.version_info[:3]), 'maxsize': sys.maxsize}))"
+    )
+    try:
+        result = subprocess.run(
+            [str(python_path), "-c", command], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=20, check=False,
+        )
+        payload = json.loads(result.stdout.strip().splitlines()[-1])
+        payload["supported"] = python_is_supported(payload["version"], payload["maxsize"])
+        return payload
+    except (OSError, subprocess.TimeoutExpired, ValueError, IndexError, KeyError) as exc:
+        return {"supported": False, "error": str(exc)}
+
+
+def archive_incompatible_runtime(runtime_dir: Path) -> Path | None:
+    venv_dir = runtime_dir / "venv"
+    python_path = runtime_python(runtime_dir)
+    if not python_path.is_file() or inspect_runtime_python(python_path).get("supported"):
+        return None
+
+    backup_root = runtime_dir / "backups"
+    backup_root.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    backup = backup_root / f"venv-{stamp}"
+    suffix = 1
+    while backup.exists():
+        backup = backup_root / f"venv-{stamp}-{suffix}"
+        suffix += 1
+    print(f"Incompatible runtime will be preserved as a backup: {backup}")
+    venv_dir.rename(backup)
+    return backup
 
 
 def nvidia_available() -> bool:
@@ -116,6 +159,8 @@ def verify_environment(python_path: Path) -> dict:
 
 def verification_summary(result: dict) -> str:
     missing = [name for name, item in result.get("modules", {}).items() if not item.get("ok")]
+    if result.get("supported") is False:
+        missing.append("Python 3.10-3.12 x64 is required")
     if result.get("modelError"):
         missing.append("TAPNextPP model import")
     if result.get("error"):
@@ -133,6 +178,7 @@ def ensure_runtime(args: argparse.Namespace) -> tuple[Path, dict]:
             raise InstallError("Runtime verification failed: " + verification_summary(result))
         return python_path, result
 
+    archive_incompatible_runtime(runtime_dir)
     initial = verify_environment(python_path)
     if initial.get("ok"):
         print("Existing runtime is complete; package installation is skipped.")
@@ -147,8 +193,8 @@ def ensure_runtime(args: argparse.Namespace) -> tuple[Path, dict]:
 
     run_command([str(python_path), "-m", "pip", "install", "--upgrade", "pip"])
     modules = initial.get("modules", {})
-    if not modules.get("torch", {}).get("ok"):
-        torch_command = [str(python_path), "-m", "pip", "install", "torch"]
+    if not modules.get("torch", {}).get("ok") or not modules.get("torchvision", {}).get("ok"):
+        torch_command = [str(python_path), "-m", "pip", "install", "torch", "torchvision"]
         if args.torch_index:
             torch_command += ["--index-url", args.torch_index]
         elif args.cpu or not nvidia_available():
@@ -200,8 +246,8 @@ def make_parser() -> argparse.ArgumentParser:
 
 def main() -> int:
     args = make_parser().parse_args()
-    if sys.version_info < (3, 10) or sys.maxsize <= 2**32:
-        print("Python 3.10+ x64 is required.", file=sys.stderr)
+    if not python_is_supported(sys.version_info, sys.maxsize):
+        print("Python 3.10-3.12 x64 is required; Python 3.12 is recommended.", file=sys.stderr)
         return 1
     extension_dir = args.extension_dir or default_extension_dir()
     print(f"Bootstrap Python: {sys.executable}")

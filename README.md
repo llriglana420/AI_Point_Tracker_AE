@@ -27,14 +27,14 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 
 ## Automatic installation (Windows)
 
-1. Install **64-bit Python 3.10+** with the Python launcher or **Add Python to PATH** enabled.
-2. Download and extract `AI-Point-Tracker-Setup-v1.0.5.zip`.
+1. Install **64-bit Python 3.10–3.12** (3.12 recommended) with the Python launcher or **Add Python to PATH** enabled.
+2. Download and extract `AI-Point-Tracker-Setup-v1.0.6.zip`.
 3. Close After Effects and run `install.bat`.
 4. Start After Effects and open **Window → Extensions → AI Point Tracker**.
 
 The installer creates a persistent runtime in `%LOCALAPPDATA%\AI_Point_Tracker\venv`, installs NumPy, OpenCV, PyTorch, TAPNet, and FFmpeg support, verifies every import including TAPNext++, copies the CEP panel, and enables unsigned-extension debugging for the current user. An internet connection is required for Python packages. Model weights are downloaded separately on first use.
 
-The installer is safe to rerun after an interrupted setup: a complete runtime is detected and package installation is skipped. Use `install.bat --cpu` to force a CPU-only PyTorch build, `install.bat --verify-only` to check the runtime, or `install.bat --torch-index <URL>` for a specific PyTorch wheel index.
+The installer is safe to rerun after an interrupted setup: a complete runtime is detected and package installation is skipped. TAPNet is installed from a pinned official Google DeepMind source archive, so Git is not required. An incomplete runtime created by an unsupported Python version is preserved under `%LOCALAPPDATA%\AI_Point_Tracker\backups` before a compatible runtime is created. Use `install.bat --cpu` to force a CPU-only PyTorch build, `install.bat --verify-only` to check the runtime, or `install.bat --torch-index <URL>` for a specific PyTorch wheel index.
 
 ## Development installation (Windows)
 
@@ -72,7 +72,7 @@ Use **RU | EN** in the header to switch the interface language. The selection is
 
 ## Python and checkpoints
 
-The backend requires `torch`, `opencv`, `numpy`, and `tapnet`; MOV/sequence support additionally requires FFmpeg or `imageio-ffmpeg`. The panel automatically checks the custom Python path, development `venv`, and `%LOCALAPPDATA%\AI_Point_Tracker\venv`. Missing dependencies produce a localized instruction to run `install.bat` instead of a raw import traceback. Checkpoints are searched in this order:
+The backend requires `torch`, `torchvision`, `opencv`, `numpy`, `einops`, and `tapnet`; MOV/sequence support additionally requires FFmpeg or `imageio-ffmpeg`. The panel automatically checks the custom Python path, development `venv`, and `%LOCALAPPDATA%\AI_Point_Tracker\venv`. Missing dependencies produce a localized instruction to run `install.bat` instead of a raw import traceback. Checkpoints are searched in this order:
 
 1. Custom path in the panel settings.
 2. `cep/backend/weights`.

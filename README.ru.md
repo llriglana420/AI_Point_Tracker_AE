@@ -27,14 +27,14 @@
 
 ## Автоматическая установка (Windows)
 
-1. Установите **64-bit Python 3.10+**, включив Python launcher или **Add Python to PATH**.
-2. Скачайте и распакуйте `AI-Point-Tracker-Setup-v1.0.5.zip`.
+1. Установите **64-bit Python 3.10–3.12** (рекомендуется 3.12), включив Python launcher или **Add Python to PATH**.
+2. Скачайте и распакуйте `AI-Point-Tracker-Setup-v1.0.6.zip`.
 3. Закройте After Effects и запустите `install.bat`.
 4. Откройте After Effects и выберите **Window → Extensions → AI Point Tracker**.
 
 Установщик создаёт постоянное окружение в `%LOCALAPPDATA%\AI_Point_Tracker\venv`, устанавливает NumPy, OpenCV, PyTorch, TAPNet и поддержку FFmpeg, проверяет все импорты включая TAPNext++, копирует CEP-панель и включает режим отладки неподписанных расширений для текущего пользователя. Для загрузки Python-пакетов нужен интернет. Веса модели загружаются отдельно при первом использовании.
 
-После прерванной установки `install.bat` можно запустить повторно: готовое окружение будет распознано, а установка пакетов пропущена. Команда `install.bat --cpu` принудительно выбирает CPU-сборку PyTorch, `install.bat --verify-only` проверяет окружение, а `install.bat --torch-index <URL>` позволяет задать конкретный индекс сборок PyTorch.
+После прерванной установки `install.bat` можно запустить повторно: готовое окружение будет распознано, а установка пакетов пропущена. TAPNet устанавливается из зафиксированного архива официального репозитория Google DeepMind, поэтому Git не требуется. Незавершённое окружение, созданное неподдерживаемой версией Python, сохраняется в `%LOCALAPPDATA%\AI_Point_Tracker\backups`, после чего создаётся совместимое окружение. Команда `install.bat --cpu` принудительно выбирает CPU-сборку PyTorch, `install.bat --verify-only` проверяет окружение, а `install.bat --torch-index <URL>` позволяет задать конкретный индекс сборок PyTorch.
 
 ## Установка для разработки (Windows)
 
@@ -72,7 +72,7 @@ EXR интерпретируется как scene-linear и преобразуе
 
 ## Python и веса
 
-Backend использует `torch`, `opencv`, `numpy` и `tapnet`; для MOV и секвенций дополнительно нужен FFmpeg или `imageio-ffmpeg`. Панель автоматически проверяет пользовательский путь Python, `venv` разработчика и `%LOCALAPPDATA%\AI_Point_Tracker\venv`. При отсутствии зависимостей показывается локализованная инструкция запустить `install.bat`, а не traceback импорта. Порядок поиска чекпоинта:
+Backend использует `torch`, `torchvision`, `opencv`, `numpy`, `einops` и `tapnet`; для MOV и секвенций дополнительно нужен FFmpeg или `imageio-ffmpeg`. Панель автоматически проверяет пользовательский путь Python, `venv` разработчика и `%LOCALAPPDATA%\AI_Point_Tracker\venv`. При отсутствии зависимостей показывается локализованная инструкция запустить `install.bat`, а не traceback импорта. Порядок поиска чекпоинта:
 
 1. Путь в настройках панели.
 2. `cep/backend/weights`.
