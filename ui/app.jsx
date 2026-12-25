@@ -357,7 +357,7 @@ function App() {
           <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
         </details>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.9a</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.9b</span></footer>
       </main>
       <WhatsNewDialog />
     </MotionConfig>

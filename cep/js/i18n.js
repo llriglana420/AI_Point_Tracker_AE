@@ -65,12 +65,13 @@
       rollbackInstall: "Установить выбранную версию",
       rollbackInstallingButton: "Откат…",
       rollbackDownloading: "Загружаю и восстанавливаю версию {version}…",
-      rollbackConfirm: "Установить предыдущую версию {version}? Текущие файлы панели будут заменены с резервным копированием. После завершения потребуется перезапуск After Effects.",
-      rollbackInstalled: "Выполнен откат до версии {version}. Перезапустите After Effects.",
+      rollbackConfirm: "Установить предыдущую версию {version}? Текущие файлы панели будут заменены с резервным копированием. После завершения панель перезагрузится автоматически.",
+      rollbackInstalled: "Выполнен откат до версии {version}.",
       rollbackFailed: "Не удалось выполнить откат: {error}",
       updateFound: "Доступна версия {version}. Нажмите зелёную кнопку, чтобы установить.",
       updateDownloading: "Загружаю и устанавливаю версию {version}…",
-      updateInstalled: "Версия {version} установлена. Перезапустите After Effects.",
+      updateInstalled: "Версия {version} установлена.",
+      panelRestarting: "Готово: версия {version}. Перезапускаю панель…",
       updateCheckFailed: "Не удалось проверить обновления: {error}",
       updateFailed: "Не удалось установить обновление: {error}",
       updateUpdaterMissing: "Модуль обновления не найден. Переустановите панель через install-dev.bat.",
@@ -187,12 +188,13 @@
       rollbackInstall: "Install selected version",
       rollbackInstallingButton: "Rolling back…",
       rollbackDownloading: "Downloading and restoring version {version}…",
-      rollbackConfirm: "Install previous version {version}? Current panel files will be replaced with a backup safeguard. After Effects must be restarted afterward.",
-      rollbackInstalled: "Rolled back to version {version}. Restart After Effects.",
+      rollbackConfirm: "Install previous version {version}? Current panel files will be replaced with a backup safeguard. The panel reloads automatically afterwards.",
+      rollbackInstalled: "Rolled back to version {version}.",
       rollbackFailed: "Could not roll back: {error}",
       updateFound: "Version {version} is available. Click the green button to install it.",
       updateDownloading: "Downloading and installing version {version}…",
-      updateInstalled: "Version {version} is installed. Restart After Effects.",
+      updateInstalled: "Version {version} is installed.",
+      panelRestarting: "Ready: version {version}. Reloading the panel…",
       updateCheckFailed: "Could not check for updates: {error}",
       updateFailed: "Could not install the update: {error}",
       updateUpdaterMissing: "Updater module not found. Reinstall the panel with install-dev.bat.",
@@ -249,6 +251,20 @@
   };
 
   var releaseNotes = {
+    "1.0.9b": {
+      ru: [
+        "После установки обновления панель автоматически перезагружает сама себя — перезапуск After Effects больше не нужен.",
+        "После перезагрузки окно «Что нового» открывается один раз уже в новой версии и показывает её изменения.",
+        "Откат также автоматически перезагружает панель, но не открывает окно изменений принудительно.",
+        "Сохранены перенесённая кнопка «Обновить футаж», каналы Main/Beta и отдельная кнопка «Что нового»."
+      ],
+      en: [
+        "After an update is installed, the panel reloads itself automatically — restarting After Effects is no longer needed.",
+        "After reload, What's new opens once inside the new version and shows its changes.",
+        "Rollback also reloads the panel automatically, without forcing the What's new dialog.",
+        "The moved Refresh footage button, Main/Beta channels, and manual What's new button remain included."
+      ]
+    },
     "1.0.9a": {
       ru: [
         "Кнопка «Обновить футаж» перенесена из шапки под точку отслеживания — прямо над выбором направления.",

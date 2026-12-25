@@ -30,7 +30,7 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 
 ## Automatic installation (Windows)
 
-1. Download and extract `AI-Point-Tracker-Setup-v1.0.9a.zip`.
+1. Download and extract `AI-Point-Tracker-Setup-v1.0.9b.zip`.
 2. Close After Effects and run `install.bat`.
 3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
 
@@ -113,7 +113,7 @@ After a check, **Roll back version** lists older releases allowed by the selecte
 
 **What's new** summaries are stored locally in `cep/js/i18n.js`. The dialog is shown once per installed version (tracked in `localStorage`) and can always be reopened from the Updates heading. When adding a release, add matching `releaseNotes` entries for its product version in both languages.
 
-Restart After Effects after a successful update or rollback. The `venv` junction, custom checkpoint files, and panel settings are preserved. Updates are checked only on demand; there is no background network activity.
+After a successful update or rollback the CEP panel reloads itself automatically to load the new files; restarting After Effects is not normally required. The `venv` junction, custom checkpoint files, language, channel, and panel settings are preserved. Updates are checked only on demand; there is no background network activity.
 
 When publishing, use tags such as `v1.0.8a` and mark lettered versions as **Prerelease**. Publish numbered `X.Y.Z` versions as normal releases. Mismatched flags are intentionally ignored by the updater.
 

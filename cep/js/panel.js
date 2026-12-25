@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.9a";
+  var CURRENT_VERSION = "1.0.9b";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
 
@@ -1240,9 +1240,11 @@
       } else {
         state.updateInfo = null;
         state.updatePhase = "installed";
-        setMessage(mode === "rollback" ? "rollbackInstalled" : "updateInstalled", "success", {version: payload.version});
-        localStorage.setItem(WHATS_NEW_STORAGE_KEY, payload.version);
-        if (mode === "install") openWhatsNew(payload.version, false);
+        if (mode === "rollback") localStorage.setItem(WHATS_NEW_STORAGE_KEY, payload.version);
+        setMessage("panelRestarting", "success", {version: payload.version});
+        updateButtons();
+        setTimeout(function () { window.location.reload(); }, 900);
+        return;
       }
       updateButtons();
     });

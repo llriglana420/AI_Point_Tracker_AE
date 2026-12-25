@@ -37,7 +37,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-VERSION = "1.0.9a"
+VERSION = "1.0.9b"
 LANGUAGE = "ru"
 MESSAGES = {
     "ru": {

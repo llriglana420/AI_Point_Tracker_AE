@@ -4,6 +4,22 @@
 
 ## Русский
 
+### [1.0.9b] — 2026-12-25
+
+Beta с автоматическим перезапуском CEP-панели после обновления или отката.
+
+#### Изменено
+
+- После успешной установки или отката панель автоматически перезагружает свою страницу через короткую паузу — перезапуск After Effects не нужен.
+- Окно «Что нового» больше не показывается до перезагрузки при установке; оно открывается один раз уже в новой загруженной версии.
+- При откате окно изменений не навязывается, но страница панели также автоматически перезагружается.
+- Статусы и подтверждение отката обновлены под автоматическую перезагрузку; добавлены соответствующие RU/EN-строки.
+- Панель, backend, манифест и установщики обновлены до версии **1.0.9b**.
+
+#### Известные проблемы
+
+- Суффикс после диапазона в имени секвенции, например `rgba_[00001-00376]_.png`, остаётся известной проблемой. Используйте имена без суффикса.
+
 ### [1.0.9a] — 2026-12-25
 
 Бета-выпуск с улучшенным расположением управления футажом и встроенными заметками о версиях.
@@ -164,6 +180,22 @@
 
 ## English
 
+### [1.0.9b] — 2026-12-25
+
+A beta with automatic CEP-panel reload after updates and rollback.
+
+#### Changed
+
+- After a successful update or rollback the panel reloads its page automatically after a short delay; restarting After Effects is no longer required.
+- During installation, What's new no longer appears before reload; it opens once inside the newly loaded version.
+- Rollback also reloads the panel without forcing What's new.
+- Status and rollback-confirmation messages now describe automatic reload; corresponding RU/EN strings were added.
+- Panel, backend, manifest, and installers updated to **1.0.9b**.
+
+#### Known issues
+
+- A suffix after a sequence range, such as `rgba_[00001-00376]_.png`, remains a known issue. Use names without the suffix.
+
 ### [1.0.9a] — 2026-12-25
 
 A beta with improved footage control placement and built-in version summaries.
@@ -322,6 +354,7 @@ The first prerelease of the refined interface and channel-based release delivery
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.9b]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9b
 [1.0.9a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9a
 [1.0.8]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.8
 [1.0.8a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.8a
