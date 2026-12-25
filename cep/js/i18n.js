@@ -4,6 +4,13 @@
   var messages = {
     ru: {
       refreshTitle: "Получить выбранный видеослой",
+      refreshFootage: "Обновить футаж",
+      whatsNew: "Что нового",
+      whatsNewTitle: "Что нового в версии {version}",
+      whatsNewSubtitle: "Главные изменения этой версии панели",
+      whatsNewClose: "Закрыть окно изменений",
+      whatsNewDone: "Понятно",
+      whatsNewEmpty: "Краткое описание для этой версии пока не добавлено. Полные заметки доступны на GitHub Releases.",
       noLayer: "Видеослой не выбран",
       selectLayer: "Выделите слой в активной композиции",
       sourceMetaEmpty: "Размер и частота кадров появятся здесь",
@@ -119,6 +126,13 @@
     },
     en: {
       refreshTitle: "Load the selected video layer",
+      refreshFootage: "Refresh footage",
+      whatsNew: "What's new",
+      whatsNewTitle: "What's new in version {version}",
+      whatsNewSubtitle: "The main changes in this panel release",
+      whatsNewClose: "Close release notes",
+      whatsNewDone: "Got it",
+      whatsNewEmpty: "A short summary for this version is not available yet. Full release notes are available on GitHub Releases.",
       noLayer: "No video layer selected",
       selectLayer: "Select a layer in the active composition",
       sourceMetaEmpty: "Source dimensions and frame rate will appear here",
@@ -234,6 +248,23 @@
     }
   };
 
+  var releaseNotes = {
+    "1.0.9a": {
+      ru: [
+        "Кнопка «Обновить футаж» перенесена из шапки под точку отслеживания — прямо над выбором направления.",
+        "После обновления панель один раз открывает окно с описанием новой версии.",
+        "Рядом с блоком обновлений добавлена отдельная кнопка «Что нового» для повторного просмотра изменений.",
+        "Описания версий доступны на русском и английском языках и работают локально, без обращения к GitHub."
+      ],
+      en: [
+        "The Refresh footage button has moved from the header below the tracking point, right above direction selection.",
+        "After an update, the panel opens the new version's release notes once.",
+        "A separate What's new button next to Updates lets you review the changes again at any time.",
+        "Version summaries are available in Russian and English and work locally without contacting GitHub."
+      ]
+    }
+  };
+
   function t(language, key, params) {
     var table = messages[language] || messages.ru;
     var template = table[key] || messages.en[key] || key;
@@ -245,6 +276,11 @@
 
   global.AIPT_I18N = {
     t: t,
+    notes: function (language, version) {
+      var entry = releaseNotes[version];
+      if (!entry) return [];
+      return (entry[language] || entry.ru || []).slice();
+    },
     has: function (language, key) {
       return !!messages[language] && Object.prototype.hasOwnProperty.call(messages[language], key);
     }

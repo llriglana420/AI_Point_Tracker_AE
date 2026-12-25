@@ -72,6 +72,22 @@ for (const id of ["updateButton", "viewerSection", "videoStage", "pythonPath", "
   assert.ok(app.includes(`id="${id}"`), `Missing panel element: ${id}`);
 }
 assert.ok(app.includes('data-language="ru"') && app.includes('data-language="en"'));
+const pointPosition = app.indexOf('className="point-card"');
+const refreshPosition = app.indexOf('id="refreshButton"');
+const directionPosition = app.indexOf('className="direction-control"');
+assert.ok(
+  pointPosition >= 0 && pointPosition < refreshPosition && refreshPosition < directionPosition,
+  "Footage refresh must sit below tracking point and above direction controls"
+);
+assert.strictEqual((app.match(/id="refreshButton"/g) || []).length, 1, "Refresh button must exist only once");
+assert.ok(app.includes('id="whatsNewButton"') && app.includes('id="whatsNewDialog"'));
+assert.ok(app.includes('role="dialog"') && app.includes("aria-modal=") && app.includes('"Escape"'));
+assert.ok(panel.includes('WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion"'));
+assert.ok(panel.includes('openWhatsNew(payload.version, false)'));
+assert.ok(panel.includes('openWhatsNew(CURRENT_VERSION, true)'));
+for (const language of ["ru", "en"]) {
+  assert.ok(i18n.notes(language, "1.0.9a").length >= 4, `Missing localized 1.0.9a release notes: ${language}`);
+}
 assert.ok(fs.existsSync(path.join(extensionRoot, "backend", "media.py")), "Missing FFmpeg media backend");
 assert.ok(
   /<details className="settings">[\s\S]*<details className="custom-paths">[\s\S]*<\/details>[\s\S]*<\/details>/.test(app),

@@ -1,4 +1,4 @@
-import React, { useSyncExternalStore } from "react";
+import React, { useEffect, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
@@ -18,7 +18,8 @@ const icons = {
   settings: "M4 7h16M4 17h16M8 4v6M16 14v6",
   check: "M5 12l4 4L19 6",
   error: "M12 8v5M12 17h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
-  info: "M12 11v6M12 7h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"
+  info: "M12 11v6M12 7h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+  close: "M6 6l12 12M18 6L6 18"
 };
 
 function Icon({ name, className = "" }) {
@@ -33,7 +34,8 @@ function Icon({ name, className = "" }) {
 function createUIStore() {
   let state = {
     message: { text: "", type: "", revision: 0 },
-    progress: { percent: 0, visible: false, indeterminate: false, revision: 0 }
+    progress: { percent: 0, visible: false, indeterminate: false, revision: 0 },
+    whatsNew: { visible: false, version: "", title: "", subtitle: "", closeLabel: "", doneLabel: "", items: [], revision: 0 }
   };
   const listeners = new Set();
   function notify() { listeners.forEach((listener) => listener()); }
@@ -52,6 +54,16 @@ function createUIStore() {
         percent: value, visible: visible !== false, indeterminate: !!indeterminate,
         revision: state.progress.revision + 1
       }};
+      notify();
+    },
+    showWhatsNew(content) {
+      state = { ...state, whatsNew: {
+        ...content, visible: true, revision: state.whatsNew.revision + 1
+      }};
+      notify();
+    },
+    hideWhatsNew() {
+      state = { ...state, whatsNew: { ...state.whatsNew, visible: false } };
       notify();
     }
   };
@@ -104,6 +116,81 @@ function TrackingProgress() {
   );
 }
 
+function WhatsNewDialog() {
+  const { whatsNew } = useUIState();
+  const close = () => window.AIPT_UI.hideWhatsNew();
+
+  useEffect(() => {
+    if (!whatsNew.visible) return undefined;
+    const previousFocus = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const dialog = document.getElementById("whatsNewDialog");
+    const initialButton = document.getElementById("whatsNewDoneButton");
+    if (initialButton) initialButton.focus();
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+        return;
+      }
+      if (event.key !== "Tab" || !dialog) return;
+      const focusable = Array.prototype.slice.call(dialog.querySelectorAll("button"));
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+      if (previousFocus && typeof previousFocus.focus === "function") previousFocus.focus();
+    };
+  }, [whatsNew.visible]);
+
+  return (
+    <AnimatePresence initial={false}>
+      {whatsNew.visible && (
+        <motion.div className="whats-new-backdrop" initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }} transition={{ duration: 0.16 }}
+          onClick={(event) => { if (event.target === event.currentTarget) close(); }}>
+          <motion.div id="whatsNewDialog" className="whats-new-dialog" role="dialog" aria-modal="true"
+            aria-labelledby="whatsNewTitle" aria-describedby="whatsNewSubtitle"
+            initial={{ opacity: 0, y: 10, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 6, scale: 0.985 }} transition={{ duration: 0.2, ease: "easeOut" }}>
+            <div className="whats-new-header">
+              <span className="whats-new-badge"><Icon name="info" /></span>
+              <div>
+                <h2 id="whatsNewTitle">{whatsNew.title}</h2>
+                <p id="whatsNewSubtitle">{whatsNew.subtitle}</p>
+              </div>
+              <button id="whatsNewCloseButton" className="whats-new-close" type="button"
+                aria-label={whatsNew.closeLabel} title={whatsNew.closeLabel} onClick={close}>
+                <Icon name="close" />
+              </button>
+            </div>
+            <ul className="whats-new-list">
+              {whatsNew.items.map((item, index) => <li key={index}>{item}</li>)}
+            </ul>
+            <button id="whatsNewDoneButton" className="whats-new-done" type="button" onClick={close}>
+              {whatsNew.doneLabel}
+            </button>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
 function App() {
   return (
     <MotionConfig reducedMotion="user">
@@ -121,10 +208,6 @@ function App() {
               <motion.button whileTap={{ scale: 0.92 }} type="button" data-language="ru" className="is-active">RU</motion.button>
               <motion.button whileTap={{ scale: 0.92 }} type="button" data-language="en">EN</motion.button>
             </div>
-            <motion.button whileTap={{ scale: 0.94 }} id="refreshButton" className="icon-button" type="button"
-              data-i18n-title="refreshTitle" data-i18n-aria="refreshTitle" title="Получить выбранный видеослой" aria-label="Обновить">
-              <Icon name="refresh" />
-            </motion.button>
           </div>
         </header>
 
@@ -179,6 +262,10 @@ function App() {
         </section>
 
         <section className="actions" aria-label="Tracking">
+          <motion.button whileTap={{ scale: 0.985 }} id="refreshButton" className="refresh-footage-button" type="button"
+            data-i18n-title="refreshTitle" data-i18n-aria="refreshTitle" title="Получить выбранный видеослой" aria-label="Получить выбранный видеослой">
+            <Icon name="refresh" /><span data-i18n="refreshFootage">Обновить футаж</span>
+          </motion.button>
           <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
             <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
               <Icon name="backward" /><span data-i18n="backward">Назад</span>
@@ -203,7 +290,11 @@ function App() {
 
         <section className="update-section" aria-label="Updates">
           <div className="update-heading">
-            <span className="section-label" data-i18n="updates">Обновления</span>
+            <div className="update-title-group">
+              <span className="section-label" data-i18n="updates">Обновления</span>
+              <motion.button whileTap={{ scale: 0.96 }} id="whatsNewButton" className="whats-new-button" type="button"
+                data-i18n="whatsNew">Что нового</motion.button>
+            </div>
             <div className="channel-switch" role="group" data-i18n-aria="updateChannel" aria-label="Канал обновлений">
               <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="main" className="is-active" aria-pressed="true">Main</motion.button>
               <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="beta" aria-pressed="false">Beta</motion.button>
@@ -266,8 +357,9 @@ function App() {
           <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
         </details>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.8</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.9a</span></footer>
       </main>
+      <WhatsNewDialog />
     </MotionConfig>
   );
 }

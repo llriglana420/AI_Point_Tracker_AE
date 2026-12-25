@@ -20,7 +20,7 @@ const backendVersion = backend.match(new RegExp(`^VERSION = "(${versionPattern})
 for (const version of [footerVersion, bundleVersion, extensionVersion, backendVersion]) {
   assert.strictEqual(version, currentVersion, "All displayed and package versions must match");
 }
-assert.strictEqual(currentVersion, "1.0.8");
+assert.strictEqual(currentVersion, "1.0.9a");
 assert.ok(panel.includes('var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE"'));
 assert.ok(panel.includes('elements.updateButton.addEventListener("click", handleUpdateClick)'));
 assert.ok(panel.includes('elements.rollbackButton.addEventListener("click", handleRollbackClick)'));

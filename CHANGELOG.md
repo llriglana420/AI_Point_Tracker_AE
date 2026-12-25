@@ -4,6 +4,26 @@
 
 ## Русский
 
+### [1.0.9a] — 2026-12-25
+
+Бета-выпуск с улучшенным расположением управления футажом и встроенными заметками о версиях.
+
+#### Добавлено
+
+- Окно **«Что нового»** на React + Motion: показывается один раз для новой версии после обновления или первого запуска сборки; для установок из новой панели открывается сразу после установки целевой версии.
+- Отдельная кнопка **«Что нового»** в строке блока обновлений для повторного открытия описания.
+- Локальные RU/EN-описания версий без запросов к GitHub, с поддержкой крестика, кнопки подтверждения, клика по фону, Esc, focus trap и reduced motion.
+- Тесты присутствия диалога, локальных описаний, хранения просмотренной версии и корректного места кнопки обновления футажа.
+
+#### Изменено
+
+- Кнопка **«Обновить футаж»** перенесена из правого верхнего угла под точку отслеживания, прямо над выбором направления трекинга; в шапке остались RU/EN.
+- Панель, backend, манифест и установщики обновлены до версии **1.0.9a**.
+
+#### Известные проблемы
+
+- Суффикс после диапазона в имени секвенции, например `rgba_[00001-00376]_.png`, остаётся известной проблемой. Используйте имена без суффикса.
+
 ### [1.0.8] — 2026-12-25
 
 Стабильный выпуск обновлённого интерфейса и каналов доставки. Позволяет пользователям **1.0.7** перейти на новые функции через прежнее автоматическое обновление по номерным тегам, без ручной установки.
@@ -144,6 +164,26 @@
 
 ## English
 
+### [1.0.9a] — 2026-12-25
+
+A beta with improved footage control placement and built-in version summaries.
+
+#### Added
+
+- A React + Motion **What's new** dialog: shown once for a new version after an update or first launch; updates from the new panel open it immediately after installing the target version.
+- A separate **What's new** button in the Updates heading for reopening the summary.
+- Local RU/EN version summaries with no GitHub requests, close button, confirmation button, backdrop dismissal, Escape, focus trap, and reduced-motion support.
+- Tests for dialog structure, local notes, stored seen-version state, and footage-refresh button placement.
+
+#### Changed
+
+- The **Refresh footage** button moved from the top-right header below the tracking point, directly above direction selection; only RU/EN remain in the header.
+- Panel, backend, manifest, and installers updated to **1.0.9a**.
+
+#### Known issues
+
+- A suffix after a sequence range, such as `rgba_[00001-00376]_.png`, remains a known issue. Use names without the suffix.
+
 ### [1.0.8] — 2026-12-25
 
 Stable release of the refined interface and channel-based updates. It lets **1.0.7** users move to the new features through the existing numbered-tag updater without manual installation.
@@ -282,6 +322,7 @@ The first prerelease of the refined interface and channel-based release delivery
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.9a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9a
 [1.0.8]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.8
 [1.0.8a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.8a
 [1.0.7]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.7

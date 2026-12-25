@@ -1,8 +1,9 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.8";
+  var CURRENT_VERSION = "1.0.9a";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
+  var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
 
   var csInterface = window.CSInterface ? new CSInterface() : null;
   var isCEP = !!window.__adobe_cep__;
@@ -39,7 +40,8 @@
     language: localStorage.getItem("aipt.language") === "en" ? "en" : "ru",
     messageKey: "ready",
     messageType: "",
-    messageParams: {}
+    messageParams: {},
+    whatsNewVersion: CURRENT_VERSION
   };
 
   var elements = {};
@@ -80,6 +82,23 @@
     presentMessage(text, type);
   }
 
+  function openWhatsNew(version, markSeen) {
+    var targetVersion = version || CURRENT_VERSION;
+    state.whatsNewVersion = targetVersion;
+    if (markSeen !== false) localStorage.setItem(WHATS_NEW_STORAGE_KEY, targetVersion);
+    if (!window.AIPT_UI || !window.AIPT_UI.showWhatsNew) return;
+    var items = window.AIPT_I18N.notes ? window.AIPT_I18N.notes(state.language, targetVersion) : [];
+    if (!items.length) items = [t("whatsNewEmpty")];
+    window.AIPT_UI.showWhatsNew({
+      version: targetVersion,
+      title: t("whatsNewTitle", {version: targetVersion}),
+      subtitle: t("whatsNewSubtitle"),
+      closeLabel: t("whatsNewClose"),
+      doneLabel: t("whatsNewDone"),
+      items: items
+    });
+  }
+
   function applyLanguage(language) {
     state.language = language === "en" ? "en" : "ru";
     localStorage.setItem("aipt.language", state.language);
@@ -104,6 +123,9 @@
     updateEmptyPrompt();
     updateButtons();
     if (state.messageKey) setMessage(state.messageKey, state.messageType, state.messageParams);
+    if (window.AIPT_UI && window.AIPT_UI.getState().whatsNew.visible) {
+      openWhatsNew(state.whatsNewVersion, false);
+    }
   }
 
   function setProgress(percent, visible, indeterminate) {
@@ -1219,6 +1241,8 @@
         state.updateInfo = null;
         state.updatePhase = "installed";
         setMessage(mode === "rollback" ? "rollbackInstalled" : "updateInstalled", "success", {version: payload.version});
+        localStorage.setItem(WHATS_NEW_STORAGE_KEY, payload.version);
+        if (mode === "install") openWhatsNew(payload.version, false);
       }
       updateButtons();
     });
@@ -1253,6 +1277,7 @@
   function bindEvents() {
     elements.refreshButton.addEventListener("click", refreshFootage);
     elements.updateButton.addEventListener("click", handleUpdateClick);
+    elements.whatsNewButton.addEventListener("click", function () { openWhatsNew(CURRENT_VERSION, true); });
     elements.rollbackButton.addEventListener("click", handleRollbackClick);
     elements.updateChannelButtons.forEach(function (button) {
       button.addEventListener("click", function () {
@@ -1365,7 +1390,7 @@
       "pointLabel", "clearPointButton", "trackButton", "trackButtonLabel", "applyButton", "message",
       "progressBar", "progressLabel", "pythonPath", "checkpointPath", "ffmpegPath", "resolution",
       "device", "saveSettingsButton", "versionLabel", "updateButtonLabel", "updateChannelHint",
-      "rollbackDetails", "rollbackVersion", "rollbackButton"
+      "rollbackDetails", "rollbackVersion", "rollbackButton", "whatsNewButton"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
     elements.updateChannelButtons = Array.prototype.slice.call(
@@ -1382,6 +1407,9 @@
     elements.versionLabel.textContent = "v" + CURRENT_VERSION;
     bindEvents();
     applyLanguage(state.language);
+    if (localStorage.getItem(WHATS_NEW_STORAGE_KEY) !== CURRENT_VERSION) {
+      openWhatsNew(CURRENT_VERSION, true);
+    }
     resizeVideoStage();
     if (isCEP) {
       state.extensionPath = csInterface.getSystemPath(CSInterface.SystemPath.EXTENSION);

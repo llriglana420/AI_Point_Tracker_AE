@@ -26,10 +26,11 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 - Automatic Python and checkpoint detection with optional custom paths.
 - Locally bundled React + Motion presentation layer with subtle interaction/status animation and reduced-motion support; no UI CDN is required.
 - Separate **Main** and **Beta** update channels, plus confirmed rollback to eligible earlier releases.
+- Local RU/EN **What's new** dialog: shown once for a new version after an update (and once on first launch) and available anytime from the Updates heading.
 
 ## Automatic installation (Windows)
 
-1. Download and extract `AI-Point-Tracker-Setup-v1.0.8.zip`.
+1. Download and extract `AI-Point-Tracker-Setup-v1.0.9a.zip`.
 2. Close After Effects and run `install.bat`.
 3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
 
@@ -109,6 +110,8 @@ The update section reads GitHub Releases from `llriglana420/AI_Point_Tracker_AE`
 Draft releases and releases whose Prerelease flag does not match the lettered suffix are ignored. When a newer release is available, the button turns green; click it again to install. The updater downloads the release source archive, validates trusted URLs, extension ID, exact manifest version, and required UI files, backs up replaced files, and restores them if installation fails.
 
 After a check, **Roll back version** lists older releases allowed by the selected channel. Choose a version and confirm the operation. Rollback uses the same validation and failure restoration as an update. The channel selection and other panel settings persist locally.
+
+**What's new** summaries are stored locally in `cep/js/i18n.js`. The dialog is shown once per installed version (tracked in `localStorage`) and can always be reopened from the Updates heading. When adding a release, add matching `releaseNotes` entries for its product version in both languages.
 
 Restart After Effects after a successful update or rollback. The `venv` junction, custom checkpoint files, and panel settings are preserved. Updates are checked only on demand; there is no background network activity.
 
