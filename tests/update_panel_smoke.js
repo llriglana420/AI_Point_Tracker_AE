@@ -20,7 +20,7 @@ const backendVersion = backend.match(new RegExp(`^VERSION = "(${versionPattern})
 for (const version of [footerVersion, bundleVersion, extensionVersion, backendVersion]) {
   assert.strictEqual(version, currentVersion, "All displayed and package versions must match");
 }
-assert.strictEqual(currentVersion, "1.0.8a");
+assert.strictEqual(currentVersion, "1.0.8");
 assert.ok(panel.includes('var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE"'));
 assert.ok(panel.includes('elements.updateButton.addEventListener("click", handleUpdateClick)'));
 assert.ok(panel.includes('elements.rollbackButton.addEventListener("click", handleRollbackClick)'));
@@ -43,9 +43,9 @@ assert.ok(start >= 0 && end > start);
 const context = {t: (key) => key};
 vm.createContext(context);
 vm.runInContext(panel.slice(start, end), context);
-const parsed = context.parseUpdaterPayload('log\n{"ok":true,"version":"1.0.8a"}\n');
+const parsed = context.parseUpdaterPayload('log\n{"ok":true,"version":"1.0.8"}\n');
 assert.strictEqual(parsed.ok, true);
-assert.strictEqual(parsed.version, "1.0.8a");
+assert.strictEqual(parsed.version, "1.0.8");
 assert.strictEqual(context.parseUpdaterPayload("not-json"), null);
 assert.strictEqual(context.updateErrorText({code: "network"}), "updateError_network");
 assert.strictEqual(context.updateErrorText({code: "rate_limited"}), "updateError_rate_limited");

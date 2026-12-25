@@ -4,6 +4,24 @@
 
 ## Русский
 
+### [1.0.8] — 2026-12-25
+
+Стабильный выпуск обновлённого интерфейса и каналов доставки. Позволяет пользователям **1.0.7** перейти на новые функции через прежнее автоматическое обновление по номерным тегам, без ручной установки.
+
+#### Добавлено
+
+- Все функции интерфейса и обновлений из предварительного выпуска 1.0.8a: React + Motion, Main/Beta, подтверждённый откат и проверка GitHub Releases.
+- Прямой путь обновления **1.0.7 → 1.0.8**: тег `v1.0.8` и номерной манифест совместимы с updater версии 1.0.7.
+
+#### Изменено
+
+- Панель, backend, CEP-манифест, установщики и документация переведены на стабильную версию **1.0.8**.
+- Публикация выполнена как обычный GitHub Release, а не prerelease; для Main 1.0.8 является стабильным релизом, а для Beta — стабильным продолжением линейки после 1.0.8a.
+
+#### Известные проблемы
+
+- Суффикс после диапазона в имени секвенции, например `rgba_[00001-00376]_.png`, остаётся известной проблемой. Используйте имена без суффикса.
+
 ### [1.0.8a] — 2026-12-25
 
 Первый предварительный релиз обновлённого интерфейса и новой системы доставки версий.
@@ -126,6 +144,24 @@
 
 ## English
 
+### [1.0.8] — 2026-12-25
+
+Stable release of the refined interface and channel-based updates. It lets **1.0.7** users move to the new features through the existing numbered-tag updater without manual installation.
+
+#### Added
+
+- All interface and update features from prerelease 1.0.8a: React + Motion, Main/Beta, confirmed rollback, and GitHub Releases validation.
+- Direct **1.0.7 → 1.0.8** update path: the `v1.0.8` tag and numbered manifest are compatible with the version 1.0.7 updater.
+
+#### Changed
+
+- Panel, backend, CEP manifest, installers, and documentation now use stable version **1.0.8**.
+- Published as a regular GitHub Release rather than a prerelease. It is stable for Main and the stable continuation after 1.0.8a for Beta.
+
+#### Known issues
+
+- A suffix after a sequence range, such as `rgba_[00001-00376]_.png`, remains a known issue. Use names without the suffix.
+
 ### [1.0.8a] — 2026-12-25
 
 The first prerelease of the refined interface and channel-based release delivery.
@@ -246,6 +282,7 @@ The first prerelease of the refined interface and channel-based release delivery
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.8]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.8
 [1.0.8a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.8a
 [1.0.7]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.7
 [1.0.6]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.6

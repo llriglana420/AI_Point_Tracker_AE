@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.8a";
+  var CURRENT_VERSION = "1.0.8";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
 
   var csInterface = window.CSInterface ? new CSInterface() : null;
