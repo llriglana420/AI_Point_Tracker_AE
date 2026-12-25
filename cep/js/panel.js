@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.7";
+  var CURRENT_VERSION = "1.0.8a";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
 
   var csInterface = window.CSInterface ? new CSInterface() : null;
@@ -21,6 +21,9 @@
     updateProcess: null,
     updatePhase: "idle",
     updateInfo: null,
+    updateAction: "check",
+    updateChannel: localStorage.getItem("aipt.updateChannel") === "beta" ? "beta" : "main",
+    rollbackInfo: [],
     cancelRequested: false,
     currentFrame: 0,
     extensionPath: "",
@@ -53,20 +56,28 @@
     return window.AIPT_I18N.t(state.language, key, params);
   }
 
+  function presentMessage(text, type) {
+    if (window.AIPT_UI) {
+      window.AIPT_UI.setMessage(text, type || "");
+      return;
+    }
+    if (!elements.message) return;
+    elements.message.textContent = text;
+    elements.message.className = "message" + (type ? " is-" + type : "");
+  }
+
   function setMessage(key, type, params) {
     state.messageKey = key;
     state.messageType = type || "";
     state.messageParams = params || {};
-    elements.message.textContent = t(key, params);
-    elements.message.className = "message" + (type ? " is-" + type : "");
+    presentMessage(t(key, params), type);
   }
 
   function setRawMessage(text, type) {
     state.messageKey = null;
     state.messageType = type || "";
     state.messageParams = {};
-    elements.message.textContent = text;
-    elements.message.className = "message" + (type ? " is-" + type : "");
+    presentMessage(text, type);
   }
 
   function applyLanguage(language) {
@@ -97,9 +108,14 @@
 
   function setProgress(percent, visible, indeterminate) {
     var value = clamp(Number(percent) || 0, 0, 100);
+    if (window.AIPT_UI) {
+      window.AIPT_UI.setProgress(value, visible !== false, !!indeterminate);
+      return;
+    }
+    if (!elements.progressWrap) return;
     elements.progressWrap.classList.toggle("is-visible", visible !== false);
     elements.progressWrap.classList.toggle("is-indeterminate", !!indeterminate);
-    elements.progressBar.style.width = indeterminate ? "35%" : value + "%";
+    elements.progressBar.style.transform = "scaleX(" + (indeterminate ? 0.35 : value / 100) + ")";
     elements.progressLabel.textContent = indeterminate ? "…" : Math.round(value) + "%";
   }
 
@@ -210,8 +226,38 @@
   function updateEmptyPrompt() {
     var hasDecodeError = state.previewError || (state.context && elements.video.getAttribute("src") &&
       elements.videoStage.classList.contains("is-empty"));
-    elements.emptyState.innerHTML = '<span class="empty-icon">' + (hasDecodeError ? "!" : "⌖") +
-      '</span><span>' + t(hasDecodeError ? "decodeErrorPrompt" : "emptyPrompt") + "</span>";
+    var iconPath = hasDecodeError ? "M12 8v5M12 17h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z" :
+      "M12 2v4M12 18v4M2 12h4M18 12h4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z";
+    elements.emptyState.innerHTML = '<span class="empty-icon"><svg class="icon" viewBox="0 0 24 24" fill="none" ' +
+      'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      '<path d="' + iconPath + '" /></svg></span><span>' +
+      t(hasDecodeError ? "decodeErrorPrompt" : "emptyPrompt") + "</span>";
+  }
+
+  function updateRollbackUI() {
+    if (!elements.rollbackVersion) return;
+    var selected = elements.rollbackVersion.value;
+    var options = state.rollbackInfo || [];
+    elements.rollbackVersion.innerHTML = "";
+    if (!options.length) {
+      var empty = document.createElement("option");
+      empty.value = "";
+      empty.textContent = t("rollbackEmpty");
+      elements.rollbackVersion.appendChild(empty);
+    } else {
+      options.forEach(function (release) {
+        var option = document.createElement("option");
+        option.value = release.version;
+        option.textContent = "v" + release.version + (release.prerelease ? " · Beta" : " · Main");
+        elements.rollbackVersion.appendChild(option);
+      });
+      elements.rollbackVersion.value = options.some(function (release) {
+        return release.version === selected;
+      }) ? selected : options[0].version;
+    }
+    var busy = !!state.process || !!state.updateProcess || state.updatePhase === "installed";
+    elements.rollbackVersion.disabled = busy || !options.length;
+    elements.rollbackButton.disabled = busy || !options.length || !elements.rollbackVersion.value;
   }
 
   function updateButtons() {
@@ -229,7 +275,12 @@
       forward: "trackForward",
       both: "trackBoth"
     };
-    elements.trackButton.textContent = running ? t("cancelTracking") : t(directionKeys[state.direction]);
+    var trackLabel = running ? t("cancelTracking") : t(directionKeys[state.direction]);
+    if (elements.trackButtonLabel) {
+      elements.trackButtonLabel.textContent = trackLabel;
+    } else {
+      elements.trackButton.textContent = trackLabel;
+    }
     elements.trackButton.classList.toggle("is-running", running);
     elements.directionButtons.forEach(function (button) {
       var active = button.getAttribute("data-direction") === state.direction;
@@ -241,17 +292,31 @@
     elements.refreshButton.disabled = running || updating;
     elements.updateButton.disabled = running || updating || !!state.previewProcess || state.updatePhase === "installed";
     elements.updateButton.classList.toggle("is-update-available", state.updatePhase === "available");
+    var updateLabel;
     if (state.updatePhase === "checking") {
-      elements.updateButton.textContent = t("updateCheckingButton");
+      updateLabel = t("updateCheckingButton");
     } else if (state.updatePhase === "installing") {
-      elements.updateButton.textContent = t("updateInstallingButton");
+      updateLabel = state.updateAction === "rollback" ? t("rollbackInstallingButton") : t("updateInstallingButton");
     } else if (state.updatePhase === "installed") {
-      elements.updateButton.textContent = t("updateRestartButton");
+      updateLabel = t("updateRestartButton");
     } else if (state.updatePhase === "available" && state.updateInfo) {
-      elements.updateButton.textContent = t("updateInstall", {version: state.updateInfo.version});
+      updateLabel = t("updateInstall", {version: state.updateInfo.version});
     } else {
-      elements.updateButton.textContent = t("updateCheck");
+      updateLabel = t("updateCheck");
     }
+    if (elements.updateButtonLabel) {
+      elements.updateButtonLabel.textContent = updateLabel;
+    } else {
+      elements.updateButton.textContent = updateLabel;
+    }
+    elements.updateChannelHint.textContent = t(state.updateChannel === "beta" ? "betaChannelHint" : "mainChannelHint");
+    elements.updateChannelButtons.forEach(function (button) {
+      var active = button.getAttribute("data-update-channel") === state.updateChannel;
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", active ? "true" : "false");
+      button.disabled = running || updating;
+    });
+    updateRollbackUI();
   }
 
   function updateTimeUI() {
@@ -1025,15 +1090,18 @@
     if (code === "rate_limited") return t("updateError_rate_limited");
     if (code === "invalid_response") return t("updateError_invalid_response");
     if (code === "invalid_package") return t("updateError_invalid_package");
+    if (code === "no_releases") return t("updateError_no_releases");
     if (code === "install_failed") return t("updateError_install_failed");
     return t("updateError_unknown", {
       detail: payload && payload.detail ? payload.detail : t("updateError_invalid_response")
     });
   }
 
-  function runUpdate(mode) {
+  function runUpdate(mode, rollbackRelease) {
     if (state.process || state.updateProcess) return;
     if (mode === "install" && (!state.updateInfo || state.updatePhase !== "available")) return;
+    if (mode === "rollback" && !rollbackRelease) return;
+    var releaseInfo = mode === "rollback" ? rollbackRelease : state.updateInfo;
     var api = getNode();
     if (!api) {
       setMessage("nodeUnavailable", "error");
@@ -1056,13 +1124,14 @@
       updaterPath,
       mode,
       "--repo", UPDATE_REPO,
-      "--current", CURRENT_VERSION
+      "--current", CURRENT_VERSION,
+      "--channel", state.updateChannel
     ];
-    if (mode === "install") {
+    if (mode === "install" || mode === "rollback") {
       args.push(
         "--target", backend.root,
-        "--url", state.updateInfo.zipball_url,
-        "--expected-version", state.updateInfo.version
+        "--url", releaseInfo.zipball_url,
+        "--expected-version", releaseInfo.version
       );
     }
 
@@ -1089,11 +1158,14 @@
     }
 
     state.updateProcess = child;
+    state.updateAction = mode;
     state.updatePhase = mode === "check" ? "checking" : "installing";
     if (mode === "check") {
       setMessage("updateChecking");
+    } else if (mode === "rollback") {
+      setMessage("rollbackDownloading", "", {version: releaseInfo.version});
     } else {
-      setMessage("updateDownloading", "", {version: state.updateInfo.version});
+      setMessage("updateDownloading", "", {version: releaseInfo.version});
     }
     updateButtons();
 
@@ -1126,14 +1198,14 @@
       }
       if (!payload.ok) {
         state.updatePhase = state.updateInfo ? "available" : "idle";
-        setMessage(mode === "check" ? "updateCheckFailed" : "updateFailed", "error", {
-          error: updateErrorText(payload)
-        });
+        var failureKey = mode === "check" ? "updateCheckFailed" : mode === "rollback" ? "rollbackFailed" : "updateFailed";
+        setMessage(failureKey, "error", {error: updateErrorText(payload)});
         updateButtons();
         return;
       }
 
       if (mode === "check") {
+        state.rollbackInfo = Array.isArray(payload.rollbacks) ? payload.rollbacks : [];
         if (payload.update_available) {
           state.updateInfo = payload;
           state.updatePhase = "available";
@@ -1141,12 +1213,12 @@
         } else {
           state.updateInfo = null;
           state.updatePhase = "idle";
-          setMessage("updateLatest", "success", {version: payload.latest_version});
+          setMessage("updateLatest", "success", {version: CURRENT_VERSION});
         }
       } else {
         state.updateInfo = null;
         state.updatePhase = "installed";
-        setMessage("updateInstalled", "success", {version: payload.version});
+        setMessage(mode === "rollback" ? "rollbackInstalled" : "updateInstalled", "success", {version: payload.version});
       }
       updateButtons();
     });
@@ -1156,9 +1228,37 @@
     runUpdate(state.updatePhase === "available" ? "install" : "check");
   }
 
+  function setUpdateChannel(channel) {
+    if (state.process || state.updateProcess || ["main", "beta"].indexOf(channel) === -1) return;
+    if (state.updateChannel === channel) return;
+    state.updateChannel = channel;
+    state.updateInfo = null;
+    state.rollbackInfo = [];
+    state.updatePhase = "idle";
+    localStorage.setItem("aipt.updateChannel", channel);
+    setMessage("updateChannelChanged", "", {channel: channel === "beta" ? "Beta" : "Main"});
+    updateButtons();
+  }
+
+  function handleRollbackClick() {
+    var version = elements.rollbackVersion.value;
+    var release = state.rollbackInfo.filter(function (candidate) {
+      return candidate.version === version;
+    })[0];
+    if (!release || state.process || state.updateProcess) return;
+    if (!window.confirm(t("rollbackConfirm", {version: release.version}))) return;
+    runUpdate("rollback", release);
+  }
+
   function bindEvents() {
     elements.refreshButton.addEventListener("click", refreshFootage);
     elements.updateButton.addEventListener("click", handleUpdateClick);
+    elements.rollbackButton.addEventListener("click", handleRollbackClick);
+    elements.updateChannelButtons.forEach(function (button) {
+      button.addEventListener("click", function () {
+        setUpdateChannel(button.getAttribute("data-update-channel"));
+      });
+    });
     elements.languageButtons.forEach(function (button) {
       button.addEventListener("click", function () {
         applyLanguage(button.getAttribute("data-language"));
@@ -1225,13 +1325,16 @@
       updateTimeUI();
     });
     elements.video.addEventListener("play", function () {
-      elements.playButton.textContent = "❚❚";
+      elements.playButton.classList.add("is-playing");
+      elements.playButton.setAttribute("aria-pressed", "true");
     });
     elements.video.addEventListener("pause", function () {
-      elements.playButton.textContent = "▶";
+      elements.playButton.classList.remove("is-playing");
+      elements.playButton.setAttribute("aria-pressed", "false");
     });
     elements.video.addEventListener("ended", function () {
-      elements.playButton.textContent = "▶";
+      elements.playButton.classList.remove("is-playing");
+      elements.playButton.setAttribute("aria-pressed", "false");
     });
     elements.video.addEventListener("error", function () {
       if (!state.context || !elements.video.getAttribute("src") || state.previewProcess) return;
@@ -1259,11 +1362,15 @@
       "refreshButton", "updateButton", "sourceStatus", "layerName", "compName", "sourceMeta",
       "viewerSection", "videoStage", "video", "overlay", "emptyState", "resetZoomButton", "playButton",
       "previousButton", "nextButton", "timeLabel", "frameSlider", "frameLabel",
-      "pointLabel", "clearPointButton", "trackButton", "applyButton", "message",
+      "pointLabel", "clearPointButton", "trackButton", "trackButtonLabel", "applyButton", "message",
       "progressBar", "progressLabel", "pythonPath", "checkpointPath", "ffmpegPath", "resolution",
-      "device", "saveSettingsButton", "versionLabel"
+      "device", "saveSettingsButton", "versionLabel", "updateButtonLabel", "updateChannelHint",
+      "rollbackDetails", "rollbackVersion", "rollbackButton"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
+    elements.updateChannelButtons = Array.prototype.slice.call(
+      document.querySelectorAll("[data-update-channel]")
+    );
     elements.directionButtons = Array.prototype.slice.call(
       document.querySelectorAll(".direction-control button")
     );

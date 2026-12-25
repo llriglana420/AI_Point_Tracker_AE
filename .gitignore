@@ -17,6 +17,9 @@ cep/weights/
 # Runtime output and local logs.
 runtime/
 *.log
+node_modules/
+.impeccable/
+dist/
 
 # Generated release packages.
 /release/

@@ -24,10 +24,12 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 - Blue `#1D62DB` interface theme.
 - Main engine settings stay visible; custom Python, FFmpeg, and checkpoint paths are grouped in a separate submenu.
 - Automatic Python and checkpoint detection with optional custom paths.
+- Locally bundled React + Motion presentation layer with subtle interaction/status animation and reduced-motion support; no UI CDN is required.
+- Separate **Main** and **Beta** update channels, plus confirmed rollback to eligible earlier releases.
 
 ## Automatic installation (Windows)
 
-1. Download and extract `AI-Point-Tracker-Setup-v1.0.7.zip`.
+1. Download and extract `AI-Point-Tracker-Setup-v1.0.8a.zip`.
 2. Close After Effects and run `install.bat`.
 3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
 
@@ -46,6 +48,15 @@ The installer window stays open after an interactive run. Logs are written to `%
 1. Close After Effects.
 2. Run `install-dev.bat`. It copies `cep` to the user Adobe CEP directory, links the current `venv` to the installed panel, and enables `PlayerDebugMode` for unsigned CEP extensions for the current user.
 3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
+
+Node.js is needed only to modify the UI, not to use the released panel. Install the pinned dependencies and rebuild the local React + Motion bundle after changing `ui/app.jsx`:
+
+```bash
+npm install
+npm run build:ui
+```
+
+Run `npm run dev` for the browser preview. The generated `cep/js/ui.js` is part of the extension and must be committed and included in every release.
 
 For manual installation, copy the contents of `cep` to:
 
@@ -90,9 +101,18 @@ The 512 model uses `tapnextpp_512.ckpt`; the 256 model uses `tapnextpp_256.ckpt`
 
 ## Updates
 
-The **Check for updates** button reads semantic-version tags (`vX.Y.Z`) from `llriglana420/AI_Point_Tracker_AE`. When a newer tag is available, the button turns green; click it again to install the update. The updater downloads the GitHub source archive, validates the extension ID and manifest version, backs up replaced files, and restores them if installation fails.
+The update section reads GitHub Releases from `llriglana420/AI_Point_Tracker_AE`, not raw tags. Select a channel before checking:
 
-Restart After Effects after a successful update. The `venv` junction, custom checkpoint files, and panel settings are preserved. Updates are checked only on demand; there is no background network activity.
+- **Main:** stable numbered `X.Y.Z` releases only; beta versions are never offered as updates or rollback targets.
+- **Beta:** lettered prereleases such as `1.0.8a` / `1.0.8b` and stable releases. A stable `1.0.8` is newer than `1.0.8b`.
+
+Draft releases and releases whose Prerelease flag does not match the lettered suffix are ignored. When a newer release is available, the button turns green; click it again to install. The updater downloads the release source archive, validates trusted URLs, extension ID, exact manifest version, and required UI files, backs up replaced files, and restores them if installation fails.
+
+After a check, **Roll back version** lists older releases allowed by the selected channel. Choose a version and confirm the operation. Rollback uses the same validation and failure restoration as an update. The channel selection and other panel settings persist locally.
+
+Restart After Effects after a successful update or rollback. The `venv` junction, custom checkpoint files, and panel settings are preserved. Updates are checked only on demand; there is no background network activity.
+
+When publishing, use tags such as `v1.0.8a` and mark lettered versions as **Prerelease**. Publish numbered `X.Y.Z` versions as normal releases. Mismatched flags are intentionally ignored by the updater.
 
 ## Project structure
 
@@ -100,18 +120,22 @@ Restart After Effects after a successful update. The `venv` junction, custom che
 install.bat              Automatic Windows installer
 install-cuda.bat         CUDA PyTorch installation / repair for NVIDIA GPUs
 requirements.txt         Runtime dependencies (PyTorch installed separately)
+package.json             Pinned React/Motion/esbuild/Vite setup and UI scripts
+package-lock.json        Reproducible UI dependency lockfile
+ui/app.jsx               React + Motion panel presentation layer
 installer/bootstrap.py   Runtime creation, verification, and panel installation
 cep/
   CSXS/manifest.xml       CEP manifest
-  index.html              Panel layout and localization attributes
+  index.html              Panel root and ordered script loading
   css/panel.css           Blue theme, responsive preview, controls
   js/cs-interface.js      Minimal CEP bridge
   js/i18n.js              Russian and English panel messages
+  js/ui.js                Generated local React + Motion bundle (committed)
   js/panel.js             Preview, navigation, Python process, progress
   jsx/hostscript.jsx      Localized After Effects API and Null creation
   backend/tracker.py      Localized TAPNext++ backend and JSON output
   backend/media.py        FFmpeg preview cache and directional frame decoding
-  backend/updater.py      GitHub update check, validation, backup, install
+  backend/updater.py      GitHub Releases, Main/Beta, validation, safe rollback
 tests/
   backend_smoke.py        Backend, ranges, and bidirectional merging
   bootstrap_smoke.py      Installer, clean dry-run, and runtime verification
@@ -121,8 +145,9 @@ tests/
   panel_zoom_smoke.js     Zoom, middle-button pan, and click coordinates
   panel_path_smoke.js     Installed-panel backend discovery
   i18n_smoke.js           RU/EN dictionary completeness
-  updater_smoke.py        GitHub tags, package validation, safe installation
-  update_panel_smoke.js   Update UI helpers and version consistency
+  updater_smoke.py        Releases, channels, legacy rollback, safe installation
+  update_panel_smoke.js   Channel/rollback UI and version consistency
+  panel_python_smoke.js   Python discovery, custom paths, and runtime fallback
 README.md                 English documentation
 README.ru.md              Russian documentation
 CHANGELOG.md              Release history and known issues
@@ -131,12 +156,16 @@ CHANGELOG.md              Release history and known issues
 ## Checks
 
 ```bash
+npm install
+npm run build:ui
+npm audit
 node --check cep/js/panel.js
 node --check cep/js/i18n.js
 node tests/hostscript_smoke.js
 node tests/media_panel_smoke.js
 node tests/panel_zoom_smoke.js
 node tests/panel_path_smoke.js
+node tests/panel_python_smoke.js
 node tests/i18n_smoke.js
 node tests/update_panel_smoke.js
 ./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/bootstrap_smoke.py tests/media_smoke.py tests/updater_smoke.py -v

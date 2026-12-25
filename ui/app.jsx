@@ -1,0 +1,277 @@
+import React, { useSyncExternalStore } from "react";
+import { createRoot } from "react-dom/client";
+import { flushSync } from "react-dom";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+
+const icons = {
+  refresh: "M19 7v4h-4M5 17v-4h4M6.1 8.1A7 7 0 0 1 18.7 9M5.3 15A7 7 0 0 0 17.9 15.9",
+  play: "M8 5l11 7-11 7z",
+  pause: "M8 5v14M16 5v14",
+  target: "M12 2v4M12 18v4M2 12h4M18 12h4M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z",
+  backward: "M15 6l-6 6 6 6",
+  both: "M9 6l-6 6 6 6M15 6l6 6-6 6M3 12h18",
+  forward: "M9 6l6 6-6 6",
+  track: "M12 2v3M12 19v3M2 12h3M19 12h3M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z",
+  null: "M4 4h16v16H4zM4 4l16 16M20 4L4 20",
+  update: "M12 3v12M7 10l5 5 5-5M5 20h14",
+  rollback: "M9 7H4v5M4.5 12a8 8 0 1 0 2-5.5M12 8v5l3 2",
+  settings: "M4 7h16M4 17h16M8 4v6M16 14v6",
+  check: "M5 12l4 4L19 6",
+  error: "M12 8v5M12 17h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
+  info: "M12 11v6M12 7h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z"
+};
+
+function Icon({ name, className = "" }) {
+  return (
+    <svg className={`icon ${className}`} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+      strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={icons[name]} />
+    </svg>
+  );
+}
+
+function createUIStore() {
+  let state = {
+    message: { text: "", type: "", revision: 0 },
+    progress: { percent: 0, visible: false, indeterminate: false, revision: 0 }
+  };
+  const listeners = new Set();
+  function notify() { listeners.forEach((listener) => listener()); }
+  return {
+    getState: () => state,
+    subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener); },
+    setMessage(text, type) {
+      state = { ...state, message: {
+        text: String(text || ""), type: type || "", revision: state.message.revision + 1
+      }};
+      notify();
+    },
+    setProgress(percent, visible, indeterminate) {
+      const value = Math.max(0, Math.min(100, Number(percent) || 0));
+      state = { ...state, progress: {
+        percent: value, visible: visible !== false, indeterminate: !!indeterminate,
+        revision: state.progress.revision + 1
+      }};
+      notify();
+    }
+  };
+}
+
+function useUIState() {
+  const store = window.AIPT_UI;
+  return useSyncExternalStore(store.subscribe, store.getState, store.getState);
+}
+
+function StatusMessage() {
+  const { message } = useUIState();
+  const iconName = message.type === "success" ? "check" : message.type === "error" ? "error" : "info";
+  return (
+    <div id="message" className={`message${message.type ? ` is-${message.type}` : ""}`}
+      role="status" aria-live="polite" aria-atomic="true">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span className="message-icon" key={message.type || "neutral"}
+          initial={{ opacity: 0, scale: 0.75 }} animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.85 }} transition={{ duration: 0.16 }}>
+          <Icon name={iconName} />
+        </motion.span>
+      </AnimatePresence>
+      <span className="message-text">{message.text}</span>
+    </div>
+  );
+}
+
+function TrackingProgress() {
+  const { progress } = useUIState();
+  return (
+    <AnimatePresence initial={false}>
+      {progress.visible && (
+        <motion.div className={`progress-wrap is-visible${progress.indeterminate ? " is-indeterminate" : ""}`}
+          initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          transition={{ duration: 0.18 }} role="progressbar" aria-valuemin={0} aria-valuemax={100}
+          aria-valuenow={progress.indeterminate ? undefined : Math.round(progress.percent)}>
+          <div className="progress-track">
+            <motion.div id="progressBar" className="progress-bar"
+              initial={false}
+              animate={progress.indeterminate ? { scaleX: [0.3, 0.8, 0.3], opacity: [0.45, 1, 0.45] } :
+                { scaleX: progress.percent / 100, opacity: 1 }}
+              transition={progress.indeterminate ? { duration: 1.4, repeat: Infinity, ease: "easeInOut" } :
+                { duration: 0.18, ease: "easeOut" }} />
+          </div>
+          <span id="progressLabel">{progress.indeterminate ? "…" : `${Math.round(progress.percent)}%`}</span>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+function App() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <main className="panel">
+        <header className="app-header">
+          <div className="brand">
+            <span className="brand-mark"><Icon name="target" /></span>
+            <div>
+              <h1>AI Point Tracker</h1>
+              <div className="product-meta">TAPNext++ · AFTER EFFECTS</div>
+            </div>
+          </div>
+          <div className="header-actions">
+            <div className="language-switch" role="group" aria-label="Language / Язык">
+              <motion.button whileTap={{ scale: 0.92 }} type="button" data-language="ru" className="is-active">RU</motion.button>
+              <motion.button whileTap={{ scale: 0.92 }} type="button" data-language="en">EN</motion.button>
+            </div>
+            <motion.button whileTap={{ scale: 0.94 }} id="refreshButton" className="icon-button" type="button"
+              data-i18n-title="refreshTitle" data-i18n-aria="refreshTitle" title="Получить выбранный видеослой" aria-label="Обновить">
+              <Icon name="refresh" />
+            </motion.button>
+          </div>
+        </header>
+
+        <section className="source-card" aria-label="Source">
+          <div className="source-heading">
+            <span id="sourceStatus" className="status-dot" aria-hidden="true"></span>
+            <div className="source-text">
+              <strong id="layerName" data-i18n="noLayer">Видеослой не выбран</strong>
+              <span id="compName" data-i18n="selectLayer">Выделите слой в активной композиции</span>
+            </div>
+          </div>
+          <div id="sourceMeta" className="source-meta" data-i18n="sourceMetaEmpty">Размер и частота кадров появятся здесь</div>
+        </section>
+
+        <section id="viewerSection" className="viewer-section" aria-label="Preview">
+          <div id="videoStage" className="video-stage is-empty">
+            <video id="video" preload="auto" playsInline></video>
+            <canvas id="overlay"></canvas>
+            <button id="resetZoomButton" className="zoom-reset" type="button" data-i18n-title="zoomTitle"
+              title="Колесико мыши — масштаб. Нажмите, чтобы сбросить.">100%</button>
+            <div id="emptyState" className="empty-state">
+              <span className="empty-icon"><Icon name="target" /></span>
+              <span data-i18n-html="emptyPrompt">Откройте композицию<br />и выделите видеослой</span>
+            </div>
+          </div>
+          <div className="transport">
+            <button id="playButton" className="transport-button play-button" type="button"
+              data-i18n-title="playPause" data-i18n-aria="playPause" title="Воспроизведение / пауза" aria-label="Воспроизведение / пауза" aria-pressed="false" disabled>
+              <Icon name="play" className="play-icon" /><Icon name="pause" className="pause-icon" />
+            </button>
+            <button id="previousButton" className="transport-button" type="button" data-i18n-title="previousFrame"
+              data-i18n-aria="previousFrame" title="Предыдущий кадр" aria-label="Предыдущий кадр" disabled>−1</button>
+            <button id="nextButton" className="transport-button" type="button" data-i18n-title="nextFrame"
+              data-i18n-aria="nextFrame" title="Следующий кадр" aria-label="Следующий кадр" disabled>+1</button>
+            <span id="timeLabel" className="time-label">00:00:00</span>
+          </div>
+          <input id="frameSlider" className="frame-slider" type="range" min="0" max="0" defaultValue="0" step="1" disabled
+            data-i18n-aria="frameTimeline" aria-label="Кадры видео" />
+          <div className="frame-row">
+            <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
+            <span data-i18n="navigationHint">Колесико — zoom · средняя кнопка — сдвиг · клик — точка</span>
+          </div>
+        </section>
+
+        <section className="point-card">
+          <div className="point-icon"><Icon name="target" /></div>
+          <div className="point-data">
+            <span className="field-caption" data-i18n="trackingPoint">Точка отслеживания</span>
+            <strong id="pointLabel" data-i18n="pointNotSet">Не задана</strong>
+          </div>
+          <button id="clearPointButton" className="text-button" type="button" data-i18n="clear" disabled>Очистить</button>
+        </section>
+
+        <section className="actions" aria-label="Tracking">
+          <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
+            <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
+              <Icon name="backward" /><span data-i18n="backward">Назад</span>
+            </motion.button>
+            <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="both" className="is-active" aria-pressed="true">
+              <Icon name="both" /><span data-i18n="both">В обе стороны</span>
+            </motion.button>
+            <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="forward" aria-pressed="false">
+              <Icon name="forward" /><span data-i18n="forward">Вперёд</span>
+            </motion.button>
+          </div>
+          <motion.button whileTap={{ scale: 0.99 }} id="trackButton" className="primary-button" type="button" disabled>
+            <Icon name="track" /><span id="trackButtonLabel">Отследить в обе стороны</span>
+          </motion.button>
+          <TrackingProgress />
+          <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" data-i18n="apply" disabled>
+            Создать Null с ключами Position
+          </motion.button>
+        </section>
+
+        <StatusMessage />
+
+        <section className="update-section" aria-label="Updates">
+          <div className="update-heading">
+            <span className="section-label" data-i18n="updates">Обновления</span>
+            <div className="channel-switch" role="group" data-i18n-aria="updateChannel" aria-label="Канал обновлений">
+              <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="main" className="is-active" aria-pressed="true">Main</motion.button>
+              <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="beta" aria-pressed="false">Beta</motion.button>
+            </div>
+          </div>
+          <div id="updateChannelHint" className="channel-hint" data-i18n="mainChannelHint">Только стабильные номерные версии</div>
+          <motion.button whileTap={{ scale: 0.99 }} id="updateButton" className="update-button" type="button">
+            <Icon name="update" /><span id="updateButtonLabel" data-i18n="updateCheck">Проверить обновление</span>
+          </motion.button>
+          <details id="rollbackDetails" className="rollback-panel">
+            <summary data-i18n="rollbackTitle">Откатить версию</summary>
+            <div className="rollback-content">
+              <label>
+                <span data-i18n="rollbackVersion">Доступные предыдущие версии</span>
+                <select id="rollbackVersion" disabled>
+                  <option data-i18n="rollbackEmpty">Сначала проверьте обновления</option>
+                </select>
+              </label>
+              <button id="rollbackButton" className="rollback-button" type="button" data-i18n="rollbackInstall" disabled>
+                Установить выбранную версию
+              </button>
+            </div>
+          </details>
+        </section>
+
+        <details className="settings">
+          <summary><Icon name="settings" /><span data-i18n="engineSettings">Настройки движка</span></summary>
+          <div className="settings-grid">
+            <label>
+              <span data-i18n="modelResolution">Разрешение модели</span>
+              <select id="resolution" defaultValue="512">
+                <option value="512" data-i18n="resolutionAccurate">512 — точнее</option>
+                <option value="256" data-i18n="resolutionFast">256 — быстрее</option>
+              </select>
+            </label>
+            <label>
+              <span data-i18n="device">Устройство</span>
+              <select id="device" defaultValue="auto">
+                <option value="auto" data-i18n="auto">Авто</option>
+                <option value="cuda">CUDA</option>
+                <option value="cpu">CPU</option>
+              </select>
+            </label>
+          </div>
+          <details className="custom-paths">
+            <summary data-i18n="customPaths">Кастомные пути</summary>
+            <label>
+              <span data-i18n="pythonAuto">Python (пусто — автоматически)</span>
+              <input id="pythonPath" type="text" spellCheck="false" placeholder="...\venv\Scripts\python.exe" />
+            </label>
+            <label>
+              <span data-i18n="checkpointAuto">Чекпоинт (пусто — автоматически)</span>
+              <input id="checkpointPath" type="text" spellCheck="false" placeholder="...\tapnextpp_512.ckpt" />
+            </label>
+            <label>
+              <span data-i18n="ffmpegAuto">FFmpeg (пусто — автоматически)</span>
+              <input id="ffmpegPath" type="text" spellCheck="false" placeholder="...\ffmpeg.exe" />
+            </label>
+          </details>
+          <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
+        </details>
+
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.8a</span></footer>
+      </main>
+    </MotionConfig>
+  );
+}
+
+window.AIPT_UI = createUIStore();
+const root = createRoot(document.getElementById("root"));
+flushSync(() => root.render(<App />));

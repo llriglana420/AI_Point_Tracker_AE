@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ExtensionManifest Version="7.0"
                    ExtensionBundleId="com.aipointtracker.panel"
-                   ExtensionBundleVersion="1.0.7"
+                   ExtensionBundleVersion="1.0.8a"
                    ExtensionBundleName="AI Point Tracker"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.aipointtracker.panel.ui" Version="1.0.7" />
+    <Extension Id="com.aipointtracker.panel.ui" Version="1.0.8a" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>

@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, "..");
 const extensionRoot = path.join(root, "cep");
 const html = fs.readFileSync(path.join(extensionRoot, "index.html"), "utf8");
 const panel = fs.readFileSync(path.join(extensionRoot, "js", "panel.js"), "utf8");
+const app = fs.readFileSync(path.join(root, "ui", "app.jsx"), "utf8");
 const dictionarySource = fs.readFileSync(path.join(extensionRoot, "js", "i18n.js"), "utf8");
 const context = {window: {}};
 vm.createContext(context);
@@ -14,7 +15,7 @@ vm.runInContext(dictionarySource, context);
 const i18n = context.window.AIPT_I18N;
 
 const keys = new Set();
-for (const match of html.matchAll(/data-i18n(?:-html|-title|-aria)?="([^"]+)"/g)) {
+for (const match of (html + app).matchAll(/data-i18n(?:-html|-title|-aria)?="([^"]+)"/g)) {
   keys.add(match[1]);
 }
 for (const match of panel.matchAll(/setMessage\("([^"]+)"/g)) {
@@ -67,13 +68,13 @@ for (const match of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
     `Missing HTML resource: ${resource}`
   );
 }
-for (const id of ["updateButton", "viewerSection", "videoStage", "pythonPath", "checkpointPath", "ffmpegPath"]) {
-  assert.ok(html.includes(`id="${id}"`), `Missing panel element: ${id}`);
+for (const id of ["updateButton", "viewerSection", "videoStage", "pythonPath", "checkpointPath", "ffmpegPath", "rollbackVersion", "rollbackButton"]) {
+  assert.ok(app.includes(`id="${id}"`), `Missing panel element: ${id}`);
 }
-assert.ok(html.includes('data-language="ru"') && html.includes('data-language="en"'));
+assert.ok(app.includes('data-language="ru"') && app.includes('data-language="en"'));
 assert.ok(fs.existsSync(path.join(extensionRoot, "backend", "media.py")), "Missing FFmpeg media backend");
 assert.ok(
-  /<details class="settings">[\s\S]*<details class="custom-paths">[\s\S]*<\/details>[\s\S]*<\/details>/.test(html),
+  /<details className="settings">[\s\S]*<details className="custom-paths">[\s\S]*<\/details>[\s\S]*<\/details>/.test(app),
   "Custom paths must remain nested inside engine settings"
 );
 

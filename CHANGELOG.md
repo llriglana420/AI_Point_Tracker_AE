@@ -4,6 +4,31 @@
 
 ## Русский
 
+### [1.0.8a] — 2026-12-25
+
+Первый предварительный релиз обновлённого интерфейса и новой системы доставки версий.
+
+#### Добавлено
+
+- Презентационный слой на React 18 и Motion 11: анимации нажатий, смены статусов и появления прогресса с учётом системной настройки reduced motion.
+- Локальный `cep/js/ui.js`, собираемый через esbuild для CEP/Chromium 61; внешние CDN не используются.
+- Каналы обновлений **Main** и **Beta** на основе GitHub Releases: Main принимает только стабильные `X.Y.Z`, Beta — буквенные предварительные версии и стабильные релизы.
+- Список доступных предыдущих версий и откат с подтверждением; Main исключает beta-версии, Beta допускает предыдущие beta и stable.
+- Проверка соответствия буквенного суффикса флагу GitHub Prerelease, фильтрация черновиков и корректный порядок `X.Y.Za < X.Y.Zb < X.Y.Z`.
+- Автотесты каналов, отката, несовместимых пакетов, восстановления после ошибки записи и отката на интерфейс без React-бандла.
+
+#### Изменено
+
+- Переработаны визуальная иерархия, адаптивность, контраст, размеры целей нажатия, фокус и состояния элементов без изменения алгоритмов трекинга и создания Null.
+- Обновлены русский и английский интерфейс, документация и правила публикации релизов.
+- Установка и откат используют единую проверку ZIP/манифеста и восстановление из резервной копии; пользовательские веса, настройки и `venv` сохраняются.
+- Vite обновлён до 6.4.6; аудит npm-зависимостей не выявляет известных уязвимостей.
+
+#### Известные проблемы
+
+- Суффикс после диапазона в имени секвенции, например `rgba_[00001-00376]_.png`, остаётся известной проблемой. Используйте имена без суффикса.
+- Реальные обновление и откат требуют проверки в After Effects; автоматические тесты используют имитацию файловых операций и ответов GitHub.
+
 ### [1.0.7] — 2026-12-24
 
 #### Добавлено
@@ -101,6 +126,31 @@
 
 ## English
 
+### [1.0.8a] — 2026-12-25
+
+The first prerelease of the refined interface and channel-based release delivery.
+
+#### Added
+
+- React 18 and Motion 11 presentation layer with tap, status-change, and progress transitions that respect the system's reduced-motion preference.
+- Local `cep/js/ui.js` bundled by esbuild for CEP/Chromium 61; no external UI CDN is used.
+- **Main** and **Beta** update channels backed by GitHub Releases: Main accepts stable `X.Y.Z` releases only, while Beta accepts lettered prereleases and stable releases.
+- A list of eligible earlier versions and confirmed rollback; Main excludes betas, while Beta can roll back to earlier beta or stable versions.
+- Validation that lettered version suffixes match the GitHub Prerelease flag, draft filtering, and correct `X.Y.Za < X.Y.Zb < X.Y.Z` ordering.
+- Automated coverage for channels, rollback, incompatible packages, write-failure restoration, and rollback to a legacy interface without a React bundle.
+
+#### Changed
+
+- Refined visual hierarchy, responsiveness, contrast, pointer targets, focus, and control states without changing tracking or Null-creation algorithms.
+- Updated Russian and English UI, documentation, and release-publishing rules.
+- Updates and rollbacks share ZIP/manifest validation and backup restoration; custom checkpoints, settings, and `venv` are preserved.
+- Vite updated to 6.4.6; npm audit reports no known dependency vulnerabilities.
+
+#### Known issues
+
+- A suffix after a sequence range, such as `rgba_[00001-00376]_.png`, remains a known issue. Use names without the suffix.
+- Real updates and rollback still require verification inside After Effects; automated tests mock file operations and GitHub responses.
+
 ### [1.0.7] — 2026-12-24
 
 #### Added
@@ -196,6 +246,8 @@
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.8a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.8a
+[1.0.7]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.7
 [1.0.6]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.6
 [1.0.5]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.5
 [1.0.4]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.4
