@@ -20,7 +20,8 @@ const context = {
     },
     previewStartFrame: 24,
     currentFrame: 36,
-    process: null
+    process: null,
+    showTrajectories: false
   },
   elements: {
     video: {
@@ -82,6 +83,11 @@ context.preparePreview = function (footage, automaticFallback) {
 };
 context.updateEmptyPrompt = function () {};
 context.setMessage = function (key) { messages.push(key); };
+context.fallbackToFFmpegPreview = function () {
+  context.state.context.requiresFFmpegPreview = true;
+  context.state.previewError = false;
+  context.preparePreview(context.state.context, true);
+};
 context.onVideoError();
 assert.strictEqual(fallbackCalls.length, 1);
 assert.strictEqual(fallbackCalls[0].automaticFallback, true);
@@ -100,6 +106,9 @@ assert.strictEqual(messages[messages.length - 1], "decodeError");
 assert.ok(source.includes("state.context.requiresFFmpegPreview || state.context.sourceKind"));
 assert.ok(source.includes('"--video", state.context.sourceMediaPath || state.context.sourcePath'));
 assert.ok(source.includes('"--cache-source", context.sourceMediaPath || context.sourcePath'));
+assert.ok(source.includes('mediaPath, "probe", "--input"'));
+assert.ok(source.includes('elements.video.addEventListener("loadeddata"'));
+assert.ok(source.includes('setTimeout(function () { fallbackToFFmpegPreview(); }, 7000)'));
 
 const mediaErrorStart = source.indexOf("  function mediaErrorText(payload) {");
 const mediaErrorEnd = source.indexOf("  function attachPreview", mediaErrorStart);

@@ -8,7 +8,7 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 
 - Russian and English interface with persistent language selection.
 - Automatic detection of the selected file-based video layer.
-- Direct MP4/M4V preview with automatic FFmpeg fallback for HEVC and other codecs that CEP cannot decode; FFmpeg-powered preview and tracking for MOV, PNG sequences, and EXR sequences.
+- Direct MP4/M4V preview for 8-bit H.264 (`yuv420p`); codec preflight and an `loadeddata` watchdog automatically route HEVC Main 10 and other unsupported codecs to FFmpeg for both preview and tracking.
 - Cached, trimmed H.264 previews for sources that CEP cannot decode directly; original media is never modified.
 - Proportionally sized video preview limited to **512 × 512 px**, including 4K and vertical sources.
 - Playback, frame slider, and ±1 frame navigation.
@@ -22,6 +22,11 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 - Source-to-composition coordinate conversion through `sourcePointToComp()`, including animated transforms, scale, rotation, Anchor Point, and parenting.
 - Occluded frames are excluded from Position keyframes.
 - Blue `#1D62DB` interface theme.
+- Multiple points and independent objects: names, colors, enable/disable, deletion, per-object retracking, and object merging.
+- Points sharing a query frame run together in one model batch; other query frames run sequentially without overwriting unrelated tracks.
+- Separate Null per object (centroid of visible points for merged objects), in one Undo group.
+- Diagnostic result preview: colored trajectories, occlusion breaks, jump/occlusion markers, problem navigation, and gold manual-edit markers with frame-level correction.
+- Delete an individual point with a right-click on its marker on the video.
 - Main engine settings stay visible; custom Python, FFmpeg, and checkpoint paths are grouped in a separate submenu.
 - Automatic Python and checkpoint detection with optional custom paths.
 - Locally bundled React + Motion presentation layer with subtle interaction/status animation and reduced-motion support; no UI CDN is required.
@@ -30,7 +35,7 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 
 ## Automatic installation (Windows)
 
-1. Download and extract `AI-Point-Tracker-Setup-v1.0.9b.zip`.
+1. Download and extract `AI-Point-Tracker-Setup-v1.0.9c.zip`.
 2. Close After Effects and run `install.bat`.
 3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
 
@@ -73,11 +78,13 @@ The automatic installer provides FFmpeg support. For a manually maintained devel
 
 1. Open a composition and select one file-based video layer. If the composition contains only one eligible layer, the panel finds it automatically.
 2. Click ↻ after selecting, trimming, or replacing the layer.
-3. Move to the query frame and click the object. Use the wheel to zoom and hold the middle mouse button to pan.
-4. Choose **Backward**, **Forward**, or **Both ways** and start tracking. Only the trimmed layer range is processed.
-5. Click **Create Null with Position keyframes**.
+3. Move to a query frame and click the video to add a point. Repeat for as many objects as needed. Right-click directly on a point marker to remove only that point. Use the wheel to zoom and hold the middle mouse button to pan.
+4. Optionally rename/recolor objects, disable points, or use **In group** on several objects and click **Merge**.
+5. Choose **Backward**, **Forward**, or **Both ways** and start tracking. You can also retrack an individual object from its card. Only the trimmed layer range is processed.
+6. Review trajectories and problem markers on the video. Use the problem navigation buttons to jump between occluded/jump frames. To edit a frame, choose **Adjust track**, move to that frame, and click the new position; manual edits appear in gold.
+7. Click **Create Nulls** to create a separate Null for each enabled object with results.
 
-The Null is created above the source layer and selected. The original composition time is restored.
+Nulls are created above the source layer in one Undo group, and the original composition time is restored. For a merged object, the Null follows the centroid of visible member positions; when one member is occluded, the others keep the group moving.
 
 For MOV, image sequences, and unsupported MP4 codecs, the panel shows FFmpeg conversion progress. Directly playable MP4/M4V files switch to FFmpeg automatically after a CEP decoding error; tracking then uses FFmpeg as well. The trimmed H.264 preview is cached in `~/.cache/ai-point-tracker/previews` and reused until relevant source metadata changes.
 
@@ -113,7 +120,7 @@ After a check, **Roll back version** lists older releases allowed by the selecte
 
 **What's new** summaries are stored locally in `cep/js/i18n.js`. The dialog is shown once per installed version (tracked in `localStorage`) and can always be reopened from the Updates heading. When adding a release, add matching `releaseNotes` entries for its product version in both languages.
 
-After a successful update or rollback the CEP panel reloads itself automatically to load the new files; restarting After Effects is not normally required. The `venv` junction, custom checkpoint files, language, channel, and panel settings are preserved. Updates are checked only on demand; there is no background network activity.
+After a successful update or rollback the CEP panel closes and reopens itself automatically through an After Effects menu command (`app.scheduleTask` + `closeExtension`) so both the UI and the updated `hostscript.jsx` are reloaded; restarting After Effects is not required. If the panel context survives, a cache-busted page reload is used as a fallback. The `venv` junction, custom checkpoint files, language, channel, and panel settings are preserved. Updates are checked only on demand; there is no background network activity.
 
 When publishing, use tags such as `v1.0.8a` and mark lettered versions as **Prerelease**. Publish numbered `X.Y.Z` versions as normal releases. Mismatched flags are intentionally ignored by the updater.
 
@@ -134,7 +141,8 @@ cep/
   js/cs-interface.js      Minimal CEP bridge
   js/i18n.js              Russian and English panel messages
   js/ui.js                Generated local React + Motion bundle (committed)
-  js/panel.js             Preview, navigation, Python process, progress
+  js/multi-track.js       Group centroid, frame alignment, problem detection model
+  js/panel.js             Preview, multi-object state, tracking queue, progress
   jsx/hostscript.jsx      Localized After Effects API and Null creation
   backend/tracker.py      Localized TAPNext++ backend and JSON output
   backend/media.py        FFmpeg preview cache and directional frame decoding
@@ -171,6 +179,9 @@ node tests/panel_path_smoke.js
 node tests/panel_python_smoke.js
 node tests/i18n_smoke.js
 node tests/update_panel_smoke.js
+node tests/multi_track_smoke.js
+node tests/multi_tracking_queue_smoke.js
+node tests/overlay_multi_smoke.js
 ./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/bootstrap_smoke.py tests/media_smoke.py tests/updater_smoke.py -v
 ```
 
@@ -178,9 +189,9 @@ The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed lay
 
 ## Current limitations
 
-- One track/Null per run, although the backend accepts multiple points.
+- Merging combines point trajectories into one centroid trajectory; it does not estimate rotation or scale.
 - Time Remap and negative Time Stretch are rejected with a localized message.
-- MP4/M4V try direct preview first; unsupported codecs fall back to the decoders available in the selected FFmpeg build.
+- MP4/M4V use direct CEP preview only for 8-bit H.264 `yuv420p`; other codecs and timed-out frame decoding use the selected FFmpeg build.
 - Numbered image sequences must be consecutive, and every frame must have the same dimensions.
 - **Known issue:** range names with a suffix after the closing bracket, such as `rgba_[00001-00376]_.png`, may not open correctly in After Effects integration. Rename the frames to remove the suffix, for example `rgba_00001.png` / `rgba_[00001-00376].png`.
 - EXR currently uses basic Linear → BT.709 conversion rather than the After Effects OCIO/ACES project settings.

@@ -250,15 +250,42 @@ function App() {
             <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
             <span data-i18n="navigationHint">Колесико — zoom · средняя кнопка — сдвиг · клик — точка</span>
           </div>
+          <div className="preview-diagnostics">
+            <label className="path-toggle"><input id="showPathsCheckbox" type="checkbox" defaultChecked /><span data-i18n="showTrajectories">Траектории</span></label>
+            <div className="problem-navigation">
+              <button id="previousProblemButton" type="button" data-i18n="prevProblem" disabled>Предыдущая</button>
+              <button id="nextProblemButton" type="button" data-i18n="nextProblem" disabled>Следующая</button>
+            </div>
+          </div>
+          <div className="diagnostic-meta">
+            <span id="problemSummary">Проблемных кадров нет</span>
+            <div className="diagnostic-legend">
+              <span className="legend-occluded" data-i18n="problemLegendOccluded">Оккл.</span>
+              <span className="legend-jump" data-i18n="problemLegendJump">Скачок</span>
+              <span className="legend-manual" data-i18n="manualLegend">Правка</span>
+            </div>
+          </div>
         </section>
 
-        <section className="point-card">
-          <div className="point-icon"><Icon name="target" /></div>
-          <div className="point-data">
-            <span className="field-caption" data-i18n="trackingPoint">Точка отслеживания</span>
-            <strong id="pointLabel" data-i18n="pointNotSet">Не задана</strong>
+        <section className="point-card multi-point-card">
+          <div className="points-header">
+            <div className="point-icon"><Icon name="target" /></div>
+            <div className="point-data">
+              <span className="field-caption" data-i18n="objectsTitle">Объекты и точки</span>
+              <strong id="pointLabel" data-i18n="noPointsYet">Добавьте точки на видео</strong>
+            </div>
+            <button id="clearPointButton" className="text-button" type="button" data-i18n="deleteObject" disabled>Удалить объект</button>
           </div>
-          <button id="clearPointButton" className="text-button" type="button" data-i18n="clear" disabled>Очистить</button>
+          <div className="point-mode-actions">
+            <button id="addPointModeButton" className="mode-button is-active" type="button" data-i18n="addPointMode">Добавить точку</button>
+            <button id="adjustModeButton" className="mode-button" type="button" data-i18n="adjustMode">Править трек</button>
+          </div>
+          <div id="pointModeHint" className="point-mode-hint" data-i18n="addModeHint">Клик по видео добавляет новую точку.</div>
+          <div id="pointList" className="point-list"></div>
+          <div className="merge-row">
+            <button id="mergeGroupsButton" className="merge-button" type="button" data-i18n="mergeObjects" disabled>Объединить</button>
+            <span data-i18n="mergeHint">Отметьте объекты для объединения</span>
+          </div>
         </section>
 
         <section className="actions" aria-label="Tracking">
@@ -281,8 +308,8 @@ function App() {
             <Icon name="track" /><span id="trackButtonLabel">Отследить в обе стороны</span>
           </motion.button>
           <TrackingProgress />
-          <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" data-i18n="apply" disabled>
-            Создать Null с ключами Position
+          <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" disabled>
+            <span id="applyButtonLabel">Создать Null</span>
           </motion.button>
         </section>
 
@@ -357,7 +384,7 @@ function App() {
           <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
         </details>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.9b</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.9c</span></footer>
       </main>
       <WhatsNewDialog />
     </MotionConfig>

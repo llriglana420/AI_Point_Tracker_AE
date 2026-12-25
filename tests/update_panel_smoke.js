@@ -20,8 +20,10 @@ const backendVersion = backend.match(new RegExp(`^VERSION = "(${versionPattern})
 for (const version of [footerVersion, bundleVersion, extensionVersion, backendVersion]) {
   assert.strictEqual(version, currentVersion, "All displayed and package versions must match");
 }
-assert.strictEqual(currentVersion, "1.0.9b");
-assert.ok(panel.includes("window.location.reload()") && panel.includes('setTimeout(function () { window.location.reload(); }, 900)'));
+assert.strictEqual(currentVersion, "1.0.9c");
+assert.ok(panel.includes("setTimeout(restartPanelAfterUpdate, 900)"));
+assert.ok(panel.includes("csInterface.closeExtension()") && panel.includes("window.location.replace(cleanHref"));
+assert.ok(!panel.includes("window.location.reload(); }, 900)"), "Must close/reopen the CEP instance, not only reload the URL");
 assert.ok(panel.includes('var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE"'));
 assert.ok(panel.includes('elements.updateButton.addEventListener("click", handleUpdateClick)'));
 assert.ok(panel.includes('elements.rollbackButton.addEventListener("click", handleRollbackClick)'));
@@ -53,5 +55,34 @@ assert.strictEqual(context.updateErrorText({code: "rate_limited"}), "updateError
 assert.strictEqual(context.updateErrorText({code: "invalid_package"}), "updateError_invalid_package");
 assert.strictEqual(context.updateErrorText({code: "install_failed"}), "updateError_install_failed");
 assert.strictEqual(context.updateErrorText({code: "no_releases"}), "updateError_no_releases");
+
+/* Verify inline reopen call + closeExtension flow with fake timers. */
+const rStart = panel.indexOf("  function buildInlineReopenHostCall");
+const rEnd = panel.indexOf("  function runUpdate");
+const timers = [];
+const closedCalls = [];
+let evalHostCall = "";
+let replacedUrl = "";
+const restartContext = {
+  isCEP: true,
+  csInterface: {
+    evalScript: (script, cb) => { evalHostCall = script; cb("scheduled"); },
+    closeExtension: () => { closedCalls.push(1); }
+  },
+  window: {location: {href: "file:///C:/ext/index.html", replace: (url) => { replacedUrl = url; }, reload() {}}},
+  setTimeout: (fn, ms) => { timers.push({fn, ms}); return timers.length; }
+};
+vm.createContext(restartContext);
+vm.runInContext(panel.slice(rStart, rEnd), restartContext);
+restartContext.restartPanelAfterUpdate();
+assert.ok(evalHostCall.includes("app.scheduleTask(") && evalHostCall.includes('findMenuCommandId(\\"AI Point Tracker\\")'));
+timers.filter((t) => t.ms === 250).forEach((t) => t.fn());
+assert.strictEqual(closedCalls.length, 1, "Panel must close itself after reopen task is scheduled");
+const hostEvalVm = {app: {findMenuCommandId: () => 321, executeCommand() {}, scheduleTask: (code) => { vm.runInNewContext(code, {app: {findMenuCommandId: () => 321, executeCommand: (id) => { hostEvalVm.reopened = id; }}}); return 1; }}};
+vm.createContext(hostEvalVm);
+vm.runInContext(evalHostCall, hostEvalVm);
+assert.strictEqual(hostEvalVm.reopened, 321, "Inline host script schedules and runs menu reopen");
+timers.filter((t) => t.ms === 6500).forEach((t) => t.fn());
+assert.ok(restartContext.window && replacedUrl.startsWith("file:///C:/ext/index.html?aiptReload="), "Safety fallback uses cache-busted replace");
 
 console.log(`Update panel smoke test: OK (v${currentVersion}, Main/Beta, rollback, React Motion and version sync)`);

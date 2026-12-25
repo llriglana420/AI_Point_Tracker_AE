@@ -226,11 +226,12 @@ def package_members(archive: zipfile.ZipFile) -> tuple[str, list[tuple[zipfile.Z
     present = {relative for _, relative in members}
     if not required.issubset(present):
         raise UpdateError("invalid_package", "Required extension files are missing")
-    # Stable releases before 1.0.8a used the original static interface. Only
-    # require the React bundle when that release's HTML actually loads it.
+    # Only require scripts that this particular release's HTML loads. This
+    # keeps rollback to pre-React and pre-multi-track releases compatible.
     index_html = archive.read(prefix + "index.html").decode("utf-8", errors="replace")
-    if "js/ui.js" in index_html and "js/ui.js" not in present:
-        raise UpdateError("invalid_package", "Required extension files are missing")
+    for script in ("js/ui.js", "js/multi-track.js"):
+        if script in index_html and script not in present:
+            raise UpdateError("invalid_package", "Required extension files are missing")
     version = read_manifest_version(archive.read(prefix + "CSXS/manifest.xml"))[1]
     return prefix, members, version
 

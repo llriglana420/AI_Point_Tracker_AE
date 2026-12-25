@@ -4,6 +4,34 @@
 
 ## Русский
 
+### [1.0.9c] — 2026-12-25
+
+Beta с мультиобъектным трекингом, предпросмотром траекторий и поддержкой HEVC/10-bit MP4.
+
+#### Главное
+
+- **Несколько точек и несколько объектов за один запуск:** можно ставить несколько точек на одном или разных кадрах и трекать их вместе, получая **отдельный Null для каждого объекта**.
+- Точки с общим опорным кадром выполняются одной задачей модели; точки с разными опорными кадрами — последовательными пакетами, результаты одного объекта не затирают чужие.
+- Для каждого объекта доступны название, цвет, включение/отключение, удаление, повторный трек только этого объекта и объединение выбранных объектов в один Null (по центроиду видимых точек). Все создаваемые Null пишутся в одну операцию Undo.
+
+#### Добавлено
+
+- **Диагностический предпросмотр результата:** цветные траектории по объектам, разрывы и красные маркеры окклюзий, оранжевые маркеры резких скачков, навигация по проблемным кадрам и золотая подсветка ручных правок позиции с записью их в итоговые ключи.
+- **Автоопределение кодека через FFmpeg probe:** HEVC (в том числе Main 10 от Seedance) и другие форматы, которые Chromium CEP не декодирует напрямую, автоматически получают кэшированное H.264-превью и трекаются через FFmpeg; исходник не изменяется. Для H.264 `yuv420p` сохранён прямой предпросмотр со сторожевым таймаутом.
+- **Удаление точки правой кнопкой мыши:** правый клик рядом с маркером удаляет ближайшую точку (или сам объект, если это была последняя его точка), не затрагивая соседние.
+
+#### Изменено и исправлено
+
+- **Полный перезапуск CEP-панели после обновления и отката:** отложенная задача хоста (`app.scheduleTask`) открывает панель через меню After Effects после её закрытия штатным `closeExtension()`, поэтому заново загружаются и UI, и `hostscript.jsx`. Предусмотрена резервная перезагрузка с защитой от кэша.
+- Исправлена нумерация объектов: номер на маркере видео совпадает с названием объекта; после удаления всех точек новая точка снова становится «Объект 1».
+- Панель, backend, манифест, установщики и документация обновлены до версии **1.0.9c**.
+
+#### Известные проблемы
+
+- Суффикс после диапазона в имени секвенции, например `rgba_[00001-00376]_.png`, может не открываться в реальной интеграции с After Effects; временное решение — имя без суффикса.
+- Трекинг прекомпозиций напрямую пока не поддерживается (выделяйте исходный слой; Time Remap должен быть выключен).
+- EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
+
 ### [1.0.9b] — 2026-12-25
 
 Beta с автоматическим перезапуском CEP-панели после обновления или отката.
@@ -180,6 +208,34 @@ Beta с автоматическим перезапуском CEP-панели �
 
 ## English
 
+### [1.0.9c] — 2026-12-25
+
+A beta with multi-object tracking, track preview, and HEVC/10-bit MP4 support.
+
+#### Highlights
+
+- **Multiple points and objects in one run:** place several points on the same or different frames and track them together, getting a **separate Null per object**.
+- Points sharing a query frame run as a single model batch; points with different query frames run sequentially without overwriting other objects' results.
+- Each object supports a custom name, color, enable/disable, deletion, per-object retracking, and merging selected objects into a single Null (centroid of visible points). All created Nulls are written in one Undo group.
+
+#### Added
+
+- **Diagnostic result preview:** per-object colored trajectories, occlusion breaks and red occlusion markers, orange jump markers, problem-frame navigation, and gold manual-edit markers with edits written into final Position keys.
+- **Automatic codec probe via FFmpeg:** HEVC (including Seedance Main 10) and other formats Chromium CEP cannot decode directly automatically get a cached H.264 preview and track via FFmpeg without modifying the source. Direct H.264 `yuv420p` preview stays with a watchdog timeout.
+- **Right-click point deletion:** right-click near a marker to delete the closest point (or remove the object if it was its last point) without affecting other markers.
+
+#### Changed and fixed
+
+- **Full CEP panel restart after update and rollback:** a scheduled host task (`app.scheduleTask`) reopens the panel via the After Effects menu command after it closes through `closeExtension()`, reloading both the UI and `hostscript.jsx`. A cache-busted reload fallback is included.
+- Fixed object numbering: the marker label matches the object name, and after deleting all points a new point starts again at Object 1.
+- Panel, backend, manifest, installers, and docs updated to **1.0.9c**.
+
+#### Known issues
+
+- A suffix after a sequence range, such as `rgba_[00001-00376]_.png`, may still fail in the real After Effects integration; use names without the suffix as a workaround.
+- Direct tracking of precompositions is not supported yet.
+- EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
+
 ### [1.0.9b] — 2026-12-25
 
 A beta with automatic CEP-panel reload after updates and rollback.
@@ -354,6 +410,7 @@ The first prerelease of the refined interface and channel-based release delivery
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.9c]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9c
 [1.0.9b]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9b
 [1.0.9a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9a
 [1.0.8]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.8

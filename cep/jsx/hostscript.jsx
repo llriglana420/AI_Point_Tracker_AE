@@ -16,7 +16,8 @@ var AIPT_MESSAGES = {
         layerChanged: "Исходный слой изменился. Обновите панель и повторите трекинг.",
         noTracks: "В JSON отсутствуют треки.",
         sizeMismatch: "Размер результата не совпадает с текущим исходником.",
-        noVisible: "Нет видимых ключей внутри диапазона слоя."
+        noVisible: "Нет видимых ключей внутри диапазона слоя.",
+        noMultiVisible: "Ни у одного объекта нет видимых ключей внутри диапазона слоя."
     },
     en: {
         selectOneVideo: "Select one file-based video layer in the active composition.",
@@ -32,7 +33,8 @@ var AIPT_MESSAGES = {
         layerChanged: "The source layer changed. Refresh the panel and run the tracking again.",
         noTracks: "The JSON contains no tracks.",
         sizeMismatch: "The result dimensions do not match the current source.",
-        noVisible: "No visible keyframes inside the layer range."
+        noVisible: "No visible keyframes inside the layer range.",
+        noMultiVisible: "No object has visible keyframes inside the layer range."
     }
 };
 
@@ -269,6 +271,116 @@ function AIPT_findLayerById(comp, id) {
     return null;
 }
 
+/* Multiple objects, one Null per item. itemsText is a JSON array of {name, label, result}. */
+function AIPT_applyTracksToNulls(contextText, itemsText, language) {
+    AIPT_setLanguage(language);
+    var undoOpen = false;
+    var comp = null;
+    var originalCompTime = null;
+    try {
+        var context = AIPT_parse(contextText);
+        var items = AIPT_parse(itemsText);
+        if (!items || !items.length) throw new Error(AIPT_text("noTracks"));
+        if (!app.project || !(app.project.activeItem instanceof CompItem)) {
+            throw new Error(AIPT_text("compChanged"));
+        }
+        comp = app.project.activeItem;
+        originalCompTime = comp.time;
+        var layer = AIPT_findLayerById(comp, context.layerId);
+        if (!layer) layer = comp.layer(context.layerIndex);
+        if (!AIPT_isVideoLayer(layer) || layer.source.file.fsName !== context.sourcePath) {
+            throw new Error(AIPT_text("layerChanged"));
+        }
+
+        var prepared = [];
+        var skippedOccludedTotal = 0;
+        var skippedOutsideTotal = 0;
+        var itemIndex;
+        for (itemIndex = 0; itemIndex < items.length; itemIndex++) {
+            var item = items[itemIndex];
+            var result = item.result;
+            if (!result || !result.tracks || !result.tracks.length) continue;
+            if (Math.abs(result.resolution[0] - context.sourceWidth) > 1 ||
+                    Math.abs(result.resolution[1] - context.sourceHeight) > 1) {
+                throw new Error(AIPT_text("sizeMismatch"));
+            }
+            var track = result.tracks[0];
+            var positions = track.positions;
+            var occluded = track.occluded || [];
+            var fps = result.fps || context.sourceFrameRate;
+            var times = [];
+            var values = [];
+            var skippedOccluded = 0;
+            var skippedOutside = 0;
+            var i;
+            for (i = 0; i < positions.length; i++) {
+                if (occluded[i] === true) {
+                    skippedOccluded++;
+                    continue;
+                }
+                var sourceTime = (result.start_frame + i) / fps;
+                var compTime = layer.startTime + sourceTime * 100 / layer.stretch;
+                if (compTime < layer.inPoint - 0.00001 || compTime > layer.outPoint + 0.00001 ||
+                        compTime < -0.00001 || compTime > comp.duration + 0.00001) {
+                    skippedOutside++;
+                    continue;
+                }
+                var point = AIPT_sourceToComp(comp, layer, positions[i][0], positions[i][1], compTime);
+                times.push(compTime);
+                values.push([point[0], point[1]]);
+            }
+            if (!times.length) continue;
+            skippedOccludedTotal += skippedOccluded;
+            skippedOutsideTotal += skippedOutside;
+            prepared.push({item: item, times: times, values: values});
+        }
+        comp.time = originalCompTime;
+        if (!prepared.length) throw new Error(AIPT_text("noMultiVisible"));
+
+        app.beginUndoGroup("AI Point Tracker: create tracked Nulls");
+        undoOpen = true;
+        var created = [];
+        var totalKeyframes = 0;
+        var createdNames = [];
+        for (itemIndex = 0; itemIndex < prepared.length; itemIndex++) {
+            var entry = prepared[itemIndex];
+            var nullLayer = comp.layers.addNull();
+            nullLayer.name = entry.item.name || ("AI Track — " + layer.name);
+            nullLayer.label = entry.item.label || 9;
+            nullLayer.comment = "AI Point Tracker | " + context.sourcePath;
+            nullLayer.moveBefore(layer);
+            var positionProperty = nullLayer.property("Transform").property("Position");
+            positionProperty.setValuesAtTimes(entry.times, entry.values);
+            for (var keyIndex = 1; keyIndex <= positionProperty.numKeys; keyIndex++) {
+                positionProperty.setInterpolationTypeAtKey(
+                    keyIndex, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR
+                );
+            }
+            created.push(nullLayer);
+            createdNames.push(nullLayer.name);
+            totalKeyframes += entry.times.length;
+        }
+        comp.time = originalCompTime;
+        layer.selected = false;
+        for (itemIndex = 0; itemIndex < created.length; itemIndex++) created[itemIndex].selected = true;
+        app.endUndoGroup();
+        undoOpen = false;
+
+        return AIPT_result(true, {
+            nullCount: created.length,
+            nullNames: createdNames,
+            nullName: createdNames[0],
+            keyframes: totalKeyframes,
+            occludedFrames: skippedOccludedTotal,
+            outsideFrames: skippedOutsideTotal
+        });
+    } catch (error) {
+        if (comp && originalCompTime !== null) comp.time = originalCompTime;
+        if (undoOpen) app.endUndoGroup();
+        return AIPT_result(false, {error: error.toString()});
+    }
+}
+
 function AIPT_applyTrackToNull(contextText, resultPath, language) {
     AIPT_setLanguage(language);
     var undoOpen = false;
@@ -363,6 +475,21 @@ function AIPT_applyTrackToNull(contextText, resultPath, language) {
     } catch (error) {
         if (comp && originalCompTime !== null) comp.time = originalCompTime;
         if (undoOpen) app.endUndoGroup();
+        return AIPT_result(false, {error: error.toString()});
+    }
+}
+
+/* Schedules reopening in the host app so the panel can close itself right after this call returns. */
+function AIPT_schedulePanelReopen(delayMs) {
+    try {
+        var delay = parseInt(delayMs, 10);
+        if (!(delay > 0)) delay = 1800;
+        var menuId = app.findMenuCommandId("AI Point Tracker");
+        if (!menuId) return AIPT_result(false, {error: "Menu command 'AI Point Tracker' not found"});
+        var reopenCode = 'var m=app.findMenuCommandId("AI Point Tracker");if(m>0){app.executeCommand(m);}';
+        var taskId = app.scheduleTask(reopenCode, delay, false);
+        return AIPT_result(true, {taskId: taskId, delay: delay});
+    } catch (error) {
         return AIPT_result(false, {error: error.toString()});
     }
 }

@@ -220,6 +220,22 @@ class MediaSmokeTest(unittest.TestCase):
         self.assertEqual(source.read(2).shape, (48, 64, 3))
         self.assertEqual(source.read(3, reverse=True).shape, (48, 64, 3))
         source.close()
+        probed = media.probe_video(str(movie), self.ffmpeg)
+        self.assertEqual(probed["codec"], "hevc")
+        self.assertFalse(probed["directPreview"])
+        self.assertIn("HEVC", probed["displayName"])
+
+    def test_h264_codec_probe_allows_direct_preview(self):
+        movie = self.root / "h264.mp4"
+        subprocess.run([
+            self.ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+            "-framerate", "24", "-start_number", "100", "-i", self.pattern,
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", str(movie),
+        ], check=True, capture_output=True)
+        probed = media.probe_video(str(movie), self.ffmpeg)
+        self.assertEqual(probed["codec"], "h264")
+        self.assertEqual(probed["pixelFormat"], "yuv420p")
+        self.assertTrue(probed["directPreview"])
 
     def test_exr_sequence_preview(self):
         exr_pattern = str(self.root / "linear_%04d.exr")

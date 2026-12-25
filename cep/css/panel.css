@@ -123,6 +123,51 @@ h1 { margin: 0; font-size: 20px; font-weight: 650; line-height: 1.2; letter-spac
 .frame-row strong { color: var(--text); font-family: Consolas, monospace; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .point-card { display: flex; align-items: center; gap: 11px; padding: 11px 13px; margin-bottom: 14px; }
+.multi-point-card { display: block; padding: 12px; }
+.points-header { display: flex; align-items: center; gap: 10px; }
+.point-mode-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 11px; }
+.mode-button, .merge-button, .object-action {
+  min-height: 32px; padding: 5px 9px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface-2); color: var(--text); cursor: pointer; font-size: 11px; font-weight: 600;
+}
+.mode-button.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-bright); }
+.mode-button:disabled, .merge-button:disabled, .object-action:disabled, .object-color:disabled, .object-delete:disabled { opacity: 0.48; cursor: default; }
+.point-mode-hint { margin-top: 7px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.point-mode-hint.is-adjusting { color: #ffd166; }
+.point-list { display: flex; flex-direction: column; gap: 9px; margin-top: 10px; }
+.point-list:empty { display: none; }
+.object-card { padding: 9px; border: 1px solid var(--line); border-radius: 8px; background: #191d24; }
+.object-card.is-active { border-color: var(--object-color, var(--line-strong)); background: #202630; }
+.object-header { display: flex; align-items: center; gap: 7px; }
+.object-enabled { display: flex; align-items: center; }
+.object-color { width: 26px; height: 26px; flex: 0 0 auto; padding: 0; border: 2px solid rgba(255,255,255,0.65); border-radius: 50%; cursor: pointer; }
+.object-name-input { flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 12px; font-weight: 600; }
+.object-delete { width: 30px; height: 32px; flex: 0 0 auto; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: pointer; font-size: 18px; }
+.object-delete:hover:not(:disabled) { background: #3b2529; color: var(--error); }
+.object-meta { margin-top: 5px; color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.object-members { display: flex; flex-direction: column; gap: 5px; margin-top: 8px; }
+.object-member { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; font-size: 11px; color: var(--muted); }
+.object-member.is-adjusting .member-coordinates { color: #ffd166; }
+.member-coordinates { flex: 1; min-width: 90px; color: var(--text); }
+.member-state { margin-left: auto; font-size: 11px; }
+.member-action { min-width: 28px; min-height: 28px; padding: 2px 6px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; font-size: 11px; }
+.member-action:hover:not(:disabled) { color: var(--text); border-color: var(--line-strong); }
+.object-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); }
+.object-action { flex: 1; }
+.merge-check { display: inline-flex; align-items: center; gap: 5px; min-height: 30px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.merge-row { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--muted); font-size: 11px; }
+.merge-button { flex: 0 0 auto; }
+
+.preview-diagnostics { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 9px; }
+.path-toggle { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 11px; cursor: pointer; }
+.problem-navigation { display: flex; gap: 5px; }
+.problem-navigation button { min-height: 30px; padding: 4px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--text); cursor: pointer; font-size: 11px; }
+.problem-navigation button:disabled { opacity: 0.45; }
+.diagnostic-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; margin-top: 7px; color: var(--muted); font-size: 11px; }
+.diagnostic-legend { display: flex; gap: 8px; font-weight: 600; }
+.legend-occluded { color: #ff858d; }
+.legend-jump { color: #ffb66e; }
+.legend-manual { color: #ffd166; }
 .point-icon { color: var(--accent-bright); }
 .point-icon .icon { width: 22px; height: 22px; }
 .point-data { display: flex; min-width: 0; flex: 1; flex-direction: column; gap: 3px; }

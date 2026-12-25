@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -113,6 +114,8 @@ def create_preview(args: argparse.Namespace) -> dict:
     if args.trim_start < 0 or args.trim_end <= args.trim_start:
         raise MediaError("invalid_source", "Invalid preview range")
     frame_count = args.trim_end - args.trim_start
+    if not args.cache_source:
+        raise MediaError("invalid_source", "Preview cache source is required")
     cache_source = Path(args.cache_source).expanduser().resolve()
     if not cache_source.is_file():
         raise MediaError("source_missing", str(cache_source))
@@ -356,20 +359,60 @@ def read_exact(stream, size: int) -> bytes:
     return b"".join(chunks)
 
 
+def probe_video(input_path: str, ffmpeg: str | None = None) -> dict:
+    """Inspect codec metadata through FFmpeg, which is already required by the backend."""
+    executable = resolve_ffmpeg(ffmpeg)
+    source = Path(input_path).expanduser().resolve()
+    if not source.is_file():
+        raise MediaError("source_missing", str(source))
+    try:
+        process = subprocess.run(
+            [executable, "-hide_banner", "-i", str(source)],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            timeout=20, creationflags=NO_WINDOW,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise MediaError("decode_failed", str(exc)) from exc
+    info_text = process.stderr or ""
+    video_line = next((line.strip() for line in info_text.splitlines() if "Video:" in line), "")
+    if not video_line:
+        raise MediaError("decode_failed", "No video stream found")
+    marker = video_line.split("Video:", 1)[1].strip()
+    codec = marker.split()[0].strip() if marker.split() else ""
+    profile_match = re.search(r"\(([^)]+)\)", marker)
+    profile = profile_match.group(1) if profile_match else ""
+    pix_match = re.search(r"\b(yuv[a-zA-Z0-9_]*|gbr[a-zA-Z0-9_]*|rgb[a-zA-Z0-9_]*)\b", marker)
+    pixel_format = pix_match.group(1) if pix_match else ""
+    # CEP's reliable direct path is 8-bit H.264 yuv420p. HEVC, AV1, VP9, ProRes
+    # and 10-bit H.264 use the cached FFmpeg conversion instead of gambling on
+    # codec/container behavior inside an older Chromium build.
+    direct_preview = codec == "h264" and pixel_format in ("yuv420p", "yuvj420p")
+    codec_label = codec.upper() if codec else "UNKNOWN"
+    if profile and profile.lower() not in codec_label.lower():
+        codec_label += f" ({profile})"
+    return {
+        "codec": codec or "unknown",
+        "profile": profile,
+        "pixelFormat": pixel_format,
+        "displayName": codec_label,
+        "directPreview": direct_preview,
+    }
+
+
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("preview",))
+    parser.add_argument("mode", choices=("preview", "probe"))
     parser.add_argument("--ffmpeg", default=None)
-    parser.add_argument("--source-kind", choices=("movie", "sequence"), required=True)
+    parser.add_argument("--source-kind", choices=("movie", "sequence"), default="movie")
     parser.add_argument("--input", required=True)
-    parser.add_argument("--cache-source", required=True)
+    parser.add_argument("--cache-source", default=None)
     parser.add_argument("--color-space", choices=("srgb", "linear"), default="srgb")
     parser.add_argument("--sequence-start", type=int, default=0)
-    parser.add_argument("--fps", type=float, required=True)
-    parser.add_argument("--width", type=int, required=True)
-    parser.add_argument("--height", type=int, required=True)
+    parser.add_argument("--fps", type=float, default=25.0)
+    parser.add_argument("--width", type=int, default=0)
+    parser.add_argument("--height", type=int, default=0)
     parser.add_argument("--trim-start", type=int, default=0)
-    parser.add_argument("--trim-end", type=int, required=True)
+    parser.add_argument("--trim-end", type=int, default=0)
     parser.add_argument("--cache-dir", default=None)
     parser.add_argument("--output", default=None)
     parser.add_argument("--max-size", type=int, default=960)
@@ -377,13 +420,24 @@ def make_parser() -> argparse.ArgumentParser:
 
 
 def main() -> int:
-    if np is None:
+    raw_mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    if raw_mode != "probe" and np is None:
         emit(
             "error", code="dependencies_missing", dependencies=["numpy"],
             message="NumPy is unavailable. Run install.bat from the AI Point Tracker package.",
         )
         return 2
     args = make_parser().parse_args()
+    if args.mode == "probe":
+        try:
+            emit("codec", **probe_video(args.input, args.ffmpeg))
+            return 0
+        except MediaError as exc:
+            emit("error", code=exc.code, message=exc.detail[:1200])
+            return 1
+        except Exception as exc:
+            emit("error", code="preview_failed", message=str(exc)[:1200])
+            return 1
     try:
         create_preview(args)
         return 0

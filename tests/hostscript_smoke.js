@@ -5,6 +5,7 @@ const vm = require("vm");
 
 const root = path.resolve(__dirname, "..");
 let createdNull = null;
+const createdNulls = [];
 
 function PositionProperty() {
   this.numKeys = 0;
@@ -47,6 +48,7 @@ function CompItem(name) {
         moveBefore: function () {}
       };
       createdNull.position = position;
+      createdNulls.push(createdNull);
       return createdNull;
     }
   };
@@ -109,7 +111,15 @@ const context = {
     project: {activeItem: comp},
     undoGroupOpen: false,
     beginUndoGroup: function () { this.undoGroupOpen = true; },
-    endUndoGroup: function () { this.undoGroupOpen = false; }
+    endUndoGroup: function () { this.undoGroupOpen = false; },
+    executedCommands: [],
+    scheduledTasks: [],
+    findMenuCommandId: function (name) { return name === "AI Point Tracker" ? 918273 : 0; },
+    executeCommand: function (id) { this.executedCommands.push(id); },
+    scheduleTask: function (code, delay, repeat) {
+      this.scheduledTasks.push({code: code, delay: delay, repeat: repeat});
+      return 555;
+    }
   }
 };
 vm.createContext(context);
@@ -142,6 +152,29 @@ const firstPoint = source.tracks[0].positions[24];
 assert.ok(Math.abs(createdNull.position.values[0][0] - (480 + (firstPoint[0] - 480) * 0.5)) < 1e-9);
 assert.ok(Math.abs(createdNull.position.values[0][1] - (272 + (firstPoint[1] - 272) * 0.5)) < 1e-9);
 assert.strictEqual(createdNull.position.interpolations.length, 13);
+
+const multiA = JSON.parse(JSON.stringify(source));
+const multiB = JSON.parse(JSON.stringify(source));
+multiA.fps = 24;
+multiB.fps = 24;
+multiA.tracks = [multiA.tracks[0]];
+multiB.tracks = [JSON.parse(JSON.stringify(multiA.tracks[0]))];
+multiB.tracks[0].positions = multiB.tracks[0].positions.map((p) => [p[0] + 80, p[1] - 40]);
+const multiCall = "AIPT_applyTracksToNulls(" + JSON.stringify(JSON.stringify(footage)) + "," +
+  JSON.stringify(JSON.stringify([
+    {name: "Object A", label: 4, result: multiA},
+    {name: "Object B", label: 5, result: multiB}
+  ])) + ",'ru')";
+const multiApplied = JSON.parse(vm.runInContext(multiCall, context));
+assert.strictEqual(multiApplied.ok, true, multiApplied.error);
+assert.strictEqual(multiApplied.nullCount, 2);
+assert.strictEqual(createdNulls.length, 3, "Single apply plus two multi Nulls, with old fixture fallback kept separate");
+assert.strictEqual(createdNulls[1].name, "Object A");
+assert.strictEqual(createdNulls[2].name, "Object B");
+assert.strictEqual(createdNulls[2].label, 5);
+assert.strictEqual(createdNulls[2].position.numKeys, 13);
+assert.strictEqual(comp.time, 0.5);
+assert.strictEqual(context.app.undoGroupOpen, false);
 
 file.fsName = path.join(root, "shot_0100.exr");
 videoLayer.source.name = "shot_0100.exr";
@@ -176,4 +209,13 @@ assert.ok(rangedFootage.sourceMediaPath.endsWith("rgba_00001_.png"));
 assert.strictEqual(rangedFootage.sourceSequenceStart, 1);
 assert.strictEqual(rangedFootage.sourceColorSpace, "srgb");
 
-console.log("Host JSX smoke test: OK (13 keys, 8 occluded frames, numbered/ranged sequences)");
+const reopenScheduled = JSON.parse(vm.runInContext("AIPT_schedulePanelReopen(1500)", context));
+assert.strictEqual(reopenScheduled.ok, true, reopenScheduled.error);
+assert.strictEqual(reopenScheduled.taskId, 555);
+assert.strictEqual(context.app.scheduledTasks.length, 1);
+assert.strictEqual(context.app.scheduledTasks[0].delay, 1500);
+assert.strictEqual(context.app.scheduledTasks[0].repeat, false);
+vm.runInContext(context.app.scheduledTasks[0].code, context);
+assert.deepStrictEqual(context.app.executedCommands, [918273], "Scheduled reopen must execute the panel menu command");
+
+console.log("Host JSX smoke test: OK (13 keys, 8 occluded frames, numbered/ranged sequences, scheduled panel reopen)");

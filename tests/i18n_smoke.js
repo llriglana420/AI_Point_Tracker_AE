@@ -72,7 +72,7 @@ for (const id of ["updateButton", "viewerSection", "videoStage", "pythonPath", "
   assert.ok(app.includes(`id="${id}"`), `Missing panel element: ${id}`);
 }
 assert.ok(app.includes('data-language="ru"') && app.includes('data-language="en"'));
-const pointPosition = app.indexOf('className="point-card"');
+const pointPosition = app.indexOf('className="point-card multi-point-card"');
 const refreshPosition = app.indexOf('id="refreshButton"');
 const directionPosition = app.indexOf('className="direction-control"');
 assert.ok(
@@ -83,11 +83,11 @@ assert.strictEqual((app.match(/id="refreshButton"/g) || []).length, 1, "Refresh 
 assert.ok(app.includes('id="whatsNewButton"') && app.includes('id="whatsNewDialog"'));
 assert.ok(app.includes('role="dialog"') && app.includes("aria-modal=") && app.includes('"Escape"'));
 assert.ok(panel.includes('WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion"'));
-assert.ok(panel.includes('window.location.reload()') && panel.includes('setMessage("panelRestarting"'));
+assert.ok(panel.includes('restartPanelAfterUpdate') && panel.includes('window.location.replace') && panel.includes('setMessage("panelRestarting"'));
 assert.ok(!panel.includes('openWhatsNew(payload.version, false)'), "Whats new must open after the panel reload, not before it");
 assert.ok(panel.includes('openWhatsNew(CURRENT_VERSION, true)'));
 for (const language of ["ru", "en"]) {
-  assert.ok(i18n.notes(language, "1.0.9b").length >= 4, `Missing localized 1.0.9b release notes: ${language}`);
+  for (const v of ["1.0.9b", "1.0.9c"]) assert.ok(i18n.notes(language, v).length >= 4, `Missing localized ${v} release notes: ${language}`);
 }
 assert.ok(fs.existsSync(path.join(extensionRoot, "backend", "media.py")), "Missing FFmpeg media backend");
 assert.ok(

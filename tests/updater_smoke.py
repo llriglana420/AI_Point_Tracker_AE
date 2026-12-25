@@ -30,6 +30,7 @@ def package_bytes(version="1.0.1", footer=None, include_ui=True):
         archive.writestr(prefix + "js/panel.js", f'var CURRENT_VERSION = "{version}";\n')
         if include_ui:
             archive.writestr(prefix + "js/ui.js", "// React + Motion presentation bundle\n")
+        archive.writestr(prefix + "js/multi-track.js", "// multi-track model\n")
         archive.writestr("README.md", "Files outside cep must not be installed")
     return content.getvalue()
 

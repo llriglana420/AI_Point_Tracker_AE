@@ -21,6 +21,18 @@
     global.__adobe_cep__.evalScript(script, callback || function () {});
   };
 
+  CSInterface.prototype.closeExtension = function () {
+    if (global.__adobe_cep__ && typeof global.__adobe_cep__.closeExtension === "function") {
+      global.__adobe_cep__.closeExtension();
+    }
+  };
+
+  CSInterface.prototype.requestOpenExtension = function (extensionId, params) {
+    if (global.__adobe_cep__ && typeof global.__adobe_cep__.requestOpenExtension === "function") {
+      global.__adobe_cep__.requestOpenExtension(extensionId, params || "");
+    }
+  };
+
   CSInterface.prototype.getSystemPath = function (pathType) {
     if (!global.__adobe_cep__) return "";
     return global.__adobe_cep__.getSystemPath(pathType);
