@@ -37,7 +37,7 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 
 ## Automatic installation (Windows)
 
-1. Download and extract `AI-Point-Tracker-Setup-v1.0.10a.zip`.
+1. Download and extract `AI-Point-Tracker-Setup-v1.0.10b.zip`.
 2. Close After Effects and run `install.bat`.
 3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
 

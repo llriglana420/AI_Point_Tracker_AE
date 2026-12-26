@@ -37,7 +37,7 @@
 
 ## Автоматическая установка (Windows)
 
-1. Скачайте и распакуйте `AI-Point-Tracker-Setup-v1.0.10a.zip`.
+1. Скачайте и распакуйте `AI-Point-Tracker-Setup-v1.0.10b.zip`.
 2. Закройте After Effects и запустите `install.bat`.
 3. Откройте After Effects и выберите **Window → Extensions → AI Point Tracker**.
 

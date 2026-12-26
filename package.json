@@ -1,6 +1,6 @@
 {
   "name": "ai-point-tracker-cep",
-  "version": "1.0.10-a",
+  "version": "1.0.10-b",
   "private": true,
   "description": "React and Motion presentation layer for the AI Point Tracker CEP panel",
   "scripts": {

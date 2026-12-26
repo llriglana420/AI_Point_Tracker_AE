@@ -235,188 +235,206 @@ function App() {
           </div>
         </header>
 
-        <section className="source-card" aria-label="Source">
-          <div className="source-heading">
-            <span id="sourceStatus" className="status-dot" aria-hidden="true"></span>
-            <div className="source-text">
-              <strong id="layerName" data-i18n="noLayer">Видеослой не выбран</strong>
-              <span id="compName" data-i18n="selectLayer">Выделите слой в активной композиции</span>
-            </div>
-          </div>
-          <div id="sourceMeta" className="source-meta" data-i18n="sourceMetaEmpty">Размер и частота кадров появятся здесь</div>
-          <div className="navigation-hint" data-i18n="navigationHint">Колесико — zoom · средняя кнопка — сдвиг · клик — точка</div>
-        </section>
+        <div className="workspace-grid">
+          <div className="layout-col layout-col-left">
+            <section className="source-card" aria-label="Source">
+              <div className="source-heading">
+                <span id="sourceStatus" className="status-dot" aria-hidden="true"></span>
+                <div className="source-text">
+                  <strong id="layerName" data-i18n="noLayer">Видеослой не выбран</strong>
+                  <span id="compName" data-i18n="selectLayer">Выделите слой в активной композиции</span>
+                </div>
+              </div>
+              <div id="sourceMeta" className="source-meta" data-i18n="sourceMetaEmpty">Размер и частота кадров появятся здесь</div>
+              <div className="navigation-hint" data-i18n="navigationHint">Колесико — zoom · средняя кнопка — сдвиг · клик — точка</div>
+            </section>
 
-        <section id="viewerSection" className="viewer-section" aria-label="Preview">
-          <div id="videoStage" className="video-stage is-empty">
-            <video id="video" preload="auto" playsInline></video>
-            <canvas id="overlay"></canvas>
-            <button id="resetZoomButton" className="zoom-reset" type="button" data-i18n-title="zoomTitle"
-              title="Колесико мыши — масштаб. Нажмите, чтобы сбросить.">100%</button>
-            <div id="emptyState" className="empty-state">
-              <span className="empty-icon"><Icon name="target" /></span>
-              <span data-i18n-html="emptyPrompt">Откройте композицию<br />и выделите видеослой</span>
-            </div>
-          </div>
-          <motion.button whileTap={{ scale: 0.985 }} id="refreshButton" className="refresh-footage-button" type="button"
-            data-i18n-title="refreshTitle" data-i18n-aria="refreshTitle" title="Получить выбранный видеослой" aria-label="Получить выбранный видеослой">
-            <Icon name="refresh" /><span data-i18n="refreshFootage">Обновить футаж</span>
-          </motion.button>
-          <div className="transport">
-            <button id="playButton" className="transport-button play-button" type="button"
-              data-i18n-title="playPause" data-i18n-aria="playPause" title="Воспроизведение / пауза" aria-label="Воспроизведение / пауза" aria-pressed="false" disabled>
-              <Icon name="play" className="play-icon" /><Icon name="pause" className="pause-icon" />
-            </button>
-            <button id="previousButton" className="transport-button" type="button" data-i18n-title="previousFrame"
-              data-i18n-aria="previousFrame" title="Предыдущий кадр" aria-label="Предыдущий кадр" disabled>−1</button>
-            <button id="nextButton" className="transport-button" type="button" data-i18n-title="nextFrame"
-              data-i18n-aria="nextFrame" title="Следующий кадр" aria-label="Следующий кадр" disabled>+1</button>
-            <span id="timeLabel" className="time-label">00:00:00</span>
-          </div>
-          <input id="frameSlider" className="frame-slider" type="range" min="0" max="0" defaultValue="0" step="1" disabled
-            data-i18n-aria="frameTimeline" aria-label="Кадры видео" />
-          <div className="frame-row">
-            <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
-          </div>
-          <div className="preview-diagnostics">
-            <label className="path-toggle"><input id="showPathsCheckbox" type="checkbox" defaultChecked /><span data-i18n="showTrajectories">Траектории</span></label>
-            <div className="problem-navigation">
-              <button id="previousProblemButton" type="button" data-i18n="prevProblem" disabled>Предыдущая</button>
-              <button id="nextProblemButton" type="button" data-i18n="nextProblem" disabled>Следующая</button>
-            </div>
-          </div>
-          <div className="diagnostic-meta">
-            <span id="problemSummary">Проблемных кадров нет</span>
-            <div className="diagnostic-legend">
-              <span className="legend-occluded" data-i18n="problemLegendOccluded">Оккл.</span>
-              <span className="legend-jump" data-i18n="problemLegendJump">Скачок</span>
-              <span className="legend-manual" data-i18n="manualLegend">Правка</span>
-            </div>
-          </div>
-        </section>
+            <section id="viewerSection" className="viewer-section" aria-label="Preview">
+              <div id="videoStage" className="video-stage is-empty">
+                <video id="video" preload="auto" playsInline></video>
+                <canvas id="overlay"></canvas>
+                <button id="resetZoomButton" className="zoom-reset" type="button" data-i18n-title="zoomTitle"
+                  title="Колесико мыши — масштаб. Нажмите, чтобы сбросить.">100%</button>
+                <div id="emptyState" className="empty-state">
+                  <span className="empty-icon"><Icon name="target" /></span>
+                  <span data-i18n-html="emptyPrompt">Откройте композицию<br />и выделите видеослой</span>
+                </div>
+              </div>
+              <div className="transport-and-refresh">
+                <motion.button whileTap={{ scale: 0.985 }} id="refreshButton" className="refresh-footage-button" type="button"
+                  data-i18n-title="refreshTitle" data-i18n-aria="refreshTitle" title="Получить выбранный видеослой" aria-label="Получить выбранный видеослой">
+                  <Icon name="refresh" /><span data-i18n="refreshFootage">Обновить футаж</span>
+                </motion.button>
+                <div className="transport">
+                  <button id="playButton" className="transport-button play-button" type="button"
+                    data-i18n-title="playPause" data-i18n-aria="playPause" title="Воспроизведение / пауза" aria-label="Воспроизведение / пауза" aria-pressed="false" disabled>
+                    <Icon name="play" className="play-icon" /><Icon name="pause" className="pause-icon" />
+                  </button>
+                  <button id="previousButton" className="transport-button" type="button" data-i18n-title="previousFrame"
+                    data-i18n-aria="previousFrame" title="Предыдущий кадр" aria-label="Предыдущий кадр" disabled>−1</button>
+                  <button id="nextButton" className="transport-button" type="button" data-i18n-title="nextFrame"
+                    data-i18n-aria="nextFrame" title="Следующий кадр" aria-label="Следующий кадр" disabled>+1</button>
+                  <span id="timeLabel" className="time-label">00:00:00</span>
+                </div>
+              </div>
+              <input id="frameSlider" className="frame-slider" type="range" min="0" max="0" defaultValue="0" step="1" disabled
+                data-i18n-aria="frameTimeline" aria-label="Кадры видео" />
+              <div className="frame-row">
+                <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
+              </div>
+              <div className="viewer-diagnostics">
+                <div className="preview-diagnostics">
+                  <label className="path-toggle"><input id="showPathsCheckbox" type="checkbox" defaultChecked /><span data-i18n="showTrajectories">Траектории</span></label>
+                  <div className="problem-navigation">
+                    <button id="previousProblemButton" type="button" data-i18n="prevProblem" disabled>Предыдущая</button>
+                    <button id="nextProblemButton" type="button" data-i18n="nextProblem" disabled>Следующая</button>
+                  </div>
+                </div>
+                <div className="diagnostic-meta">
+                  <span id="problemSummary">Проблемных кадров нет</span>
+                  <div className="diagnostic-legend">
+                    <span className="legend-occluded" data-i18n="problemLegendOccluded">Оккл.</span>
+                    <span className="legend-jump" data-i18n="problemLegendJump">Скачок</span>
+                    <span className="legend-manual" data-i18n="manualLegend">Правка</span>
+                  </div>
+                </div>
+              </div>
+            </section>
 
-        <section className="point-card multi-point-card">
-          <div className="points-header">
-            <div className="point-icon"><Icon name="target" /></div>
-            <div className="point-data">
-              <span className="field-caption" data-i18n="objectsTitle">Объекты и точки</span>
-              <strong id="pointLabel" data-i18n="noPointsYet">Добавьте точки на видео</strong>
-            </div>
-            <button id="clearPointButton" className="text-button" type="button" data-i18n="deleteObject" disabled>Удалить объект</button>
-          </div>
-          <div className="point-mode-actions">
-            <button id="addPointModeButton" className="mode-button is-active" type="button" data-i18n="addPointMode">Добавить точку</button>
-            <button id="adjustModeButton" className="mode-button" type="button" data-i18n="adjustMode">Править трек</button>
-          </div>
-          <div id="pointModeHint" className="point-mode-hint" data-i18n="addModeHint">Клик по видео добавляет новую точку.</div>
-          <div id="partialTrackPanel" className="partial-track-panel" hidden>
-            <div className="partial-track-caption" data-i18n="partialTrackCaption">Досчёт из текущей позиции точки со склейкой</div>
-            <div className="partial-track-actions">
-              <button id="partialBackwardButton" className="partial-track-button" type="button" data-i18n="partialBackward" data-i18n-title="partialBackwardHint" disabled>← Назад</button>
-              <button id="partialForwardButton" className="partial-track-button" type="button" data-i18n="partialForward" data-i18n-title="partialForwardHint" disabled>Вперёд →</button>
-              <button id="undoPartialButton" className="partial-track-button is-undo" type="button" data-i18n="partialUndo" disabled>Отменить</button>
-            </div>
-          </div>
-          <div id="pointList" className="point-list"></div>
-          <div className="merge-row">
-            <button id="mergeGroupsButton" className="merge-button" type="button" data-i18n="mergeObjects" disabled>Объединить</button>
-            <span data-i18n="mergeHint">Отметьте объекты для объединения</span>
-          </div>
-        </section>
+            <div className="service-area">
+              <div className="service-left">
+                <section className="update-section" aria-label="Updates">
+                  <div className="update-heading">
+                    <div className="update-title-group">
+                      <span className="section-label" data-i18n="updates">Обновления</span>
+                      <motion.button whileTap={{ scale: 0.96 }} id="whatsNewButton" className="whats-new-button" type="button"
+                        data-i18n="whatsNew">Что нового</motion.button>
+                    </div>
+                  </div>
+                  <div id="updateChannelHint" className="channel-hint" data-i18n="mainChannelHint">Только стабильные номерные версии</div>
+                  <div className="update-controls-row">
+                    <motion.button whileTap={{ scale: 0.99 }} id="updateButton" className="update-button" type="button">
+                      <Icon name="update" /><span id="updateButtonLabel" data-i18n="updateCheck">Проверить обновление</span>
+                    </motion.button>
+                    <div className="channel-switch" role="group" data-i18n-aria="updateChannel" aria-label="Канал обновлений">
+                      <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="main" className="is-active" aria-pressed="true">Main</motion.button>
+                      <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="beta" aria-pressed="false">Beta</motion.button>
+                    </div>
+                  </div>
+                </section>
+              </div>
+              <div className="service-right">
+                <details id="rollbackDetails" className="rollback-panel">
+                  <summary data-i18n="rollbackTitle">Откатить версию</summary>
+                  <div className="rollback-content">
+                    <label>
+                      <span data-i18n="rollbackVersion">Доступные предыдущие версии</span>
+                      <select id="rollbackVersion" disabled>
+                        <option data-i18n="rollbackEmpty">Сначала проверьте обновления</option>
+                      </select>
+                    </label>
+                    <button id="rollbackButton" className="rollback-button" type="button" data-i18n="rollbackInstall" disabled>
+                      Установить выбранную версию
+                    </button>
+                  </div>
+                </details>
 
-        <section className="actions" aria-label="Tracking">
-          <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
-            <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
-              <Icon name="backward" /><span data-i18n="backward">Назад</span>
-            </motion.button>
-            <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="both" className="is-active" aria-pressed="true">
-              <Icon name="both" /><span data-i18n="both">В обе стороны</span>
-            </motion.button>
-            <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="forward" aria-pressed="false">
-              <Icon name="forward" /><span data-i18n="forward">Вперёд</span>
-            </motion.button>
-          </div>
-          <motion.button whileTap={{ scale: 0.99 }} id="trackButton" className="primary-button" type="button" disabled>
-            <Icon name="track" /><span id="trackButtonLabel">Отследить в обе стороны</span>
-          </motion.button>
-          <TrackingProgress />
-          <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" disabled>
-            <span id="applyButtonLabel">Создать Null</span>
-          </motion.button>
-        </section>
-
-        <StatusMessage />
-
-        <section className="update-section" aria-label="Updates">
-          <div className="update-heading">
-            <div className="update-title-group">
-              <span className="section-label" data-i18n="updates">Обновления</span>
-              <motion.button whileTap={{ scale: 0.96 }} id="whatsNewButton" className="whats-new-button" type="button"
-                data-i18n="whatsNew">Что нового</motion.button>
+                <details className="settings">
+                  <summary><Icon name="settings" /><span data-i18n="engineSettings">Настройки движка</span></summary>
+                  <div className="settings-grid">
+                    <label>
+                      <span data-i18n="modelResolution">Разрешение модели</span>
+                      <select id="resolution" defaultValue="512">
+                        <option value="512" data-i18n="resolutionAccurate">512 — точнее</option>
+                        <option value="256" data-i18n="resolutionFast">256 — быстрее</option>
+                      </select>
+                    </label>
+                    <label>
+                      <span data-i18n="device">Устройство</span>
+                      <select id="device" defaultValue="auto">
+                        <option value="auto" data-i18n="auto">Авто</option>
+                        <option value="cuda">CUDA</option>
+                        <option value="cpu">CPU</option>
+                      </select>
+                    </label>
+                  </div>
+                  <details className="custom-paths">
+                    <summary data-i18n="customPaths">Кастомные пути</summary>
+                    <label>
+                      <span data-i18n="pythonAuto">Python (пусто — автоматически)</span>
+                      <input id="pythonPath" type="text" spellCheck="false" placeholder="...\venv\Scripts\python.exe" />
+                    </label>
+                    <label>
+                      <span data-i18n="checkpointAuto">Чекпоинт (пусто — автоматически)</span>
+                      <input id="checkpointPath" type="text" spellCheck="false" placeholder="...\tapnextpp_512.ckpt" />
+                    </label>
+                    <label>
+                      <span data-i18n="ffmpegAuto">FFmpeg (пусто — автоматически)</span>
+                      <input id="ffmpegPath" type="text" spellCheck="false" placeholder="...\ffmpeg.exe" />
+                    </label>
+                  </details>
+                  <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
+                </details>
+              </div>
             </div>
-            <div className="channel-switch" role="group" data-i18n-aria="updateChannel" aria-label="Канал обновлений">
-              <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="main" className="is-active" aria-pressed="true">Main</motion.button>
-              <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="beta" aria-pressed="false">Beta</motion.button>
-            </div>
           </div>
-          <div id="updateChannelHint" className="channel-hint" data-i18n="mainChannelHint">Только стабильные номерные версии</div>
-          <motion.button whileTap={{ scale: 0.99 }} id="updateButton" className="update-button" type="button">
-            <Icon name="update" /><span id="updateButtonLabel" data-i18n="updateCheck">Проверить обновление</span>
-          </motion.button>
-          <details id="rollbackDetails" className="rollback-panel">
-            <summary data-i18n="rollbackTitle">Откатить версию</summary>
-            <div className="rollback-content">
-              <label>
-                <span data-i18n="rollbackVersion">Доступные предыдущие версии</span>
-                <select id="rollbackVersion" disabled>
-                  <option data-i18n="rollbackEmpty">Сначала проверьте обновления</option>
-                </select>
-              </label>
-              <button id="rollbackButton" className="rollback-button" type="button" data-i18n="rollbackInstall" disabled>
-                Установить выбранную версию
-              </button>
-            </div>
-          </details>
-        </section>
 
-        <details className="settings">
-          <summary><Icon name="settings" /><span data-i18n="engineSettings">Настройки движка</span></summary>
-          <div className="settings-grid">
-            <label>
-              <span data-i18n="modelResolution">Разрешение модели</span>
-              <select id="resolution" defaultValue="512">
-                <option value="512" data-i18n="resolutionAccurate">512 — точнее</option>
-                <option value="256" data-i18n="resolutionFast">256 — быстрее</option>
-              </select>
-            </label>
-            <label>
-              <span data-i18n="device">Устройство</span>
-              <select id="device" defaultValue="auto">
-                <option value="auto" data-i18n="auto">Авто</option>
-                <option value="cuda">CUDA</option>
-                <option value="cpu">CPU</option>
-              </select>
-            </label>
+          <div className="layout-col layout-col-right">
+            <section className="point-card multi-point-card">
+              <div className="points-header">
+                <div className="point-icon"><Icon name="target" /></div>
+                <div className="point-data">
+                  <span className="field-caption" data-i18n="objectsTitle">Объекты и точки</span>
+                  <strong id="pointLabel" data-i18n="noPointsYet">Добавьте точки на видео</strong>
+                </div>
+                <button id="clearPointButton" className="text-button" type="button" data-i18n="deleteObject" disabled>Удалить объект</button>
+              </div>
+              <div className="point-mode-actions">
+                <button id="addPointModeButton" className="mode-button is-active" type="button" data-i18n="addPointMode">Добавить точку</button>
+                <button id="adjustModeButton" className="mode-button" type="button" data-i18n="adjustMode">Править трек</button>
+              </div>
+              <div id="pointModeHint" className="point-mode-hint" data-i18n="addModeHint">Клик по видео добавляет новую точку.</div>
+              <div id="partialTrackPanel" className="partial-track-panel" hidden>
+                <div className="partial-track-caption" data-i18n="partialTrackCaption">Досчёт из текущей позиции точки со склейкой</div>
+                <div className="partial-track-actions">
+                  <button id="partialBackwardButton" className="partial-track-button" type="button" data-i18n="partialBackward" data-i18n-title="partialBackwardHint" disabled>← Назад</button>
+                  <button id="partialForwardButton" className="partial-track-button" type="button" data-i18n="partialForward" data-i18n-title="partialForwardHint" disabled>Вперёд →</button>
+                  <button id="undoPartialButton" className="partial-track-button is-undo" type="button" data-i18n="partialUndo" disabled>Отменить</button>
+                </div>
+              </div>
+              <div id="pointList" className="point-list"></div>
+              <div className="merge-row">
+                <button id="mergeGroupsButton" className="merge-button" type="button" data-i18n="mergeObjects" disabled>Объединить</button>
+                <span data-i18n="mergeHint">Отметьте объекты для объединения</span>
+              </div>
+            </section>
+
+            <section className="actions" aria-label="Tracking">
+              <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
+                <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
+                  <Icon name="backward" /><span data-i18n="backward">Назад</span>
+                </motion.button>
+                <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="both" className="is-active" aria-pressed="true">
+                  <Icon name="both" /><span data-i18n="both">В обе стороны</span>
+                </motion.button>
+                <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="forward" aria-pressed="false">
+                  <Icon name="forward" /><span data-i18n="forward">Вперёд</span>
+                </motion.button>
+              </div>
+              <motion.button whileTap={{ scale: 0.99 }} id="trackButton" className="primary-button" type="button" disabled>
+                <Icon name="track" /><span id="trackButtonLabel">Отследить в обе стороны</span>
+              </motion.button>
+              <TrackingProgress />
+              <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" disabled>
+                <span id="applyButtonLabel">Создать Null</span>
+              </motion.button>
+            </section>
+
+            <StatusMessage />
           </div>
-          <details className="custom-paths">
-            <summary data-i18n="customPaths">Кастомные пути</summary>
-            <label>
-              <span data-i18n="pythonAuto">Python (пусто — автоматически)</span>
-              <input id="pythonPath" type="text" spellCheck="false" placeholder="...\venv\Scripts\python.exe" />
-            </label>
-            <label>
-              <span data-i18n="checkpointAuto">Чекпоинт (пусто — автоматически)</span>
-              <input id="checkpointPath" type="text" spellCheck="false" placeholder="...\tapnextpp_512.ckpt" />
-            </label>
-            <label>
-              <span data-i18n="ffmpegAuto">FFmpeg (пусто — автоматически)</span>
-              <input id="ffmpegPath" type="text" spellCheck="false" placeholder="...\ffmpeg.exe" />
-            </label>
-          </details>
-          <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
-        </details>
+        </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.10a</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.10b</span></footer>
       </main>
       <WhatsNewDialog />
     </MotionConfig>

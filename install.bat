@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-echo AI Point Tracker 1.0.10a - automatic installation
+echo AI Point Tracker 1.0.10b - automatic installation
 echo.
 
 set "APP_ROOT=%LOCALAPPDATA%\AI_Point_Tracker"

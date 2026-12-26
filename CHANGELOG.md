@@ -4,6 +4,29 @@
 
 ## Русский
 
+### [1.0.10b] — 2026-12-26
+
+Beta с адаптивной двухколоночной раскладкой панели (по макету пользователя), внутренним скроллом списка объектов и унифицированными скруглениями.
+
+#### Добавлено и изменено
+
+- **Адаптивная двухколоночная компоновка (при ширине панели от 900 px):**
+  - **Шапка** на всю ширину; **левая колонка** — источник (метаданные и подсказка справа), крупное превью во всю ширину колонки, транспорт и зелёная «Обновить футаж» в одной строке, слайдер и диагностика сеткой 2×2; **нижний блок** — обновления с кнопкой «Проверить обновление» и переключателем `Main/Beta` слева, «Откатить версию» и «Настройки движка» справа.
+  - **Правая колонка** — карточка «Объекты и точки» и **сразу под ней** направление, «Отследить…», «Создать Null» и статусное сообщение: действия трека больше не уезжают вниз при большом числе точек.
+  - **Внутренний скролл списка объектов:** в широком режиме `#pointList` ограничен по высоте (380 px) и скроллится самостоятельно.
+- **Узкая панель (< 900 px)** сохраняет прежний вертикальный порядок блоков: служебные контейнеры становятся прозрачными для раскладки (`display: contents`), порядок задан явно. Без вложенных `display: contents` на `<details>`.
+- **Превью в широком режиме:** снят потолок 512 px по ширине (до ширины левой колонки, высота до 430 px с сохранением пропорций источника). В узком режиме поведение прежнее.
+- **Единые скругления:** карточки 10 px, основные кнопки/поля/переключатели 8 px, внутренние кнопки 7 px; активные плашки `Main/Beta` и `RU/EN` больше не срезаются квадратными углами контейнера. Убрана дублирующая цветная полоска у координат (цвет показывает свотч).
+- Логика `panel.js` не менялась (элементы по-прежнему находятся по `id`). Добавлен регрессионный тест `wide_layout_smoke.js`.
+- Панель, backend, манифест, установщики и документация обновлены до версии **1.0.10b**.
+
+#### Известные проблемы и экспериментальные функции
+
+- ⚠️ **Возможны баги интерфейса:** новая раскладка и скролл списка проверены локально в браузерном рендере и в работе автора, но пока не обкатаны на удалённых рабочих станциях и разных размерах дока After Effects. Если блоки перекрываются или элементы недоступны на вашей ширине окна — пришлите скриншот и размер панели. При необходимости доступен откат в окне обновлений.
+- **Трек дрожит в начале:** первые 1–2 кадра могут подрагивать («разогрев» модели); сглаживание отложено.
+- **Rotation / Scale — экспериментально:** чувствительно к перспективным деформациям, скольжению, перекрытию и малому расстоянию между маркерами.
+- Суффикс после диапазона (`rgba_[00001-00376]_.png`), прямой трек прекомпозиций и EXR Linear → BT.709 — прежние известные ограничения.
+
 ### [1.0.10a] — 2026-12-26
 
 Beta: цепочки опор вместо центроида, досчёт с ручной правки и склейкой, персональные цвета сегментов и бейджи диагностики у каждой точки.
@@ -235,6 +258,28 @@ Beta с автоматическим перезапуском CEP-панели �
 
 ## English
 
+### [1.0.10b] — 2026-12-26
+
+Beta with an adaptive two-column panel layout (from a user-approved sketch), internal object-list scrolling, and unified corner radii.
+
+#### Added and changed
+
+- **Adaptive two-column layout (panel width 900 px and up):**
+  - Full-width **header**; **left column** has the source card (metadata and hint on the right), a large column-width preview, transport and green Refresh footage on one row, slider, and a 2x2 diagnostics grid. The compact bottom block pairs Updates (with button and Main/Beta switch) on the left with Rollback and Engine settings rows on the right.
+  - **Right column** holds the Objects and points card with direction, Track, Create Null, and status directly beneath it — tracking actions never get pushed far below a long point list.
+  - **Internal object-list scroll:** in wide mode `#pointList` is capped at 380 px and scrolls independently.
+- **Narrow panel (< 900 px)** keeps the exact previous vertical block order: wrapper containers dissolve via `display: contents` and explicit `order` rules (no `display: contents` on `<details>` elements).
+- **Wide preview:** 512 px width cap removed (fits left column width, height up to 430 px preserving aspect ratio). Narrow preview behavior is unchanged.
+- **Unified radii:** cards 10 px, primary buttons/inputs/switches 8 px, inner buttons 7 px; active Main/Beta and RU/EN pills no longer clip square corners. Redundant left border bar removed from coordinates (the color swatch already shows color).
+- Tracking logic unchanged (elements still resolved by `id`). Added `wide_layout_smoke.js` regression test. Versions updated to **1.0.10b**.
+
+#### Known issues and experimental features
+
+- ⚠️ **Possible UI bugs:** the new layout and list scrolling were verified in browser renders and local use, but have not yet been tested across remote workstations and varied After Effects dock sizes. If blocks overlap or controls become hard to reach at your panel width, please send a screenshot and panel width. Rollback is available in the Updates block.
+- **Track jitter at the start:** first 1–2 frames may jitter (model warm-up); smoothing is deferred.
+- **Rotation / Scale is experimental:** sensitive to perspective warping, sliding, occlusion, and close marker spacing.
+- Existing limitations remain: sequence names with a range suffix (`rgba_[00001-00376]_.png`), direct precomp tracking, and EXR Linear → BT.709.
+
 ### [1.0.10a] — 2026-12-26
 
 Beta: temporal anchor chains instead of a centroid, partial retrack with manual-edit stitching, per-point segment colors, and per-point diagnostic badges.
@@ -464,6 +509,7 @@ The first prerelease of the refined interface and channel-based release delivery
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.10b]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.10b
 [1.0.10a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.10a
 [1.0.9c]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9c
 [1.0.9b]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9b

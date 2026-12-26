@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.10a";
+  var CURRENT_VERSION = "1.0.10b";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -712,15 +712,12 @@
         memberColorInput.addEventListener("click", function (event) { event.stopPropagation(); });
         memberColorInput.addEventListener("input", function () {
           point.color = memberColorInput.value;
-          if (info) info.style.borderLeft = "3px solid " + point.color;
           drawOverlay();
         });
 
         var info = createElement("span", "member-coordinates", t("memberCoordinates", {
           frame: point.frame, x: point.x.toFixed(0), y: point.y.toFixed(0)
         }));
-        info.style.borderLeft = "3px solid " + pointColor(point, group);
-        info.style.paddingLeft = "6px";
 
         var diag = diagMap[point.id] || {occludedCount: 0, jumpCount: 0, manualCount: 0};
         var diagWrap = createElement("span", "member-diag");
@@ -1029,16 +1026,19 @@
   }
 
   function resizeVideoStage() {
-    var availableWidth = Math.min(elements.viewerSection.clientWidth || 512, 512);
+    var winWidth = (typeof window !== "undefined" && window.innerWidth) ? window.innerWidth : 0;
+    var wide = winWidth >= 900;
+    var availableWidth = wide ? (elements.viewerSection.clientWidth || 680) : Math.min(elements.viewerSection.clientWidth || 512, 512);
+    var maxHeight = wide ? 430 : 512;
     if (!state.context) {
-      elements.videoStage.style.width = availableWidth + "px";
-      elements.videoStage.style.height = Math.min(220, availableWidth) + "px";
+      elements.videoStage.style.width = Math.round(availableWidth) + "px";
+      elements.videoStage.style.height = (wide ? Math.min(260, Math.round(availableWidth * 0.56)) : Math.min(220, availableWidth)) + "px";
       applyZoom();
       return;
     }
     var scale = Math.min(
       availableWidth / state.context.sourceWidth,
-      512 / state.context.sourceHeight
+      maxHeight / state.context.sourceHeight
     );
     var width = Math.max(1, Math.round(state.context.sourceWidth * scale));
     var height = Math.max(1, Math.round(state.context.sourceHeight * scale));

@@ -382,3 +382,136 @@ footer { padding: 16px 0 3px; color: var(--muted); font-size: 11px; text-align: 
   .language-switch button { min-width: 32px; }
   .direction-control button .icon { display: none; }
 }
+
+
+/* ---------- Unified radii, compact update row, and adaptive 2-column workspace ---------- */
+
+/* Radius scale: cards 10px, buttons/inputs 8px, inner controls 7px */
+.object-card { border-radius: 10px; }
+.primary-button, .secondary-button { border-radius: 8px; }
+.direction-control { border-radius: 10px; }
+.direction-control button { border-radius: 7px; }
+.update-button, .whats-new-button { border-radius: 8px; }
+
+/* Segmented switches: inner track padding keeps active pill corners rounded */
+.language-switch, .channel-switch { padding: 2px; gap: 2px; border-radius: 8px; }
+.language-switch button, .channel-switch button { min-height: 28px; border-radius: 6px; }
+.channel-switch button { min-height: 30px; min-width: 52px; }
+
+.update-controls-row { display: flex; align-items: center; gap: 8px; }
+.update-controls-row .update-button { flex: 1 1 auto; width: auto; min-width: 0; }
+
+/* Narrow (docked) layout: wrappers dissolve, original linear order is preserved */
+@media (max-width: 899px) {
+  .workspace-grid { display: flex; flex-direction: column; }
+  .layout-col-left, .layout-col-right,
+  .transport-and-refresh, .viewer-diagnostics,
+  .service-area, .service-left, .service-right { display: contents; }
+
+  .workspace-grid .source-card { order: 1; }
+  .workspace-grid .viewer-section { order: 2; }
+  .workspace-grid .multi-point-card { order: 3; }
+  .workspace-grid .actions { order: 4; }
+  .workspace-grid #message { order: 5; }
+  .workspace-grid .update-section { order: 6; margin-top: 6px; border-bottom: 0; }
+  .workspace-grid .rollback-panel { order: 7; margin-top: 0; padding-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .workspace-grid .settings { order: 8; }
+
+  .viewer-section .video-stage { order: 1; }
+  .viewer-section #refreshButton { order: 2; }
+  .viewer-section .transport { order: 3; }
+  .viewer-section .frame-slider { order: 4; }
+  .viewer-section .frame-row { order: 5; }
+  .viewer-section .preview-diagnostics { order: 6; }
+  .viewer-section .diagnostic-meta { order: 7; }
+}
+
+/* Wide layout: preview & service on left, points & tracking actions on right */
+@media (min-width: 900px) {
+  .panel { max-width: 1280px; padding: 18px 22px; }
+  .app-header { margin-bottom: 14px; }
+
+  .workspace-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.62fr) minmax(360px, 1fr);
+    column-gap: 20px;
+    align-items: start;
+  }
+  .layout-col { display: flex; flex-direction: column; min-width: 0; }
+
+  /* Source card: file info left, stream meta & navigation hint right */
+  .source-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 14px;
+    row-gap: 3px;
+    align-items: center;
+    margin-bottom: 12px;
+    padding: 11px 14px;
+  }
+  .source-card .source-heading { grid-column: 1; grid-row: 1 / span 2; min-width: 0; }
+  .source-card .source-meta { grid-column: 2; grid-row: 1; margin-top: 0; padding-left: 0; text-align: right; font-size: 11px; white-space: nowrap; }
+  .source-card .navigation-hint { grid-column: 2; grid-row: 2; margin-top: 0; padding-left: 0; text-align: right; font-size: 10.5px; white-space: nowrap; }
+
+  /* Large preview, transport + green refresh on one row */
+  .viewer-section { margin-bottom: 0; }
+  .video-stage { max-width: 100%; }
+  .transport-and-refresh { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 10px; }
+  .transport { order: 1; width: auto; max-width: none; flex: 0 0 auto; margin-top: 0; gap: 6px; }
+  .transport .time-label { margin-left: 6px; }
+  .refresh-footage-button {
+    order: 2; flex: 1 1 auto; width: auto; max-width: none; min-height: 36px; margin-top: 0;
+    box-shadow: 0 3px 10px rgba(36, 138, 60, 0.22);
+  }
+  .frame-slider { max-width: none; margin-top: 6px; }
+  .frame-row { max-width: none; }
+
+  /* 2x2 diagnostics grid */
+  .viewer-diagnostics {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 6px;
+    align-items: center;
+    width: 100%;
+    margin-top: 8px;
+  }
+  .viewer-diagnostics .preview-diagnostics, .viewer-diagnostics .diagnostic-meta { display: contents; }
+  .viewer-diagnostics .path-toggle { grid-column: 1; grid-row: 1; }
+  .viewer-diagnostics .problem-navigation { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+  .viewer-diagnostics #problemSummary { grid-column: 1; grid-row: 2; }
+  .viewer-diagnostics .diagnostic-legend { grid-column: 2; grid-row: 2; justify-content: flex-end; }
+
+  /* Updates + rollback + engine settings side by side */
+  .service-area {
+    display: grid;
+    grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+    column-gap: 22px;
+    align-items: start;
+    margin-top: 12px;
+    padding: 10px 0 11px;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+  }
+  .service-left, .service-right { display: flex; flex-direction: column; min-width: 0; }
+  .service-area .update-section { margin: 0; padding: 0; border: 0; }
+  .service-area .update-heading { margin-bottom: 4px; }
+  .service-area .channel-hint { margin-bottom: 8px; }
+  .service-area .update-button { min-height: 36px; padding: 7px 10px; font-size: 11.5px; }
+  .service-area .rollback-panel { margin: 0 0 2px; border-bottom: 1px solid var(--line); }
+  .service-area .rollback-panel > summary,
+  .service-area .settings > summary { min-height: 32px; padding-top: 4px; padding-bottom: 5px; }
+  .service-area .rollback-content, .service-area .settings-grid { padding-right: 4px; }
+
+  /* Right column: objects list with its own scroll + tracking actions always below */
+  .multi-point-card { margin-bottom: 12px; padding: 12px; }
+  .multi-point-card #pointList {
+    max-height: 380px;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
+    padding-right: 3px;
+  }
+  .layout-col-right .actions { gap: 8px; }
+  .layout-col-right #message { margin: 10px 0 4px; min-height: 32px; }
+}

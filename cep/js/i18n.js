@@ -415,6 +415,22 @@
   };
 
   var releaseNotes = {
+    "1.0.10b": {
+      ru: [
+        "Новая адаптивная раскладка панели: при ширине окна от 900 px превью и настройки слева, а объекты и кнопки трека всегда на виду справа.",
+        "Список объектов скроллится внутри своей карточки, поэтому при большом числе точек панель больше не растягивается бесконечно вниз.",
+        "Превью в широком режиме стало крупнее; кнопка «Обновить футаж» стоит в одной строке с транспортом; в нижнем блоке обновления, откат и настройки собраны компактно.",
+        "Единые скругления карточек, кнопок и переключателей; на узкой панели (<900 px) сохраняется прежний вертикальный порядок блоков.",
+        "Возможны баги интерфейса: новая раскладка проверена локально, но ещё не обкатана на удалённых рабочих станциях — пишите о любых странностях."
+      ],
+      en: [
+        "New adaptive panel layout: from 900 px window width, preview and settings stay on the left while objects and tracking buttons stay in reach on the right.",
+        "The object list scrolls inside its card, so many points no longer stretch the panel endlessly downward.",
+        "Larger preview in wide mode; the green Refresh footage button sits on the same row as transport; updates, rollback, and settings are grouped compactly at the bottom.",
+        "Unified corner radii for cards, buttons, and switches; narrow panels (<900 px) keep the previous vertical block order.",
+        "Possible UI bugs: the new layout was tested locally but not yet across remote workstations — please report any quirks."
+      ]
+    },
     "1.0.10a": {
       ru: [
         "Цепочка точек: опоры на разных кадрах склеиваются в один трек без центроида; «+ Точка» добавляет опору прямо в существующий объект.",
@@ -536,6 +552,7 @@
   };
 
   var releaseDates = {
+    "1.0.10b": "2026-12-26",
     "1.0.10a": "2026-12-26",
     "1.0.9c": "2026-12-25",
     "1.0.9b": "2026-12-25",

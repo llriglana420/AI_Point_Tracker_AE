@@ -20,7 +20,7 @@ const backendVersion = backend.match(new RegExp(`^VERSION = "(${versionPattern})
 for (const version of [footerVersion, bundleVersion, extensionVersion, backendVersion]) {
   assert.strictEqual(version, currentVersion, "All displayed and package versions must match");
 }
-assert.strictEqual(currentVersion, "1.0.10a");
+assert.strictEqual(currentVersion, "1.0.10b");
 assert.ok(panel.includes("setTimeout(restartPanelAfterUpdate, 900)"));
 assert.ok(panel.includes("csInterface.closeExtension()") && panel.includes("window.location.replace(cleanHref"));
 assert.ok(!panel.includes("window.location.reload(); }, 900)"), "Must close/reopen the CEP instance, not only reload the URL");
