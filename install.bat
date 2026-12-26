@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-echo OpenTrack 1.0.12a - automatic installation
+echo OpenTrack 1.0.12 - automatic installation
 echo.
 
 set "APP_ROOT=%LOCALAPPDATA%\AI_Point_Tracker"

@@ -4,6 +4,24 @@
 
 ## Русский
 
+### [1.0.12] — 2026-12-26
+
+Стабильный выпуск линейки **1.0.12** для канала **Main**: монтажные склейки (Блок B: B1–B3), протестированные на бете `1.0.12a`, и исправление чтения секвенций с суффиксом после номера кадра.
+
+#### Главное
+
+- **Монтажные склейки:** OpenCV-детектор без дополнительных моделей, панель «Монтажные склейки» с пресетами чувствительности, кнопка «Найти склейки» с кликабельными чипами кадров и меткой «СКЛЕЙКА» на превью. Откалиброванные пороги позволяют ловить переходы между планами со схожей палитрой.
+- **Трек сквозь склейки (объекты в режиме «Цепочка»):** «Пауза на склейке (ручная опора)» или «Автопоиск по патчу» с поворотом шаблона до ±42° и учётом масштаба. Все сегменты объединяются в единый `customTrack` и записываются одним Null. Поддерживаются направления «назад», «вперёд» и «в обе стороны».
+- **Источник кадров «After Effects»:** экспорт подрезанного диапазона в PNG через Render Queue — работают любые кодеки AE и проектный цвет EXR/ACES/OCIO. Защита чужих задач Render Queue и полная очистка временных файлов.
+- **Секвенции с суффиксом (`rgba_00001_.png`):** исправлен разбор имён — работают и FFmpeg-шаблон `rgba_%05d_.png`, и рендер через After Effects.
+- **Отличия от беты `1.0.12a`:** перевод публикации в канал Main (`prerelease: false`), обновлённое описание релиза и «Что нового»; функциональный код Блока B идентичен проверенной бете `1.0.12a`.
+
+#### Известные проблемы и экспериментальные функции
+
+- **Трек может подрагивать в первых 1–2 кадрах** (прогрев модели) — отложенная известная проблема.
+- **Рендер кадров через After Effects занимает окно AE** на время экспорта PNG через Render Queue — ожидаемое поведение.
+- **«Маркеры 3+»** остаются экспериментальным режимом; для Position + Rotation + Scale рекомендуется «Две точки (P1 + P2)».
+
 ### [1.0.12a] — 2026-12-26 (Beta)
 
 Бета **Блока B** — работа с монтажными склейками и альтернативный движок декодирования кадров через After Effects.
@@ -344,6 +362,24 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.12] — 2026-12-26
+
+Stable **1.0.12** release on **Main**: scene-cut tracking (Block B: B1–B3), tested on beta `1.0.12a`, plus sequence suffix parsing fix.
+
+#### Highlights
+
+- **Scene cuts:** OpenCV detector with no extra models, Scene cuts panel with sensitivity presets, Find cuts scan with clickable chips, and CUT badge on preview.
+- **Tracking across cuts (Chain mode):** Pause at cut manual anchors or rotation/scale-aware Auto patch search (±42°). Segments assemble into a single `customTrack` and one Null, in backward, forward, or both directions.
+- **After Effects frame source:** Render Queue PNG export of the trimmed range — supports any AE codec and project EXR/ACES/OCIO color, protects other Render Queue jobs, and cleans up temp files.
+- **Sequence suffixes (`rgba_00001_.png`):** fixed parsing for both FFmpeg patterns (`rgba_%05d_.png`) and After Effects rendering.
+- **Differences from beta `1.0.12a`:** promoted to **Main** (`prerelease: false`) with stable release notes; Block B functional code matches tested beta `1.0.12a`.
+
+#### Known issues and experimental features
+
+- **First 1–2 frames may jitter** (model warm-up — deferred).
+- **After Effects frame rendering occupies the AE window** while PNGs export via Render Queue (expected behavior).
+- **Markers 3+** remain experimental; Two points (P1 + P2) is recommended for Position + Rotation + Scale.
 
 ### [1.0.12a] — 2026-12-26 (Beta)
 

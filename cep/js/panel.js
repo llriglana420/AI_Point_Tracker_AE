@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.12a";
+  var CURRENT_VERSION = "1.0.12";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];

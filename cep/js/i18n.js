@@ -559,6 +559,20 @@
   };
 
   var releaseNotes = {
+    "1.0.12": {
+      ru: [
+        "Стабильный выпуск 1.0.12 в канале Main: трек сквозь монтажные склейки с детектором склеек на OpenCV, ручными опорами через «Паузу на склейке» или «Автопоиском по патчу» с учётом поворота и масштаба. Сегменты собираются в один трек и один Null.",
+        "Источник кадров «After Effects» (Настройки движка → Источник кадров): подрезанный диапазон рендерится через Render Queue в PNG с проектным цветом EXR/ACES/OCIO и любыми кодеками AE. Чужие задачи очереди защищены, временные файлы очищаются.",
+        "Секвенции с суффиксом после номера кадра (например, rgba_00001_.png) работают и через FFmpeg, и через источник After Effects.",
+        "Исправлено зависание кнопки «Отменить трекинг» после сессии склеек. Все отличия проверены на бете 1.0.12a; в известных ограничениях — стартовый прогрев первых 1–2 кадров и экспериментальный режим «Маркеры 3+»."
+      ],
+      en: [
+        "Stable 1.0.12 release on Main: scene-cut aware tracking with an OpenCV cut detector, manual Pause-at-cut anchors, or rotation/scale-aware Auto patch search. Segments assemble into a single track and Null.",
+        "After Effects frame source (Engine settings → Frame source): renders the trimmed range to PNG via Render Queue with project EXR/ACES/OCIO color and any codec AE opens. Other Render Queue jobs are protected and temp files are cleaned up.",
+        "Sequences with a suffix after the frame number (e.g. rgba_00001_.png) work with both FFmpeg and After Effects frame sources.",
+        "Fixed the Track button staying on Cancel tracking after cut sessions. Verified on beta 1.0.12a; known limits remain initial 1–2 frame model warm-up and experimental Markers 3+."
+      ]
+    },
     "1.0.12a": {
       ru: [
         "Монтажные склейки: детектор на OpenCV без дополнительных моделей, кнопка «Найти склейки» с кликабельными кадрами и метка «СКЛЕЙКА» на превью. Для объектов в режиме «Цепочка» сегменты разных планов собираются в один трек и один Null.",
@@ -760,6 +774,7 @@
   };
 
   var releaseDates = {
+    "1.0.12": "2026-12-26",
     "1.0.12a": "2026-12-26",
     "1.0.11": "2026-12-26",
     "1.0.11a": "2026-12-26",

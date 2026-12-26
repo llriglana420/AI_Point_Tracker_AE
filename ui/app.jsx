@@ -528,7 +528,7 @@ function App() {
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.12a</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.12</span></footer>
       </main>
       <WhatsNewDialog />
     </MotionConfig>
