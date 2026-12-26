@@ -4,6 +4,29 @@
 
 ## Русский
 
+### [1.0.10] — 2026-12-26
+
+Первый стабильный выпуск ветки 1.0.10 для канала **Main**: объединяет все функции линейки 1.0.9c–1.0.10b с новой адаптивной двухколоночной раскладкой.
+
+#### Главное для перехода с Main 1.0.8
+
+- **Несколько точек и объектов:** трек нескольких точек с отдельным Null для каждого объекта, названия и цвета, пер-объектный повторный трек, удаление точки правой кнопкой мыши.
+- **Режимы внутри объекта:** «Цепочка по времени» (точки на разных кадрах — опоры одного трека со склейкой участков, «+ Точка» добавляет опору в существующий объект) и «Маркеры: Position / Rotation / Scale» (экспериментально, с галочками записываемых свойств на Null).
+- **Досчёт из ручной правки со склейкой:** пересчёт вперёд или назад от исправленной позиции сохраняет остальные участки и правки, с кнопкой «Отменить».
+- **Цвета и диагностика:** персональные цвета точек, цветные сегменты цепочки по владельцу, свотч с мгновенным превью, бейджи «Оккл / Скач / Прав» у каждой точки с переходом к первому проблемному кадру; счётчики бейджей и сводки согласованы с итоговым треком после досчёта.
+- **Форматы:** HEVC и 10-bit MP4 (включая Seedance) через автоматическое FFmpeg-превью и FFmpeg-трекинг.
+- **Интерфейс и релизы:**
+  - Новая **адаптивная двухколоночная раскладка** (от 900 px): превью во всю ширину левой колонки, транспорт и зелёная «Обновить футаж» в одну строку, объекты и кнопки трека справа, **внутренний скролл списка объектов**. На панелях < 900 px остаётся вертикальный режим с прежним порядком блоков.
+  - Окно **«Что нового» с историей версий**, каналы **Main/Beta**, откаты и полный перезапуск панели после обновления/отката, автоматический установщик с собственным Python 3.12 и PyTorch CUDA 12.8.
+  - Единые скругления карточек и контролов. Версия **1.0.10**.
+
+#### Известные проблемы и экспериментальные функции
+
+- ⚠️ **Возможны баги интерфейса:** новая двухколоночная раскладка и внутренний скролл списка объектов проверены локально и в браузерных рендерах, но не протестированы на всех удалённых рабочих станциях, разрешениях и ширинах доков After Effects. При проблемах пришлите скриншот и ширину окна панели — в блоке «Обновления» доступен откат на предыдущие версии.
+- **Трек дрожит в начале:** первые 1–2 кадра могут подрагивать («разогрев» модели); сглаживание отложено.
+- **Rotation / Scale — экспериментально:** поворот и масштаб оцениваются по взаимному положению маркеров и чувствительны к перспективе, скольжению и перекрытиям.
+- Суффикс после диапазона (`rgba_[00001-00376]_.png`), прямой трек прекомпозиций и EXR Linear → BT.709 без проектного ACES/OCIO — известные ограничения.
+
 ### [1.0.10b] — 2026-12-26
 
 Beta с адаптивной двухколоночной раскладкой панели (по макету пользователя), внутренним скроллом списка объектов и унифицированными скруглениями.
@@ -258,6 +281,29 @@ Beta с автоматическим перезапуском CEP-панели �
 
 ## English
 
+### [1.0.10] — 2026-12-26
+
+First stable release of the 1.0.10 line on the **Main** channel, combining everything from 1.0.9c–1.0.10b with the new adaptive two-column layout.
+
+#### Highlights when upgrading from Main 1.0.8
+
+- **Multiple points and objects:** track several points with a separate Null per object, names and colors, per-object retrack, and right-click point deletion.
+- **Object modes:** "Temporal chain" (points on different frames act as anchors stitched into one trajectory, "+ Point" adds anchors into an existing object) and "Markers: Position / Rotation / Scale" (experimental, with property checkboxes written to the Null).
+- **Partial retrack from manual edits:** retrack forward or backward from a corrected position while preserving other segments and manual edits, with Undo.
+- **Colors and diagnostics:** per-point colors, chain segments colored by owner anchor, instant swatch preview, clickable per-point "Occl / Jump / Edit" badges jumping to the first issue frame, and post-retrack counters consistent with the final track.
+- **Formats:** HEVC and 10-bit MP4 (including Seedance) via automatic FFmpeg preview and FFmpeg-based tracking.
+- **Interface and releases:**
+  - New **adaptive two-column layout** (from 900 px width): full-width left preview, transport and green Refresh footage on one row, objects and tracking actions on the right, and an **internally scrolling object list**. Below 900 px the previous vertical layout and order remain.
+  - **What's new version history**, **Main/Beta** channels, rollbacks, full panel restart after update/rollback, and the self-contained installer with its own Python 3.12 and PyTorch CUDA 12.8.
+  - Unified card and control radii. Version **1.0.10**.
+
+#### Known issues and experimental features
+
+- ⚠️ **Possible UI bugs:** the new two-column layout and internal list scrolling were verified locally and in browser renders, but not tested on every remote workstation, display scaling, and After Effects dock width. If anything overlaps, please report a screenshot and panel width; rollback is available under Updates.
+- **Track jitter at the start:** first 1–2 frames can jitter (model warm-up); smoothing is deferred.
+- **Rotation / Scale is experimental:** estimated from relative marker positions and sensitive to perspective warping, sliding, and occlusion.
+- Known limitations remain: sequence range suffixes (`rgba_[00001-00376]_.png`), direct precomp tracking, and EXR Linear → BT.709 without project ACES/OCIO.
+
 ### [1.0.10b] — 2026-12-26
 
 Beta with an adaptive two-column panel layout (from a user-approved sketch), internal object-list scrolling, and unified corner radii.
@@ -509,6 +555,7 @@ The first prerelease of the refined interface and channel-based release delivery
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.10]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.10
 [1.0.10b]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.10b
 [1.0.10a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.10a
 [1.0.9c]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9c

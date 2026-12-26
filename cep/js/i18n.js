@@ -415,6 +415,22 @@
   };
 
   var releaseNotes = {
+    "1.0.10": {
+      ru: [
+        "Стабильный выпуск 1.0.10: адаптивная двухколоночная раскладка — слева превью и сервисные блоки, справа объекты и кнопки трека; список объектов скроллится внутри карточки.",
+        "Точки и объекты: цепочка опор на разных кадрах без центроида, «+ Точка» внутри объекта, несколько объектов с отдельными Null и удаление точки правым кликом.",
+        "Ручная правка и досчёт со склейкой вперёд или назад без перезаписи остального трека, отмена досчёта и цветные сегменты с выбором цвета точки на лету.",
+        "Диагностика и форматы: бейджи «Оккл / Скач / Прав» с переходом к кадру по клику, история в окне «Что нового», поддержка HEVC и 10-bit MP4 (Seedance) через FFmpeg.",
+        "Возможны баги интерфейса новой раскладки на отдельных рабочих станциях; Rotation / Scale пока экспериментальный режим. Первые 1–2 кадра трека могут слегка дрожать."
+      ],
+      en: [
+        "Stable 1.0.10 release: adaptive two-column layout — preview and service blocks on the left, objects and tracking buttons on the right, with an internally scrolling object list.",
+        "Points and objects: temporal anchor chains without a centroid, '+ Point' inside an object, multiple objects with separate Nulls, and right-click point deletion.",
+        "Manual edits and stitched partial retrack forward or backward without overwriting the rest of the track, retrack undo, and colored segments with live point color swatches.",
+        "Diagnostics and formats: clickable 'Occl / Jump / Edit' badges jumping to the issue frame, What's new history, and HEVC / 10-bit MP4 (Seedance) support via FFmpeg.",
+        "The new layout may have UI bugs on some workstations; Rotation / Scale remains experimental. The first 1–2 track frames can slightly jitter."
+      ]
+    },
     "1.0.10b": {
       ru: [
         "Новая адаптивная раскладка панели: при ширине окна от 900 px превью и настройки слева, а объекты и кнопки трека всегда на виду справа.",
@@ -552,6 +568,7 @@
   };
 
   var releaseDates = {
+    "1.0.10": "2026-12-26",
     "1.0.10b": "2026-12-26",
     "1.0.10a": "2026-12-26",
     "1.0.9c": "2026-12-25",
