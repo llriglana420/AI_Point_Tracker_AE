@@ -4,6 +4,26 @@
 
 ## Русский
 
+### [1.0.11] — 2026-12-26
+
+Стабильный выпуск линейки `1.0.11` для канала **Main**: панель переименована в **OpenTrack (by anikmua)**, оформлены лицензии и источники модели, добавлен Блок A ежедневных функций трекинга.
+
+#### Главное
+
+- **OpenTrack by anikmua:** новое имя в шапке и в меню After Effects (`Window → Extensions → OpenTrack` — появляется после перезапуска AE; старый пункт до перезапуска открывает ту же панель). ID расширения `com.aipointtracker.panel`, настройки, пути Python и окружение сохранены.
+- **Режим «Две точки (P1 + P2)»:** Position по P1 или P2, Rotation и Scale по вектору P1→P2 относительно опорного кадра с развёрткой угла за 180°, кнопки ролей P1/P2, галочки записи свойств и пакетный просчёт точек одного кадра. **«+ Точка»** ставит вторую независимую точку на тот же кадр (в цепочке — переносит опору).
+- **Smooth Track:** окно сглаживания, галочки Position/Rotation/Scale, сглаживание первых кадров, защита ручных правок и опор, Undo. Результат виден на превью и записывается через «Создать Null».
+- **«Если скрыта» и Opacity:** «Пропускать», «Держать позицию» или «Интерполировать» заполняют **Position, Rotation и Scale** (кратчайший путь по углу). Опция «Ключи Opacity» пишет покадровые 100/0 на Null для выражений и скриптов.
+- **Смещение Null (Offset X/Y)** в пикселях композиции, быстрые пресеты **«Быстро · 256» / «Точно · 512»** и **ETA** в строке прогресса.
+- **Лицензии:** `LICENSE` (MIT для кода панели), `THIRD_PARTY_NOTICES.md` и тексты лицензий `licenses/` в репозитории, внутри панели и в установочном архиве. Веса TAPNext++ и код `tapnet` скачиваются с официальных серверов Google DeepMind.
+- Отличия от беты `1.0.11a`: стабильный выпуск в **Main**, обновлённое описание релиза и «Что нового». Мелкая полировка интерфейса по списку помарок планируется отдельным заходом.
+
+#### Известные ограничения и экспериментальные функции
+
+- Первые 1–2 кадра трека могут подрагивать («разогрев» модели); для контроля предусмотрен Smooth Track с опцией сглаживания начала.
+- **«Маркеры 3+ (экспериментально)»** — экспериментальный режим с центроидной позицией и оценкой по группе маркеров; основной инструмент поворота/масштаба — «Две точки (P1 + P2)».
+- Суффикс после диапазона (`rgba_[00001-00376]_.png`), прямой трек внутри прекомпозиций и EXR Linear → BT.709 без проектного ACES/OCIO — прежние ограничения.
+
 ### [1.0.11a] — 2026-12-26 (Beta)
 
 Первая бета с новым именем **OpenTrack (by anikmua)**: блок ежедневного паритета (Блок A из плана развития), полное оформление лицензий и открытия модели.
@@ -302,6 +322,25 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.11] — 2026-12-26
+
+Stable `1.0.11` release on **Main**: renamed to **OpenTrack (by anikmua)**, complete licensing and model provenance, and Block A daily tracking features.
+
+#### Highlights
+
+- **OpenTrack by anikmua:** new header and After Effects menu label (`Window → Extensions → OpenTrack`, visible after restarting AE; old label opens the same panel before restart). Extension ID `com.aipointtracker.panel`, settings, Python paths, and runtime are preserved.
+- **Two points (P1 + P2) mode:** Position from P1 or P2, Rotation and Scale from the P1→P2 vector with angle unwrapping past 180°, P1/P2 role buttons, write checkboxes, and single-batch same-frame tracking. **+ Point** adds a second independent point at the same frame (moves the anchor in Temporal chain).
+- **Smooth Track:** window size, Position/Rotation/Scale toggles, leading-frame smoothing, manual-edit and anchor protection, and Undo. Live on preview, written via Create Nulls.
+- **When Hidden and Opacity:** Skip, Hold, or Interpolate fill **Position, Rotation, and Scale** (shortest-path angles). Optional per-frame Opacity (100/0) keys on the Null for expressions and scripts.
+- **Null offset (X/Y)** in comp pixels, **Fast · 256 / Accurate · 512** quick presets, and **ETA** in the progress bar.
+- **Licensing:** MIT `LICENSE`, `THIRD_PARTY_NOTICES.md`, and `licenses/` texts in the repository, panel folder, and installer archive. TAPNext++ weights and `tapnet` code come directly from official Google DeepMind sources.
+
+#### Known limitations and experimental features
+
+- The first 1–2 frames can jitter (model warm-up) — use Smooth Track with leading-frame smoothing if needed.
+- **Markers 3+ (experimental)** stays for centroid-based multi-marker estimation; Two points (P1 + P2) is the primary Rotation/Scale mode.
+- Sequence range suffixes, precomps, and EXR Linear → BT.709 without project ACES/OCIO remain known limitations.
 
 ### [1.0.11a] — 2026-12-26 (Beta)
 

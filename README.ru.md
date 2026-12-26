@@ -48,7 +48,7 @@
 
 ## Автоматическая установка (Windows)
 
-1. Скачайте и распакуйте `OpenTrack-Setup-v1.0.11a.zip`.
+1. Скачайте и распакуйте `OpenTrack-Setup-v1.0.11.zip`.
 2. Закройте After Effects и запустите `install.bat`.
 3. Откройте After Effects и выберите **Window → Extensions → OpenTrack**.
 

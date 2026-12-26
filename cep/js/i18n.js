@@ -479,6 +479,22 @@
   };
 
   var releaseNotes = {
+    "1.0.11": {
+      ru: [
+        "Стабильная версия OpenTrack (by anikmua) в канале Main: бренд OpenTrack в шапке и меню AE, прежние настройки, Python-окружение и история обновлений сохраняются.",
+        "Режим «Две точки (P1 + P2)»: поворот и масштаб по вектору двух маркеров с развёрткой угла за 180°, Position от P1 или P2; «+ Точка» ставит вторую точку на том же кадре.",
+        "Smooth Track, режимы «Если скрыта» и смещение Null: сглаживание с защитой ручных правок и Undo; заполнение Position, Rotation и Scale при скрытии, ключи Opacity (100/0) и Offset X/Y.",
+        "Быстрые пресеты «Быстро · 256» / «Точно · 512» над направлением трека и оценка оставшегося времени (ETA) во время просчёта.",
+        "Лицензия MIT для кода и THIRD_PARTY_NOTICES (Apache-2.0 на веса Google DeepMind TAPNext++). «Маркеры 3+» оставлены экспериментальным режимом."
+      ],
+      en: [
+        "Stable OpenTrack (by anikmua) release on Main: OpenTrack header and AE menu label with settings, Python runtime, and update history preserved.",
+        "Two points (P1 + P2) mode: vector-based rotation and scale with angle unwrapping past 180°, Position from P1 or P2; '+ Point' adds a second point on the same frame.",
+        "Smooth Track, When Hidden modes, and Null offset: smoothing protecting manual edits with Undo; Position, Rotation, and Scale filling when hidden, Opacity (100/0) keys, and Offset X/Y.",
+        "Quick presets (Fast · 256 / Accurate · 512) above tracking direction and ETA remaining time during tracking.",
+        "MIT license for the panel code and THIRD_PARTY_NOTICES (Apache-2.0 for Google DeepMind TAPNext++ weights). Markers 3+ remains experimental."
+      ]
+    },
     "1.0.11a": {
       ru: [
         "Новый бренд: панель теперь называется OpenTrack (by anikmua). Пункт меню AE — Window → Extensions → OpenTrack после перезапуска; настройки, Python-окружение и обновления сохраняются.",
@@ -648,6 +664,7 @@
   };
 
   var releaseDates = {
+    "1.0.11": "2026-12-26",
     "1.0.11a": "2026-12-26",
     "1.0.10": "2026-12-26",
     "1.0.10b": "2026-12-26",
