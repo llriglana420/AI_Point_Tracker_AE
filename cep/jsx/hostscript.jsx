@@ -1,4 +1,4 @@
-/* AI Point Tracker — After Effects ExtendScript (ES3-compatible). */
+/* OpenTrack — After Effects ExtendScript (ES3-compatible). */
 
 var AIPT_currentLanguage = "ru";
 var AIPT_MESSAGES = {
@@ -316,6 +316,10 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
             var track = result.tracks[0];
             var positions = track.positions;
             var occluded = track.occluded || [];
+            var itemProps = item.props || {position: true};
+            var hiddenMode = itemProps.hiddenMode || "skip";
+            var offX = isFinite(Number(item.offsetX)) ? Number(item.offsetX) : 0;
+            var offY = isFinite(Number(item.offsetY)) ? Number(item.offsetY) : 0;
             var fps = result.fps || context.sourceFrameRate;
             var times = [];
             var values = [];
@@ -323,16 +327,14 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
             var rotValues = [];
             var scaleTimes = [];
             var scaleValues = [];
+            var opTimes = [];
+            var opValues = [];
             var rotArr = result.rotation || [];
             var scaleArr = result.scale || [];
             var skippedOccluded = 0;
             var skippedOutside = 0;
             var i;
             for (i = 0; i < positions.length; i++) {
-                if (occluded[i] === true) {
-                    skippedOccluded++;
-                    continue;
-                }
                 var sourceTime = (result.start_frame + i) / fps;
                 var compTime = layer.startTime + sourceTime * 100 / layer.stretch;
                 if (compTime < layer.inPoint - 0.00001 || compTime > layer.outPoint + 0.00001 ||
@@ -340,9 +342,19 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
                     skippedOutside++;
                     continue;
                 }
+                var isOccluded = occluded[i] === true;
+                if (itemProps.opacity) {
+                    opTimes.push(compTime);
+                    opValues.push(isOccluded ? 0 : 100);
+                }
+                if (isOccluded && hiddenMode === "skip") {
+                    skippedOccluded++;
+                    continue;
+                }
+                if (!positions[i]) continue;
                 var point = AIPT_sourceToComp(comp, layer, positions[i][0], positions[i][1], compTime);
                 times.push(compTime);
-                values.push([point[0], point[1]]);
+                values.push([point[0] + offX, point[1] + offY]);
                 if (i < rotArr.length && rotArr[i] !== null && rotArr[i] !== undefined) {
                     rotTimes.push(compTime);
                     rotValues.push(Number(rotArr[i]));
@@ -352,28 +364,30 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
                     scaleValues.push([Number(scaleArr[i][0]), Number(scaleArr[i][1])]);
                 }
             }
-            if (!times.length) continue;
+            if (!times.length && !(itemProps.opacity && opTimes.length)) continue;
             skippedOccludedTotal += skippedOccluded;
             skippedOutsideTotal += skippedOutside;
             prepared.push({
                 item: item, times: times, values: values,
-                rotTimes: rotTimes, rotValues: rotValues, scaleTimes: scaleTimes, scaleValues: scaleValues
+                rotTimes: rotTimes, rotValues: rotValues, scaleTimes: scaleTimes, scaleValues: scaleValues,
+                opTimes: opTimes, opValues: opValues
             });
         }
         comp.time = originalCompTime;
         if (!prepared.length) throw new Error(AIPT_text("noMultiVisible"));
 
-        app.beginUndoGroup("AI Point Tracker: create tracked Nulls");
+        app.beginUndoGroup("OpenTrack: create tracked Nulls");
         undoOpen = true;
         var created = [];
         var totalKeyframes = 0;
+        var totalOpacityKeys = 0;
         var createdNames = [];
         for (itemIndex = 0; itemIndex < prepared.length; itemIndex++) {
             var entry = prepared[itemIndex];
             var nullLayer = comp.layers.addNull();
             nullLayer.name = entry.item.name || ("AI Track — " + layer.name);
             nullLayer.label = entry.item.label || 9;
-            nullLayer.comment = "AI Point Tracker | " + context.sourcePath;
+            nullLayer.comment = "OpenTrack | " + context.sourcePath;
             nullLayer.moveBefore(layer);
             var itemProps = entry.item.props || {position: true};
             if (itemProps.position !== false && entry.times.length) {
@@ -384,6 +398,10 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
             }
             if (itemProps.scale && entry.scaleTimes.length) {
                 AIPT_setLinearKeys(nullLayer.property("Transform").property("Scale"), entry.scaleTimes, entry.scaleValues);
+            }
+            if (itemProps.opacity && entry.opTimes.length) {
+                AIPT_setLinearKeys(nullLayer.property("Transform").property("Opacity"), entry.opTimes, entry.opValues);
+                totalOpacityKeys += entry.opTimes.length;
             }
             created.push(nullLayer);
             createdNames.push(nullLayer.name);
@@ -400,6 +418,7 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
             nullNames: createdNames,
             nullName: createdNames[0],
             keyframes: totalKeyframes,
+            opacityKeyframes: totalOpacityKeys,
             occludedFrames: skippedOccludedTotal,
             outsideFrames: skippedOutsideTotal
         });
@@ -451,12 +470,12 @@ function AIPT_applyTrackToNull(contextText, resultPath, language) {
         var compTime;
         var point;
 
-        app.beginUndoGroup("AI Point Tracker: create tracked Null");
+        app.beginUndoGroup("OpenTrack: create tracked Null");
         undoOpen = true;
         nullLayer = comp.layers.addNull();
         nullLayer.name = "AI Track — " + layer.name;
         nullLayer.label = 9;
-        nullLayer.comment = "AI Point Tracker | " + context.sourcePath;
+        nullLayer.comment = "OpenTrack | " + context.sourcePath;
         nullLayer.moveBefore(layer);
         positionProperty = nullLayer.property("Transform").property("Position");
 
@@ -513,9 +532,9 @@ function AIPT_schedulePanelReopen(delayMs) {
     try {
         var delay = parseInt(delayMs, 10);
         if (!(delay > 0)) delay = 1800;
-        var menuId = app.findMenuCommandId("AI Point Tracker");
-        if (!menuId) return AIPT_result(false, {error: "Menu command 'AI Point Tracker' not found"});
-        var reopenCode = 'var m=app.findMenuCommandId("AI Point Tracker");if(m>0){app.executeCommand(m);}';
+        var menuId = app.findMenuCommandId("OpenTrack") || app.findMenuCommandId("AI Point Tracker");
+        if (!menuId) return AIPT_result(false, {error: "Menu command 'OpenTrack' not found"});
+        var reopenCode = 'var m=app.findMenuCommandId("OpenTrack")||app.findMenuCommandId("AI Point Tracker");if(m>0){app.executeCommand(m);}';
         var taskId = app.scheduleTask(reopenCode, delay, false);
         return AIPT_result(true, {taskId: taskId, delay: delay});
     } catch (error) {

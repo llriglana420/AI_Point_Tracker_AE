@@ -424,7 +424,7 @@ def main() -> int:
     if raw_mode != "probe" and np is None:
         emit(
             "error", code="dependencies_missing", dependencies=["numpy"],
-            message="NumPy is unavailable. Run install.bat from the AI Point Tracker package.",
+            message="NumPy is unavailable. Run install.bat from the OpenTrack package.",
         )
         return 2
     args = make_parser().parse_args()

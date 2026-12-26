@@ -1,8 +1,14 @@
-# AI Point Tracker for After Effects
+# OpenTrack for After Effects
 
-**[English](README.md) | [Русский](README.ru.md) | [Changelog](CHANGELOG.md)**
+**[English](README.md) | [Русский](README.ru.md) | [Changelog](CHANGELOG.md)** · License: **MIT** ([LICENSE](LICENSE))
 
-A local CEP panel that previews the selected After Effects video layer, accepts a tracking point, runs TAPNext++, and creates a Null with frame-by-frame **Position** keyframes.
+**OpenTrack** (by **anikmua**) is a free, open-source, independent CEP panel for point tracking in Adobe After Effects. It previews the selected video layer, accepts tracking points, runs the open **Google DeepMind TAPNext++** model (Apache-2.0), and creates Nulls with frame-by-frame keyframes. The project is not affiliated with Adobe or Google.
+
+> **Renamed from AI Point Tracker — updates keep working.** The visible brand, panel header, and After Effects menu item are now `OpenTrack`. Technical identifiers are intentionally unchanged so that existing installations, saved settings, Python environments, and online updates continue without reinstalling:
+> - Extension ID: `com.aipointtracker.panel` (menu item appears as `OpenTrack` after restarting After Effects; until then After Effects may still display the old menu name `AI Point Tracker` for the same single panel).
+> - Extension folder: `%APPDATA%\Adobe\CEP\extensions\com.aipointtracker.panel`
+> - Python/runtime folder: `%LOCALAPPDATA%\AI_Point_Tracker`
+> - GitHub repository: `llriglana420/AI_Point_Tracker_AE`
 
 ## Features
 
@@ -24,13 +30,17 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 - Blue `#1D62DB` interface theme.
 - Multiple points and independent objects: names, colors, enable/disable, deletion, per-object retracking, and object merging.
 - Points sharing a query frame run together in one model batch; other query frames run sequentially without overwriting unrelated tracks.
-- Two modes for points inside an object: **Temporal chain** (points at different frames are anchors of one object, segments between anchors run in order and stitch into one trajectory) and **Markers: Position / Rotation / Scale** (simultaneous markers on a rigid object, property checkboxes for the Null, and outlier-marker rejection with 3+ points). Add points directly into an existing object with **+ Point** in the object card.
+- **Two points (P1 + P2)** mode: two markers on the same object give Position from P1 (or P2) with Rotation and Scale from the vector P2−P1 relative to the reference frame, continuous angle unwrapping past 180°, P1/P2 role buttons on each point, and Position/Rotation/Scale write checkboxes. **Markers 3+ (experimental)** remains as an experimental multi-marker mode (centroid + outlier rejection with 3+ points), alongside **Temporal chain** for anchors at different frames.
 - Diagnostic result preview: colored trajectories, occlusion breaks, jump/occlusion markers, problem navigation, and gold manual-edit markers with frame-level correction.
 - Partial retrack from a manually corrected frame forward or backward with merge: existing segments and manual edits are preserved, with one-step undo of the last retrack.
 - Version history in What's new: current release pinned on top and a collapsible offline changelog below (RU/EN).
 - Adaptive two-column layout (panel width 900 px and up): preview and settings on the left, objects and tracking buttons on the right; the object list scrolls inside its card. Narrow panels keep the vertical layout.
 - Delete an individual point with a right-click on its marker on the video.
 - Main engine settings stay visible; custom Python, FFmpeg, and checkpoint paths are grouped in a separate submenu.
+- Quick **Quality presets** («Fast · 256» / «Accurate · 512») above tracking direction and **ETA** («Осталось ~…») during frame processing.
+- **Smooth track** panel: adjustable smoothing window, Position/Rotation/Scale checkboxes, optional leading-frame smoothing; manual edits and chain anchors never move, and Undo reverts smoothing. Applied live to the preview and written via **Create Nulls**.
+- **When hidden** per object: skip keys (default), hold last visible position, or interpolate across gaps, plus optional per-frame **Opacity keys (100/0)** on the Null for expressions and scripts (child layer opacity itself is unchanged).
+- **Null offset (X/Y)** in composition pixels when creating Nulls.
 - Automatic Python and checkpoint detection with optional custom paths.
 - Locally bundled React + Motion presentation layer with subtle interaction/status animation and reduced-motion support; no UI CDN is required.
 - Separate **Main** and **Beta** update channels, plus confirmed rollback to eligible earlier releases.
@@ -38,9 +48,9 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 
 ## Automatic installation (Windows)
 
-1. Download and extract `AI-Point-Tracker-Setup-v1.0.10.zip`.
+1. Download and extract `OpenTrack-Setup-v1.0.11a.zip`.
 2. Close After Effects and run `install.bat`.
-3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
+3. Start After Effects and open **Window → Extensions → OpenTrack**.
 
 No manual Python installation is required. The installer reuses a supported 64-bit Python 3.10–3.12 when available. Otherwise it downloads a SHA-256-pinned portable CPython 3.12.16 build into `%LOCALAPPDATA%\AI_Point_Tracker\python`. This private interpreter does not change the system Python, Python registry entries, file associations, or PATH and requires no administrator rights.
 
@@ -56,7 +66,7 @@ The installer window stays open after an interactive run. Logs are written to `%
 
 1. Close After Effects.
 2. Run `install-dev.bat`. It copies `cep` to the user Adobe CEP directory, links the current `venv` to the installed panel, and enables `PlayerDebugMode` for unsigned CEP extensions for the current user.
-3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
+3. Start After Effects and open **Window → Extensions → OpenTrack**.
 
 Node.js is needed only to modify the UI, not to use the released panel. Install the pinned dependencies and rebuild the local React + Motion bundle after changing `ui/app.jsx`:
 
@@ -127,6 +137,12 @@ After a successful update or rollback the CEP panel closes and reopens itself au
 
 When publishing, use tags such as `v1.0.8a` and mark lettered versions as **Prerelease**. Publish numbered `X.Y.Z` versions as normal releases. Mismatched flags are intentionally ignored by the updater.
 
+## Model weights sources, license, and origin
+
+- **Weights and model code:** the weights `.ckpt` and the `tapnet` Python code come directly from official Google DeepMind sources — `https://storage.googleapis.com/gresearch/tapnextpp/`, `https://storage.googleapis.com/dm-tapnet/tapnextpp/`, and `https://github.com/google-deepmind/tapnet` — never from third-party Hugging Face repositories. Weights are not bundled in release archives; they are downloaded from Google on first use or read from a user-specified local checkpoint.
+- **Independent implementation:** the CEP panel UI, React/Motion layer, tracking orchestration (multi-object tracking, temporal chains of anchors, track merging after manual correction, diagnostic badges and preview), ExtendScript host script, installer, and updater are written specifically for this project. Weights are licensed by Google under Apache-2.0; our code is released under MIT.
+- **Licensing files:** [LICENSE](LICENSE) (MIT for this project's code) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) with full license texts in `licenses/` (Apache-2.0, MIT, BSD-3-Clause) are included both in the repository root and inside the installed CEP panel folder.
+
 ## Project structure
 
 ```text
@@ -165,6 +181,9 @@ tests/
 README.md                 English documentation
 README.ru.md              Russian documentation
 CHANGELOG.md              Release history and known issues
+LICENSE                   MIT license for this project's code
+THIRD_PARTY_NOTICES.md    Third-party licenses and attribution (also in cep/)
+licenses/                 Full texts of Apache-2.0, MIT, and BSD-3-Clause (also in cep/)
 ```
 
 ## Checks

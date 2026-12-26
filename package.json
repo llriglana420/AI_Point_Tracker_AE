@@ -1,8 +1,9 @@
 {
   "name": "ai-point-tracker-cep",
-  "version": "1.0.10",
+  "version": "1.0.11a",
   "private": true,
-  "description": "React and Motion presentation layer for the AI Point Tracker CEP panel",
+  "author": "anikmua",
+  "description": "React and Motion presentation layer for the OpenTrack CEP panel by anikmua",
   "scripts": {
     "build:ui": "esbuild ui/app.jsx --bundle --minify --format=iife --target=chrome61 --outfile=cep/js/ui.js",
     "build": "npm run build:ui",

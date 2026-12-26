@@ -34,7 +34,7 @@ New-Item -ItemType Directory -Force -Path $RootDir, $DownloadDir | Out-Null
 try {
     Start-Transcript -Path $TranscriptPath -Append | Out-Null
     $transcriptStarted = $true
-    Write-Host "AI Point Tracker: preparing private CPython $PythonVersion x64"
+    Write-Host "OpenTrack: preparing private CPython $PythonVersion x64"
     Write-Host "Source: Astral python-build-standalone ($BuildRelease)"
     Write-Host "Destination: $InstallDir"
     Write-Host "The system Python, registry, and PATH will not be changed."

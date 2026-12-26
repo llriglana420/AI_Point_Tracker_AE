@@ -31,6 +31,26 @@ class BootstrapSmokeTest(unittest.TestCase):
             self.assertTrue((destination / "CSXS" / "manifest.xml").is_file())
             self.assertTrue((destination / "backend" / "media.py").is_file())
             self.assertEqual(custom.read_bytes(), b"keep-me")
+            for legal in (
+                "LICENSE",
+                "THIRD_PARTY_NOTICES.md",
+                "licenses/LICENSE-Apache-2.0.txt",
+                "licenses/LICENSE-MIT.txt",
+                "licenses/LICENSE-BSD-2-Clause.txt",
+                "licenses/LICENSE-BSD-3-Clause.txt",
+            ):
+                self.assertEqual((destination / legal).read_bytes(), (ROOT / legal).read_bytes())
+
+    def test_legal_files_synced_between_root_and_cep(self):
+        for legal in (
+            "LICENSE",
+            "THIRD_PARTY_NOTICES.md",
+            "licenses/LICENSE-Apache-2.0.txt",
+            "licenses/LICENSE-MIT.txt",
+            "licenses/LICENSE-BSD-2-Clause.txt",
+            "licenses/LICENSE-BSD-3-Clause.txt",
+        ):
+            self.assertEqual((ROOT / legal).read_bytes(), (ROOT / "cep" / legal).read_bytes())
 
     def test_tracking_runtime_dependencies(self):
         requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8")

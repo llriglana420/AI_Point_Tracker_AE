@@ -31,6 +31,9 @@ def package_bytes(version="1.0.1", footer=None, include_ui=True):
         if include_ui:
             archive.writestr(prefix + "js/ui.js", "// React + Motion presentation bundle\n")
         archive.writestr(prefix + "js/multi-track.js", "// multi-track model\n")
+        archive.writestr(prefix + "LICENSE", "MIT license text\n")
+        archive.writestr(prefix + "THIRD_PARTY_NOTICES.md", "Third-party notices\n")
+        archive.writestr(prefix + "licenses/LICENSE-Apache-2.0.txt", "Apache 2.0 text\n")
         archive.writestr("README.md", "Files outside cep must not be installed")
     return content.getvalue()
 
@@ -151,6 +154,9 @@ class UpdaterSmokeTest(unittest.TestCase):
             self.assertEqual((target / "backend" / "weights" / "user.ckpt").read_text(encoding="utf-8"), "keep")
             self.assertEqual((target / "venv" / "marker.txt").read_text(encoding="utf-8"), "keep")
             self.assertFalse((target / "README.md").exists())
+            self.assertEqual((target / "LICENSE").read_text(encoding="utf-8"), "MIT license text\n")
+            self.assertEqual((target / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8"), "Third-party notices\n")
+            self.assertEqual((target / "licenses" / "LICENSE-Apache-2.0.txt").read_text(encoding="utf-8"), "Apache 2.0 text\n")
 
     def test_main_rollback_installs_older_numbered_release(self):
         with tempfile.TemporaryDirectory(dir=ROOT / "tests") as temporary:

@@ -2,7 +2,7 @@
 setlocal
 set "DEST=%APPDATA%\Adobe\CEP\extensions\com.aipointtracker.panel"
 
-echo Installing AI Point Tracker to:
+echo Installing OpenTrack to:
 echo %DEST%
 if not exist "%DEST%" mkdir "%DEST%"
 xcopy "%~dp0cep\*" "%DEST%\" /E /I /Y /R >nul
@@ -29,7 +29,7 @@ for %%V in (9 10 11 12 13 14) do (
 
 echo.
 echo Installed. Restart After Effects, then open:
-echo Window ^> Extensions ^> AI Point Tracker
+echo Window ^> Extensions ^> OpenTrack
 echo.
 echo Python and the checkpoint are detected automatically in this development setup.
 endlocal

@@ -20,11 +20,23 @@ const backendVersion = backend.match(new RegExp(`^VERSION = "(${versionPattern})
 for (const version of [footerVersion, bundleVersion, extensionVersion, backendVersion]) {
   assert.strictEqual(version, currentVersion, "All displayed and package versions must match");
 }
-assert.strictEqual(currentVersion, "1.0.10");
+assert.strictEqual(currentVersion, "1.0.11a");
 assert.ok(panel.includes("setTimeout(restartPanelAfterUpdate, 900)"));
 assert.ok(panel.includes("csInterface.closeExtension()") && panel.includes("window.location.replace(cleanHref"));
 assert.ok(!panel.includes("window.location.reload(); }, 900)"), "Must close/reopen the CEP instance, not only reload the URL");
 assert.ok(panel.includes('var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE"'));
+assert.ok(manifest.includes('<Menu>OpenTrack</Menu>') && manifest.includes('ExtensionBundleName="OpenTrack"'));
+assert.ok(manifest.includes('ExtensionBundleId="com.aipointtracker.panel"'), "ExtensionBundleId must stay unchanged for update continuity");
+assert.ok(manifest.includes('<Extension Id="com.aipointtracker.panel.ui"'), "Extension Id must stay unchanged");
+assert.ok(app.includes('<h1>OpenTrack</h1>'));
+assert.ok(app.includes('className="brand-author">by anikmua</span>') && css.includes('.brand-author'));
+assert.strictEqual(packageJson.author, "anikmua");
+for (const legal of ["LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/LICENSE-Apache-2.0.txt", "licenses/LICENSE-MIT.txt", "licenses/LICENSE-BSD-2-Clause.txt", "licenses/LICENSE-BSD-3-Clause.txt"]) {
+  const rootBytes = fs.readFileSync(path.join(root, legal));
+  const cepBytes = fs.readFileSync(path.join(root, "cep", legal));
+  assert.ok(rootBytes.equals(cepBytes), `cep/${legal} must match repository ${legal} byte-for-byte`);
+}
+assert.ok(fs.readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md"), "utf8").includes("storage.googleapis.com/gresearch/tapnextpp"));
 assert.ok(panel.includes('elements.updateButton.addEventListener("click", handleUpdateClick)'));
 assert.ok(panel.includes('elements.rollbackButton.addEventListener("click", handleRollbackClick)'));
 assert.ok(panel.includes('"--channel", state.updateChannel'));
@@ -75,13 +87,23 @@ const restartContext = {
 vm.createContext(restartContext);
 vm.runInContext(panel.slice(rStart, rEnd), restartContext);
 restartContext.restartPanelAfterUpdate();
-assert.ok(evalHostCall.includes("app.scheduleTask(") && evalHostCall.includes('findMenuCommandId(\\"AI Point Tracker\\")'));
+assert.ok(evalHostCall.includes("app.scheduleTask(") && evalHostCall.includes('findMenuCommandId(\\"OpenTrack\\")') && evalHostCall.includes('findMenuCommandId(\\"AI Point Tracker\\")'));
 timers.filter((t) => t.ms === 250).forEach((t) => t.fn());
 assert.strictEqual(closedCalls.length, 1, "Panel must close itself after reopen task is scheduled");
 const hostEvalVm = {app: {findMenuCommandId: () => 321, executeCommand() {}, scheduleTask: (code) => { vm.runInNewContext(code, {app: {findMenuCommandId: () => 321, executeCommand: (id) => { hostEvalVm.reopened = id; }}}); return 1; }}};
 vm.createContext(hostEvalVm);
 vm.runInContext(evalHostCall, hostEvalVm);
 assert.strictEqual(hostEvalVm.reopened, 321, "Inline host script schedules and runs menu reopen");
+const legacyHostVm = {
+  app: {
+    findMenuCommandId: (name) => (name === "AI Point Tracker" ? 654 : 0),
+    executeCommand(id) { this.reopened = id; },
+    scheduleTask: (code) => { vm.runInNewContext(code, {app: legacyHostVm.app}); return 1; }
+  }
+};
+vm.createContext(legacyHostVm);
+vm.runInContext(evalHostCall, legacyHostVm);
+assert.strictEqual(legacyHostVm.app.reopened, 654, "Inline host script falls back to old menu label before AE restart");
 timers.filter((t) => t.ms === 6500).forEach((t) => t.fn());
 assert.ok(restartContext.window && replacedUrl.startsWith("file:///C:/ext/index.html?aiptReload="), "Safety fallback uses cache-busted replace");
 

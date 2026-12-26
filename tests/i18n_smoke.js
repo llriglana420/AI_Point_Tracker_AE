@@ -95,7 +95,7 @@ assert.ok(panel.includes('restartPanelAfterUpdate') && panel.includes('window.lo
 assert.ok(!panel.includes('openWhatsNew(payload.version, false)'), "Whats new must open after the panel reload, not before it");
 assert.ok(panel.includes('openWhatsNew(CURRENT_VERSION, true)'));
 for (const language of ["ru", "en"]) {
-  for (const v of ["1.0.9b", "1.0.9c", "1.0.10a", "1.0.10b", "1.0.10"]) assert.ok(i18n.notes(language, v).length >= 4, `Missing localized ${v} release notes: ${language}`);
+  for (const v of ["1.0.9b", "1.0.9c", "1.0.10a", "1.0.10b", "1.0.10", "1.0.11a"]) assert.ok(i18n.notes(language, v).length >= 4, `Missing localized ${v} release notes: ${language}`);
 }
 assert.ok(fs.existsSync(path.join(extensionRoot, "backend", "media.py")), "Missing FFmpeg media backend");
 assert.ok(

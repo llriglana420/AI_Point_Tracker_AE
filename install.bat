@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-echo AI Point Tracker 1.0.10 - automatic installation
+echo OpenTrack 1.0.11a - automatic installation
 echo.
 
 set "APP_ROOT=%LOCALAPPDATA%\AI_Point_Tracker"
@@ -48,7 +48,7 @@ if not defined PYTHON_CMD (
 rem No compatible Python: install a private copy without changing the system.
 if not defined PYTHON_CMD (
   echo No supported system Python was found.
-  echo AI Point Tracker will download and install private Python 3.12 x64.
+  echo OpenTrack will download and install private Python 3.12 x64.
   echo Existing Python installations and PATH will not be changed.
   echo.
   powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0installer\install-python.ps1" -RootDir "%APP_ROOT%"
@@ -85,7 +85,7 @@ if not "%RESULT%"=="0" (
 
 echo.
 echo Installation completed. Start After Effects and open:
-echo Window ^> Extensions ^> AI Point Tracker
+echo Window ^> Extensions ^> OpenTrack
 echo Log: %APP_ROOT%\install.log
 if "%~1"=="" pause
 endlocal

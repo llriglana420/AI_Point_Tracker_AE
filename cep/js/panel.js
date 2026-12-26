@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.10";
+  var CURRENT_VERSION = "1.0.11a";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -145,10 +145,10 @@
     }
   }
 
-  function setProgress(percent, visible, indeterminate) {
+  function setProgress(percent, visible, indeterminate, etaText) {
     var value = clamp(Number(percent) || 0, 0, 100);
     if (window.AIPT_UI) {
-      window.AIPT_UI.setProgress(value, visible !== false, !!indeterminate);
+      window.AIPT_UI.setProgress(value, visible !== false, !!indeterminate, visible !== false ? (etaText || "") : "");
       return;
     }
     if (!elements.progressWrap) return;
@@ -156,6 +156,7 @@
     elements.progressWrap.classList.toggle("is-indeterminate", !!indeterminate);
     elements.progressBar.style.transform = "scaleX(" + (indeterminate ? 0.35 : value / 100) + ")";
     elements.progressLabel.textContent = indeterminate ? "…" : Math.round(value) + "%";
+    if (elements.etaLabel) elements.etaLabel.textContent = visible !== false && etaText ? etaText : "";
   }
 
   function getNode() {
@@ -382,8 +383,11 @@
     if (!group.mode) group.mode = "chain";
     var existing = null;
     var members = pointsForGroup(groupId);
-    for (var i = 0; i < members.length; i++) {
-      if (members[i].frame === frame) { existing = members[i]; break; }
+    var isTemporalChain = !group.mode || group.mode === "chain";
+    if (isTemporalChain) {
+      for (var i = 0; i < members.length; i++) {
+        if (members[i].frame === frame) { existing = members[i]; break; }
+      }
     }
     if (existing) {
       existing.x = x;
@@ -400,6 +404,8 @@
     }
     group.customTrack = null;
     group.partialBackup = null;
+    group.smoothedResult = null;
+    group.smoothHistory = [];
     state.activeGroupId = groupId;
     state.adjustPointId = null;
     setMessage("anchorAdded", "", {name: group.name, frame: frame});
@@ -425,7 +431,7 @@
     if (!point) return;
     var groupId = point.groupId;
     var pointOwner = findGroup(groupId);
-    if (pointOwner) { pointOwner.customTrack = null; pointOwner.partialBackup = null; }
+    if (pointOwner) { pointOwner.customTrack = null; pointOwner.partialBackup = null; pointOwner.smoothedResult = null; pointOwner.smoothHistory = []; }
     state.points = state.points.filter(function (item) { return item.id !== pointId; });
     if (!pointsForGroup(groupId).length) {
       deleteGroup(groupId);
@@ -486,7 +492,11 @@
     var point = findPoint(state.adjustPointId);
     if (!point) return;
     var pointGroup = findGroup(point.groupId);
-    if (pointGroup && pointGroup.mode !== "transform" && pointsForGroup(pointGroup.id).length > 1) {
+    if (pointGroup) {
+      pointGroup.smoothedResult = null;
+      pointGroup.smoothHistory = [];
+    }
+    if (pointGroup && (!pointGroup.mode || pointGroup.mode === "chain") && pointsForGroup(pointGroup.id).length > 1) {
       if (!pointGroup.manualPositions) pointGroup.manualPositions = {};
       pointGroup.manualPositions[state.currentFrame] = [x, y];
       if (point.frame === state.currentFrame) {
@@ -549,6 +559,24 @@
     drawOverlay();
   }
 
+  function effectiveTwoPointIds(group, members) {
+    members = members || pointsForGroup(group.id);
+    var enabled = members.filter(function (point) { return point.enabled; });
+    var pool = enabled.length ? enabled : members;
+    var p1Id = group.point1Id && pool.some(function (p) { return p.id === group.point1Id; }) ? group.point1Id : (pool[0] ? pool[0].id : null);
+    var p2Id = group.point2Id && group.point2Id !== p1Id && pool.some(function (p) { return p.id === group.point2Id; }) ? group.point2Id : null;
+    if (!p2Id) {
+      for (var i = 0; i < pool.length; i++) if (pool[i].id !== p1Id) { p2Id = pool[i].id; break; }
+    }
+    return {p1Id: p1Id || null, p2Id: p2Id || null};
+  }
+
+  function ensureTwoPointRoles(group, members, force) {
+    var ids = effectiveTwoPointIds(group, members);
+    if (force || !group.point1Id) group.point1Id = ids.p1Id;
+    if (force || !group.point2Id || group.point2Id === group.point1Id) group.point2Id = ids.p2Id;
+  }
+
   function renderPointList() {
     if (!elements.pointList) return;
     var busy = !!state.process || !!state.updateProcess;
@@ -568,6 +596,7 @@
       if (!group.mode) group.mode = "chain";
       if (!group.transform) group.transform = {position: true, rotation: false, scale: false};
       var members = pointsForGroup(group.id);
+      if (group.mode === "twoPoint") ensureTwoPointRoles(group, members, false);
       var cardClass = "object-card" + (group.id === state.activeGroupId ? " is-active" : "") +
         (group.id === state.addTargetGroupId ? " is-add-target" : "");
       var card = createElement("div", cardClass);
@@ -577,7 +606,7 @@
         var target = event.target;
         var tag = target && target.tagName;
         if (tag === "BUTTON" || tag === "INPUT" || tag === "SELECT" || tag === "OPTION" || tag === "LABEL" || tag === "TEXTAREA") return;
-        if (target && target.closest && target.closest(".object-mode-select, .transform-props")) return;
+        if (target && target.closest && target.closest(".object-mode-select, .transform-props, .hidden-mode-row, .two-point-options")) return;
         state.activeGroupId = group.id;
         syncCardSelectionClasses();
         drawOverlay();
@@ -638,16 +667,27 @@
       modeSelect.setAttribute("aria-label", t("objectModeTitle"));
       var chainOption = createElement("option", "", t("modeChain"));
       chainOption.value = "chain";
+      var twoPointOption = createElement("option", "", t("modeTwoPoint"));
+      twoPointOption.value = "twoPoint";
       var transformOption = createElement("option", "", t("modeTransform"));
       transformOption.value = "transform";
       modeSelect.appendChild(chainOption);
+      modeSelect.appendChild(twoPointOption);
       modeSelect.appendChild(transformOption);
       modeSelect.value = group.mode;
       modeSelect.disabled = busy;
       modeSelect.addEventListener("click", function (event) { event.stopPropagation(); });
       modeSelect.addEventListener("change", function () {
-        group.mode = modeSelect.value === "transform" ? "transform" : "chain";
-        if (group.mode === "transform" && typeof group.referenceFrame !== "number") group.referenceFrame = group.frame || (members[0] && members[0].frame) || 0;
+        group.mode = modeSelect.value === "transform" ? "transform" : (modeSelect.value === "twoPoint" ? "twoPoint" : "chain");
+        group.smoothedResult = null;
+        group.smoothHistory = [];
+        if (group.mode === "transform" || group.mode === "twoPoint") {
+          if (typeof group.referenceFrame !== "number") group.referenceFrame = group.frame || (members[0] && members[0].frame) || 0;
+        }
+        if (group.mode === "twoPoint") {
+          group.transform = {position: true, rotation: true, scale: true};
+          ensureTwoPointRoles(group, members, true);
+        }
         updatePointDisplay();
         updateButtons();
         drawOverlay();
@@ -655,10 +695,11 @@
       modeRow.appendChild(modeSelect);
       card.appendChild(modeRow);
 
-      var modeHint = createElement("div", "object-mode-hint", group.mode === "transform" ? t("modeTransformHint") : t("modeChainHint"));
+      var modeHintText = group.mode === "transform" ? t("modeTransformHint") : (group.mode === "twoPoint" ? t("modeTwoPointHint") : t("modeChainHint"));
+      var modeHint = createElement("div", "object-mode-hint", modeHintText);
       card.appendChild(modeHint);
 
-      if (group.mode === "transform") {
+      if (group.mode === "transform" || group.mode === "twoPoint") {
         var propsRow = createElement("div", "transform-props");
         [["position", "Position"], ["rotation", "Rotation"], ["scale", "Scale"]].forEach(function (pair) {
           var label = createElement("label", "transform-prop");
@@ -682,6 +723,62 @@
         });
         card.appendChild(propsRow);
       }
+
+      if (group.mode === "twoPoint") {
+        var anchorRow = createElement("div", "two-point-options");
+        anchorRow.appendChild(createElement("span", "", t("twoPointNullAnchor")));
+        var anchorSelect = createElement("select");
+        [["p1", "P1"], ["p2", "P2"]].forEach(function (pair) {
+          var option = createElement("option", "", pair[1]);
+          option.value = pair[0];
+          anchorSelect.appendChild(option);
+        });
+        anchorSelect.value = group.nullAnchor === "p2" ? "p2" : "p1";
+        anchorSelect.disabled = busy;
+        anchorSelect.addEventListener("click", function (event) { event.stopPropagation(); });
+        anchorSelect.addEventListener("change", function () {
+          group.nullAnchor = anchorSelect.value === "p2" ? "p2" : "p1";
+          drawOverlay();
+        });
+        anchorRow.appendChild(anchorSelect);
+        card.appendChild(anchorRow);
+      }
+
+      var hiddenRow = createElement("div", "hidden-mode-row");
+      var hiddenLabel = createElement("label", "hidden-mode-label");
+      hiddenLabel.appendChild(createElement("span", "", t("whenHiddenLabel")));
+      var hiddenSelect = createElement("select", "when-hidden-select");
+      [["skip", t("hiddenSkip")], ["hold", t("hiddenHold")], ["interpolate", t("hiddenInterpolate")]].forEach(function (pair) {
+        var option = createElement("option", "", pair[1]);
+        option.value = pair[0];
+        hiddenSelect.appendChild(option);
+      });
+      hiddenSelect.value = group.whenHidden || "skip";
+      hiddenSelect.disabled = busy;
+      hiddenSelect.addEventListener("click", function (event) { event.stopPropagation(); });
+      hiddenSelect.addEventListener("change", function () {
+        group.whenHidden = hiddenSelect.value;
+        updatePointDisplay();
+        updateButtons();
+        drawOverlay();
+      });
+      hiddenLabel.appendChild(hiddenSelect);
+      hiddenRow.appendChild(hiddenLabel);
+
+      var opacityLabel = createElement("label", "opacity-key-label");
+      opacityLabel.title = t("opacityKeysTitle");
+      var opacityBox = createElement("input");
+      opacityBox.type = "checkbox";
+      opacityBox.checked = !!group.writeOpacity;
+      opacityBox.disabled = busy;
+      opacityBox.setAttribute("aria-label", t("opacityKeysTitle"));
+      opacityBox.addEventListener("change", function () { group.writeOpacity = opacityBox.checked; });
+      opacityLabel.appendChild(opacityBox);
+      opacityLabel.appendChild(createElement("span", "", t("writeOpacityShort")));
+      hiddenRow.appendChild(opacityLabel);
+      card.appendChild(hiddenRow);
+
+      var twoPointIds = group.mode === "twoPoint" ? effectiveTwoPointIds(group, members) : null;
 
       var diagMap = window.AIPT_Multi.collectMemberDiagnostics ? window.AIPT_Multi.collectMemberDiagnostics(
         group, state.points,
@@ -761,6 +858,29 @@
         memberRow.appendChild(memberColorInput);
         memberRow.appendChild(info);
         memberRow.appendChild(diagWrap);
+        if (group.mode === "twoPoint" && twoPointIds) {
+          var roleWrap = createElement("span", "member-roles");
+          roleWrap.addEventListener("click", function (event) { event.stopPropagation(); });
+          var role1 = createActionButton("P1", "member-role" + (twoPointIds.p1Id === point.id ? " is-active" : ""), function () {
+            if (point.id === group.point1Id) return;
+            if (point.id === group.point2Id) group.point2Id = group.point1Id;
+            group.point1Id = point.id;
+            updatePointDisplay();
+            drawOverlay();
+          }, t("setPoint1Title"));
+          role1.disabled = busy;
+          var role2 = createActionButton("P2", "member-role" + (twoPointIds.p2Id === point.id ? " is-active" : ""), function () {
+            if (point.id === group.point2Id) return;
+            if (point.id === group.point1Id) group.point1Id = group.point2Id;
+            group.point2Id = point.id;
+            updatePointDisplay();
+            drawOverlay();
+          }, t("setPoint2Title"));
+          role2.disabled = busy;
+          roleWrap.appendChild(role1);
+          roleWrap.appendChild(role2);
+          memberRow.appendChild(roleWrap);
+        }
         memberRow.appendChild(resultLabel);
         memberRow.appendChild(jumpButton);
         memberRow.appendChild(rowAdjustButton);
@@ -813,6 +933,7 @@
     elements.addPointModeButton.disabled = busy;
     elements.adjustModeButton.disabled = busy || !state.points.length;
     if (typeof updatePartialButtons === "function") updatePartialButtons();
+    if (typeof updateSmoothButtons === "function") updateSmoothButtons();
   }
 
   function updatePartialButtons() {
@@ -857,7 +978,8 @@
       elements.pointModeHint.textContent = t("adjustPointHint", {name: adjustGroup.name, anchorFrame: adjustPoint.frame, frame: state.currentFrame});
       elements.pointModeHint.classList.toggle("is-adjusting", true);
     } else if (targetGroup) {
-      elements.pointModeHint.textContent = t("addTargetHint", {name: targetGroup.name, frame: state.currentFrame});
+      var targetKey = (!targetGroup.mode || targetGroup.mode === "chain") ? "addTargetHint" : "addTargetMultiHint";
+      elements.pointModeHint.textContent = t(targetKey, {name: targetGroup.name, frame: state.currentFrame});
       elements.pointModeHint.classList.toggle("is-adjusting", false);
     } else {
       elements.pointModeHint.textContent = t("addModeHint");
@@ -943,6 +1065,10 @@
     elements.clearPointButton.disabled = running || updating || !activeGroup();
     elements.trackButton.disabled = !trackableCount || !ready || updating;
     if (typeof updatePartialButtons === "function") updatePartialButtons();
+    if (typeof updateSmoothButtons === "function") updateSmoothButtons();
+    (elements.qualityButtons || []).forEach(function (button) { button.disabled = running || updating; });
+    if (elements.nullOffsetX) elements.nullOffsetX.disabled = running || updating;
+    if (elements.nullOffsetY) elements.nullOffsetY.disabled = running || updating;
     var directionKeys = {
       backward: "trackBackward",
       forward: "trackForward",
@@ -1185,7 +1311,7 @@
     }
   }
 
-  function drawQueryCrosshair(x, y, color, cross, width) {
+  function drawQueryCrosshair(x, y, color, cross, width, tag) {
     var context = elements.overlay.getContext("2d");
     context.globalAlpha = 1;
     drawCircle(x, y, color, Math.max(4, width / 190));
@@ -1197,6 +1323,14 @@
     context.lineWidth = Math.max(1.5, width / 600);
     context.strokeStyle = "rgba(255,255,255,0.9)";
     context.stroke();
+    if (tag) {
+      context.font = "bold " + Math.max(11, Math.round(width / 85)) + "px Segoe UI, Arial, sans-serif";
+      context.fillStyle = "#ffffff";
+      context.strokeStyle = "rgba(0,0,0,0.85)";
+      context.lineWidth = Math.max(2, width / 700);
+      context.strokeText(tag, x + cross * 0.8, y - cross * 0.8);
+      context.fillText(tag, x + cross * 0.8, y - cross * 0.8);
+    }
   }
 
   function drawOverlay() {
@@ -1222,7 +1356,7 @@
       var label = String(group.number || (groupIndex + 1));
       var members = pointsForGroup(group.id);
 
-      if (group.mode !== "transform") {
+      if (!group.mode || group.mode === "chain") {
         var chainResult = window.AIPT_Multi.buildGroupResult(group, state.points);
         var chainColors = null;
         if (chainResult) {
@@ -1264,7 +1398,9 @@
           transformPositions.push([point.x, point.y]);
         }
         if (!point.result || state.currentFrame === point.frame) {
-          drawQueryCrosshair(point.x, point.y, point.color || group.color, cross, width);
+          var roleTag = "";
+          if (group.mode === "twoPoint") roleTag = point.id === group.point2Id && point.id !== group.point1Id ? "P2" : "P1";
+          drawQueryCrosshair(point.x, point.y, point.color || group.color, cross, width, roleTag);
         }
       });
       if (transformPositions.length >= 2) {
@@ -1291,7 +1427,13 @@
   }
 
   function clearResult() {
-    state.groups.forEach(function (group) { group.manualPositions = {}; group.customTrack = null; group.partialBackup = null; });
+    state.groups.forEach(function (group) {
+      group.manualPositions = {};
+      group.customTrack = null;
+      group.partialBackup = null;
+      group.smoothedResult = null;
+      group.smoothHistory = [];
+    });
     state.points.forEach(function (point) {
       point.result = null;
       point.manualFrames = {};
@@ -1828,6 +1970,24 @@
     return args;
   }
 
+  function estimateBatchFrames(batch) {
+    var start = Number(batch.trimStart !== undefined ? batch.trimStart : minFrame()) || 0;
+    var end = Number(batch.trimEnd !== undefined ? batch.trimEnd : maxFrame() + 1) || (start + 1);
+    if (end <= start) end = start + 1;
+    var frame = Math.min(end - 1, Math.max(start, Math.round(Number(batch.frame) || 0)));
+    var dir = batch.direction || state.direction;
+    if (dir === "forward") return Math.max(1, end - frame);
+    if (dir === "backward") return Math.max(1, frame + 1 - start);
+    return Math.max(1, end - start);
+  }
+
+  function formatEtaTime(seconds) {
+    seconds = Math.max(1, Math.round(Number(seconds) || 0));
+    if (seconds < 60) return seconds + " " + t("etaUnitSec");
+    var m = Math.floor(seconds / 60), s = seconds % 60;
+    return m + " " + t("etaUnitMin") + (s ? " " + s + " " + t("etaUnitSec") : "");
+  }
+
   function runTracking(pointIds, partialOptions) {
     if (state.updateProcess || state.previewProcess || state.probeProcess) return;
     if (state.process) {
@@ -1870,7 +2030,7 @@
       var partialPoint = selected[0];
       partialAnchor = Math.round(partialOptions.anchorFrame);
       var seedPosition = null;
-      if (partialGroup && partialGroup.mode !== "transform") {
+      if (partialGroup && (!partialGroup.mode || partialGroup.mode === "chain")) {
         partialBaseResult = window.AIPT_Multi.buildGroupResult(partialGroup, state.points);
         partialGroupBaseTrackManual(partialBaseResult, partialManualMap);
         membersForProtection(partialGroup).forEach(function (member) { partialManualMap[member.frame] = true; });
@@ -1901,20 +2061,26 @@
         anchorFrame: partialAnchor,
         partialSide: partialOptions.side
       };
-      if (partialGroup && partialGroup.mode !== "transform") batchItem.targetGroup = partialGroup;
+      if (partialGroup && (!partialGroup.mode || partialGroup.mode === "chain")) batchItem.targetGroup = partialGroup;
+      if (partialGroup) {
+        partialGroup.smoothedResult = null;
+        partialGroup.smoothHistory = [];
+      }
       batches = [batchItem];
     } else {
       state.groups.forEach(function (group) {
-        if (group.mode !== "transform") group.manualPositions = {};
+        if (!group.mode || group.mode === "chain") group.manualPositions = {};
         group.customTrack = null;
         group.partialBackup = null;
+        group.smoothedResult = null;
+        group.smoothHistory = [];
       });
       var batchesByFrame = {};
       var chainGroups = {};
       var chainPointIds = {};
       selected.forEach(function (point) {
         var group = findGroup(point.groupId);
-        if (group && group.mode !== "transform") {
+        if (group && (!group.mode || group.mode === "chain")) {
           if (!chainGroups[group.id]) chainGroups[group.id] = [];
           chainGroups[group.id].push(point);
         }
@@ -1923,7 +2089,7 @@
       Object.keys(chainGroups).forEach(function (groupId) {
         var group = findGroup(groupId);
         var groupPoints = chainGroups[groupId];
-        if (groupPoints.length < 2 || group.mode !== "chain") return;
+        if (groupPoints.length < 2 || (group.mode || "chain") !== "chain") return;
         var segments = window.AIPT_Multi.buildChainSegments(group, state.points, minFrame(), maxFrame());
         segments.forEach(function (segment) {
           chainPointIds[segment.point.id] = true;
@@ -1951,6 +2117,9 @@
     selected.forEach(function (point) { uniqueGroups[point.groupId] = true; });
     var objectCount = Object.keys(uniqueGroups).length;
     var completedPoints = 0;
+    var totalEstimatedFrames = batches.reduce(function (sum, item) { return sum + estimateBatchFrames(item); }, 0);
+    var completedEstimatedFrames = 0;
+    var etaTracker = window.AIPT_Multi && window.AIPT_Multi.createEtaTracker ? window.AIPT_Multi.createEtaTracker() : null;
 
     if (!elements.video.paused) elements.video.pause();
     state.adjustPointId = partialMode ? selected[0].id : null;
@@ -1972,7 +2141,7 @@
       var batch = batches[batchIndex];
       var outputPath = api.path.join(outputDir, "track-" + Date.now() + "-" + batchIndex + ".json");
       var args = trackingArguments(scriptPath, outputPath, batch);
-      setProgress((batchIndex / batches.length) * 100, true, true);
+      setProgress((batchIndex / batches.length) * 100, true, true, "");
       if (batch.isChain) setMessage("chainSegmentProgress", "", {current: batchIndex + 1, total: batches.length});
       else setMessage("trackingGroup", "", {current: batchIndex + 1, total: batches.length, count: batch.points.length});
 
@@ -2013,14 +2182,19 @@
           var event;
           try { event = JSON.parse(line); } catch (error) { return; }
           if (event.type === "video") {
-            setProgress(0, true, true);
+            setProgress(0, true, true, "");
             setMessage("videoPrepared");
           } else if (event.type === "stage") {
-            setProgress((batchIndex / batches.length) * 100, true, event.stage === "initializing");
+            setProgress((batchIndex / batches.length) * 100, true, event.stage === "initializing", "");
             setRawMessage(event.message);
           } else if (event.type === "progress") {
             var overall = ((batchIndex + (Number(event.percent) || 0) / 100) / batches.length) * 100;
-            setProgress(overall, true);
+            var batchEst = estimateBatchFrames(batch);
+            var doneEst = completedEstimatedFrames + Math.min(batchEst, Number(event.current) || 0);
+            var fraction = totalEstimatedFrames > 0 ? doneEst / totalEstimatedFrames : overall / 100;
+            var etaSec = window.AIPT_Multi && window.AIPT_Multi.updateEtaTracker ? window.AIPT_Multi.updateEtaTracker(etaTracker, fraction, Date.now()) : null;
+            var etaText = fraction > 0.002 ? (etaSec === null ? t("etaEstimating") : t("etaRemaining", {time: formatEtaTime(etaSec)})) : "";
+            setProgress(overall, true, false, etaText);
             setMessage("progress", "", {
               direction: t(event.direction === "backward" ? "directionBackward" : "directionForward"),
               frame: event.frame, current: event.current, total: event.total
@@ -2107,6 +2281,7 @@
             }
           }
           completedPoints += batch.points.length;
+          completedEstimatedFrames += estimateBatchFrames(batch);
           updateButtons();
           drawOverlay();
         } catch (error) {
@@ -2116,7 +2291,7 @@
         if (batchIndex + 1 < batches.length) {
           setTimeout(function () { runBatch(batchIndex + 1); }, 40);
         } else {
-          setProgress(100, true);
+          setProgress(100, true, false, "");
           if (partialMode) {
             setMessage("partialTrackComplete", "success");
           } else {
@@ -2138,7 +2313,7 @@
     if (!point || (side !== "forward" && side !== "backward")) return;
     var group = findGroup(point.groupId);
     var options = {pointId: point.id, anchorFrame: state.currentFrame, side: side};
-    if (group && group.mode !== "transform") {
+    if (group && (!group.mode || group.mode === "chain")) {
       var enabledCount = pointsForGroup(group.id).filter(function (p) { return p.enabled; }).length;
       if (enabledCount > 1 || group.customTrack) options.groupId = group.id;
     }
@@ -2178,20 +2353,86 @@
     return pointsForGroup(group.id).filter(function (point) { return point.enabled; });
   }
 
+  function applySmoothToGroups() {
+    if (state.process || state.updateProcess) return;
+    var opts = readSmoothOptions();
+    if (!opts.position && !opts.rotation && !opts.scale) {
+      opts.position = true;
+      if (elements.smoothPosition) elements.smoothPosition.checked = true;
+    }
+    var groups = state.groups.filter(function (group) {
+      return group.enabled && !!window.AIPT_Multi.buildGroupResult(group, state.points);
+    });
+    if (!groups.length) {
+      setMessage("smoothNoResults", "error");
+      return;
+    }
+    var count = 0;
+    groups.forEach(function (group) {
+      if (window.AIPT_Multi.smoothGroupTrack(group, state.points, opts)) count++;
+    });
+    if (count) {
+      updatePointDisplay();
+      updateSmoothButtons();
+      drawOverlay();
+      setMessage("smoothDone", "success", {count: count});
+    }
+  }
+
+  function undoSmoothForGroups() {
+    if (state.process || state.updateProcess) return;
+    var count = 0;
+    state.groups.forEach(function (group) {
+      if (window.AIPT_Multi.undoSmoothGroup(group)) count++;
+    });
+    if (count) {
+      updatePointDisplay();
+      updateSmoothButtons();
+      drawOverlay();
+      setMessage("smoothUndone", "success", {count: count});
+    }
+  }
+
+  function readSmoothOptions() {
+    return {
+      radius: elements.smoothRadius ? Math.min(30, Math.max(1, Number(elements.smoothRadius.value) || 5)) : 5,
+      position: elements.smoothPosition ? !!elements.smoothPosition.checked : true,
+      rotation: elements.smoothRotation ? !!elements.smoothRotation.checked : false,
+      scale: elements.smoothScale ? !!elements.smoothScale.checked : false,
+      includeStart: elements.smoothIncludeStart ? !!elements.smoothIncludeStart.checked : false
+    };
+  }
+
+  function updateSmoothButtons() {
+    if (!elements.smoothApplyButton || !elements.smoothUndoButton) return;
+    var busy = !!(state.process || state.updateProcess);
+    var hasResults = state.groups.some(function (group) {
+      return group.enabled && !!window.AIPT_Multi.buildGroupResult(group, state.points);
+    });
+    elements.smoothApplyButton.disabled = busy || !hasResults;
+    elements.smoothUndoButton.disabled = busy || !state.groups.some(function (group) {
+      return group.smoothHistory && group.smoothHistory.length;
+    });
+  }
+
   function applyToNull() {
     if (state.process || state.updateProcess || !state.context) return;
+    var offsetX = readOffsetValue(elements.nullOffsetX);
+    var offsetY = readOffsetValue(elements.nullOffsetY);
     var items = [];
     state.groups.forEach(function (group) {
       if (!group.enabled) return;
       var result = window.AIPT_Multi.buildGroupResult(group, state.points);
       if (result) {
         var transformOptions = group.transform || {position: true};
-        var props = group.mode === "transform" ? {
+        var props = group.mode === "transform" || group.mode === "twoPoint" ? {
           position: transformOptions.position !== false,
           rotation: !!transformOptions.rotation,
           scale: !!transformOptions.scale
         } : {position: true, rotation: false, scale: false};
-        items.push({name: group.name, label: group.label, result: result, props: props});
+        props.hiddenMode = group.whenHidden || "skip";
+        props.opacity = !!group.writeOpacity;
+        items.push({name: group.name, label: group.label, result: result, props: props, offsetX: offsetX, offsetY: offsetY});
       }
     });
     if (!items.length) {
@@ -2216,12 +2457,37 @@
     });
   }
 
+  function readOffsetValue(element) {
+    if (!element || element.value === "" || element.value === undefined) return 0;
+    var value = Number(String(element.value).replace(",", "."));
+    return isFinite(value) ? value : 0;
+  }
+
+  function syncQualityButtons() {
+    var current = elements.resolution && elements.resolution.value === "256" ? "256" : "512";
+    var buttons = elements.qualityButtons || [];
+    for (var i = 0; i < buttons.length; i++) {
+      var active = buttons[i].getAttribute("data-quality") === current;
+      buttons[i].classList.toggle("is-active", active);
+      buttons[i].setAttribute("aria-pressed", active ? "true" : "false");
+    }
+  }
+
+  function setQuality(value) {
+    value = value === "256" ? "256" : "512";
+    if (elements.resolution) elements.resolution.value = value;
+    localStorage.setItem("aipt.resolution", value);
+    syncQualityButtons();
+  }
+
   function loadSettings() {
     elements.pythonPath.value = localStorage.getItem("aipt.pythonPath") || "";
     elements.checkpointPath.value = localStorage.getItem("aipt.checkpointPath") || "";
     elements.ffmpegPath.value = localStorage.getItem("aipt.ffmpegPath") || "";
-    elements.resolution.value = localStorage.getItem("aipt.resolution") || "512";
+    var savedResolution = localStorage.getItem("aipt.resolution");
+    elements.resolution.value = savedResolution === "256" ? "256" : "512";
     elements.device.value = localStorage.getItem("aipt.device") || "auto";
+    syncQualityButtons();
   }
 
   function saveSettings() {
@@ -2257,8 +2523,9 @@
 
   function buildInlineReopenHostCall() {
     /* Self-contained: runs against the pre-update JSX engine and still reopens the updated panel. */
-    var reopenCode = 'var m=app.findMenuCommandId("AI Point Tracker");if(m>0){app.executeCommand(m);}';
-    return '(function(){var m=app.findMenuCommandId("AI Point Tracker");if(!m){return "no-menu";}' +
+    var menuLookup = 'app.findMenuCommandId("OpenTrack")||app.findMenuCommandId("AI Point Tracker")';
+    var reopenCode = 'var m=' + menuLookup + ';if(m>0){app.executeCommand(m);}';
+    return '(function(){var m=' + menuLookup + ';if(!m){return "no-menu";}' +
       'app.scheduleTask(' + JSON.stringify(reopenCode) + ',1800,false);return "scheduled";})()';
   }
 
@@ -2512,6 +2779,17 @@
     });
     elements.applyButton.addEventListener("click", applyToNull);
     elements.saveSettingsButton.addEventListener("click", saveSettings);
+    (elements.qualityButtons || []).forEach(function (button) {
+      button.addEventListener("click", function () {
+        if (!state.process && !state.updateProcess) setQuality(button.getAttribute("data-quality"));
+      });
+    });
+    if (elements.resolution) elements.resolution.addEventListener("change", syncQualityButtons);
+    if (elements.smoothApplyButton) elements.smoothApplyButton.addEventListener("click", applySmoothToGroups);
+    if (elements.smoothUndoButton) elements.smoothUndoButton.addEventListener("click", undoSmoothForGroups);
+    if (elements.smoothRadius) elements.smoothRadius.addEventListener("input", function () {
+      if (elements.smoothRadiusLabel) elements.smoothRadiusLabel.textContent = elements.smoothRadius.value;
+    });
 
     elements.playButton.addEventListener("click", function () {
       if (elements.video.paused) {
@@ -2604,9 +2882,12 @@
       "progressBar", "progressLabel", "pythonPath", "checkpointPath", "ffmpegPath", "resolution",
       "device", "saveSettingsButton", "versionLabel", "updateButtonLabel", "updateChannelHint",
       "rollbackDetails", "rollbackVersion", "rollbackButton", "whatsNewButton",
-      "partialTrackPanel", "partialBackwardButton", "partialForwardButton", "undoPartialButton"
+      "partialTrackPanel", "partialBackwardButton", "partialForwardButton", "undoPartialButton",
+      "nullOffsetX", "nullOffsetY", "smoothRadius", "smoothRadiusLabel", "smoothPosition",
+      "smoothRotation", "smoothScale", "smoothIncludeStart", "smoothApplyButton", "smoothUndoButton"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
+    elements.qualityButtons = Array.prototype.slice.call(document.querySelectorAll("[data-quality]"));
     elements.updateChannelButtons = Array.prototype.slice.call(
       document.querySelectorAll("[data-update-channel]")
     );

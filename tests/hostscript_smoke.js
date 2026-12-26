@@ -35,7 +35,8 @@ function CompItem(name) {
       const position = new PositionProperty();
       const rotation = new PositionProperty();
       const scale = new PositionProperty();
-      const props = {Position: position, Rotation: rotation, Scale: scale};
+      const opacity = new PositionProperty();
+      const props = {Position: position, Rotation: rotation, Scale: scale, Opacity: opacity};
       createdNull = {
         name: "",
         label: 0,
@@ -43,6 +44,7 @@ function CompItem(name) {
         selected: false,
         rotation,
         scale,
+        opacity,
         property: function (group) {
           assert.strictEqual(group, "Transform");
           return {property: function (propertyName) {
@@ -119,7 +121,11 @@ const context = {
     endUndoGroup: function () { this.undoGroupOpen = false; },
     executedCommands: [],
     scheduledTasks: [],
-    findMenuCommandId: function (name) { return name === "AI Point Tracker" ? 918273 : 0; },
+    findMenuCommandId: function (name) {
+      if (name === "OpenTrack") return 918273;
+      if (name === "AI Point Tracker") return 918274;
+      return 0;
+    },
     executeCommand: function (id) { this.executedCommands.push(id); },
     scheduleTask: function (code, delay, repeat) {
       this.scheduledTasks.push({code: code, delay: delay, repeat: repeat});
@@ -221,7 +227,12 @@ assert.strictEqual(context.app.scheduledTasks.length, 1);
 assert.strictEqual(context.app.scheduledTasks[0].delay, 1500);
 assert.strictEqual(context.app.scheduledTasks[0].repeat, false);
 vm.runInContext(context.app.scheduledTasks[0].code, context);
-assert.deepStrictEqual(context.app.executedCommands, [918273], "Scheduled reopen must execute the panel menu command");
+assert.deepStrictEqual(context.app.executedCommands, [918273], "Scheduled reopen must execute the new brand menu command");
+vm.runInContext('app.findMenuCommandId = function (name) { return name === "AI Point Tracker" ? 918274 : 0; };', context);
+const legacyReopen = JSON.parse(vm.runInContext("AIPT_schedulePanelReopen(1500)", context));
+assert.strictEqual(legacyReopen.ok, true, "Reopen must fall back to the pre-rename menu label in a running AE session");
+vm.runInContext(context.app.scheduledTasks[context.app.scheduledTasks.length - 1].code, context);
+assert.deepStrictEqual(context.app.executedCommands, [918273, 918274], "Fallback must execute the legacy AI Point Tracker menu command");
 
 
 /* Transform group item writes Rotation and Scale keyframes when requested. */

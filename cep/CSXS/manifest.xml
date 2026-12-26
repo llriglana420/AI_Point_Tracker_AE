@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ExtensionManifest Version="7.0"
                    ExtensionBundleId="com.aipointtracker.panel"
-                   ExtensionBundleVersion="1.0.10"
-                   ExtensionBundleName="AI Point Tracker"
+                   ExtensionBundleVersion="1.0.11a"
+                   ExtensionBundleName="OpenTrack"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.aipointtracker.panel.ui" Version="1.0.10" />
+    <Extension Id="com.aipointtracker.panel.ui" Version="1.0.11a" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>
@@ -35,7 +35,7 @@
         </Lifecycle>
         <UI>
           <Type>Panel</Type>
-          <Menu>AI Point Tracker</Menu>
+          <Menu>OpenTrack</Menu>
           <Geometry>
             <Size>
               <Width>440</Width>

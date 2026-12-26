@@ -4,6 +4,28 @@
 
 ## Русский
 
+### [1.0.11a] — 2026-12-26 (Beta)
+
+Первая бета с новым именем **OpenTrack (by anikmua)**: блок ежедневного паритета (Блок A из плана развития), полное оформление лицензий и открытия модели.
+
+#### Новое
+
+- **Бренд OpenTrack by anikmua:** новое имя в шапке, меню After Effects (`Window → Extensions → OpenTrack`) и архивах установщика. Технический ID расширения `com.aipointtracker.panel`, папки установки/окружения и ключи настроек сохранены — обновления и настройки не сбрасываются. После перезапуска After Effects в меню отображается новое имя.
+- **A1. Режим «Две точки (P1 + P2)»:** Position по P1 (или P2 — переключатель «Позиция Null от»), Rotation и Scale по вектору P1→P2 относительно опорного кадра с плавной развёрткой угла за 180°, кнопки ролей P1/P2 у точек и галочки записи свойств. Точки одного кадра считаются одним пакетом. Кнопка **«+ Точка»** в двухточечном объекте теперь ставит вторую независимую точку на том же кадре (в «Цепочке» она по-прежнему переносит опору кадра).
+- **A2. Панель «Сгладить трек»:** окно сглаживания, галочки Position/Rotation/Scale, сглаживание первых кадров, защита ручных правок и опор и отмена сглаживания. Применяется к превью сразу и записывается через «Создать Null».
+- **A3. Режимы «Если скрыта» и Opacity:** «Пропускать», «Держать позицию» или «Интерполировать» — заполняются **Position, Rotation и Scale** (углы интерполируются по кратчайшему пути). Галочка «Ключи Opacity» пишет покадровые ключи 100/0 на Null для выражений и скриптов (прозрачность дочерних слоёв сама не меняется).
+- **A4. Смещение Null (Offset X/Y)** в пикселях композиции при создании Null.
+- **A5. ETA в прогрессе:** оценка оставшегося времени рядом с процентом; во время инициализации модели показываются только понятные этапы.
+- **A6. Профиль модели:** быстрые пресеты «Быстро · 256» / «Точно · 512» над направлением трека, сохраняются сразу и синхронизированы с настройками движка.
+- **Лицензии и источники:** `LICENSE` (MIT для кода панели), `THIRD_PARTY_NOTICES.md` и полные тексты Apache-2.0, MIT, BSD в папке `licenses/` (в репозитории, внутри панели и в архиве установки). Веса TAPNext++ загружаются напрямую с официальных серверов Google DeepMind.
+
+#### Известные проблемы и экспериментальные функции
+
+- ⚠️ **Возможны баги интерфейса и поведения:** локально пройдены 19 JS smoke-тестов и 45 Python-тестов; полная ручная проверка всех функций на удалённой рабочей станции ещё не завершена. В канале Main доступен откат на 1.0.10.
+- **Трек может подрагивать в первых 1–2 кадрах** («разогрев» модели) — для явного контроля есть Smooth Track с опцией сглаживания первых кадров; автоматический скрытый прогрев не включён.
+- **«Маркеры 3+ (экспериментально)»:** экспериментальный режим с позицией по центру группы и оценкой по нескольким одновременным маркерам; чувствителен к перспективе и скольжению. Основной инструмент поворота/масштаба — «Две точки (P1 + P2)».
+- Суффикс после диапазона (`rgba_[00001-00376]_.png`), прекомпозиции и EXR Linear → BT.709 без проектного ACES/OCIO — прежние ограничения.
+
 ### [1.0.10] — 2026-12-26
 
 Первый стабильный выпуск ветки 1.0.10 для канала **Main**: объединяет все функции линейки 1.0.9c–1.0.10b с новой адаптивной двухколоночной раскладкой.
@@ -280,6 +302,28 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.11a] — 2026-12-26 (Beta)
+
+First beta under the new **OpenTrack (by anikmua)** brand: daily-workflow feature set (Block A of the roadmap) and complete license/provenance files.
+
+#### New
+
+- **OpenTrack by anikmua branding:** new name in the panel header, After Effects menu (`Window → Extensions → OpenTrack`), and installer archives. Technical extension ID `com.aipointtracker.panel`, runtime paths, and settings keys are unchanged so updates and settings keep working. Restart After Effects once to see the new menu label.
+- **A1. Two points (P1 + P2) mode:** Position from P1 (or P2), Rotation and Scale from vector P1→P2 with angle unwrapping past 180°, P1/P2 role buttons, and property write checkboxes. Same-frame points run in one batch. **+ Point** adds an independent second point at the same frame in Two-point mode (Temporal chain still repositions its frame anchor).
+- **A2. Smooth Track panel:** adjustable window, Position/Rotation/Scale checkboxes, optional leading-frame smoothing, manual-edit/anchor protection, and Undo. Visible immediately on preview; written via Create Nulls.
+- **A3. When Hidden and Opacity:** Skip, Hold last position, or Interpolate fill **Position, Rotation, and Scale** (shortest-path angle interpolation). Optional per-frame Opacity keys (100/0) on the Null for expressions and scripts (child layer opacity itself is not changed).
+- **A4. Null offset (X/Y)** in composition pixels when creating Nulls.
+- **A5. ETA in progress:** estimated time remaining next to percent; clear initialization stages while the model warms up.
+- **A6. Model profile presets:** Fast · 256 / Accurate · 512 quick switch above tracking direction, persisted immediately and synced with Engine settings.
+- **Licensing and sources:** `LICENSE` (MIT for panel code), `THIRD_PARTY_NOTICES.md`, and full Apache-2.0/MIT/BSD texts in `licenses/`. TAPNext++ weights are downloaded directly from official Google DeepMind servers.
+
+#### Known issues and experimental features
+
+- ⚠️ **Possible UI and behavior bugs:** verified locally with 19 JS smoke suites and 45 Python tests; full manual verification on remote workstations is still pending. Rollback to 1.0.10 is available on Main.
+- **First 1–2 frames may jitter** (model warm-up) — use Smooth Track with leading-frame smoothing; no hidden automatic pre-roll is enabled.
+- **Markers 3+ (experimental)** remains available for redundancy with 3–4 markers; Two points (P1 + P2) is the recommended Rotation/Scale mode.
+- Sequence range suffixes, precomps, and EXR Linear → BT.709 without project ACES/OCIO remain known limitations.
 
 ### [1.0.10] — 2026-12-26
 

@@ -127,7 +127,8 @@
       copy.tracks = [{
         point: 0,
         positions: group.customTrack.tracks[0].positions.map(function (p) { return p ? [p[0], p[1]] : p; }),
-        occluded: group.customTrack.tracks[0].occluded.slice()
+        occluded: group.customTrack.tracks[0].occluded.slice(),
+        manual: group.customTrack.tracks[0].manual ? group.customTrack.tracks[0].manual.slice() : group.customTrack.tracks[0].positions.map(function () { return false; })
       }];
       return applyGroupManualOverrides(group, copy);
     }
@@ -464,7 +465,7 @@
       }
     }
 
-    if (group.mode !== "transform") {
+    if (!group.mode || group.mode === "chain") {
       /* Count from the exact effective chain track shown on preview (includes customTrack after partial retrack). */
       var chain = buildChainResult(group, allPoints);
       if (chain) {
@@ -495,8 +496,358 @@
     return out;
   }
 
+  function cloneGroupResult(result) {
+    if (!result) return null;
+    var copy = {};
+    for (var key in result) {
+      if (Object.prototype.hasOwnProperty.call(result, key)) copy[key] = result[key];
+    }
+    var track = result.tracks && result.tracks[0] ? result.tracks[0] : {positions: [], occluded: [], manual: []};
+    copy.tracks = [{
+      point: track.point || 0,
+      positions: (track.positions || []).map(function (p) { return p ? [Number(p[0]), Number(p[1])] : p; }),
+      occluded: (track.occluded || []).slice(),
+      manual: (track.manual || []).slice()
+    }];
+    copy.rotation = (result.rotation || []).slice();
+    copy.scale = (result.scale || []).map(function (s) { return s ? [Number(s[0]), Number(s[1])] : s; });
+    return copy;
+  }
+
+  function samplePointAt(point, absFrame) {
+    var idx = positionIndex(point.result, absFrame);
+    var track = point.result && point.result.tracks ? point.result.tracks[0] : null;
+    var occ = !track || !track.occluded ? false : !!track.occluded[idx];
+    if (idx >= 0 && track.positions[idx] && !occ) {
+      return {pos: [Number(track.positions[idx][0]), Number(track.positions[idx][1])], valid: true};
+    }
+    return {pos: [Number(point.x), Number(point.y)], valid: false};
+  }
+
+  /* Two-point mode (analog of Use Point 2): position from P1 (or P2), rotation from vector P2-P1 relative to reference. */
+  function buildTwoPointResult(group, allPoints) {
+    var members = enabledMembers(group, allPoints).filter(function (point) {
+      return point.result && point.result.tracks && point.result.tracks[0] &&
+        point.result.tracks[0].positions && point.result.tracks[0].positions.length;
+    });
+    if (!members.length) return null;
+
+    var p1 = null;
+    var p2 = null;
+    for (var i = 0; i < members.length; i++) {
+      if (members[i].id === group.point1Id) { p1 = members[i]; break; }
+    }
+    if (!p1) p1 = members[0];
+    for (i = 0; i < members.length; i++) {
+      if (members[i].id === group.point2Id && members[i] !== p1) { p2 = members[i]; break; }
+    }
+    if (!p2) {
+      for (i = 0; i < members.length; i++) if (members[i] !== p1) { p2 = members[i]; break; }
+    }
+
+    var start = Number(p1.result.start_frame) || 0;
+    var end = start + p1.result.tracks[0].positions.length;
+    for (i = 0; i < members.length; i++) {
+      var s = Number(members[i].result.start_frame) || 0;
+      var e = s + members[i].result.tracks[0].positions.length;
+      if (s < start) start = s;
+      if (e > end) end = e;
+    }
+
+    var length = end - start;
+    var positions = new Array(length);
+    var occluded = new Array(length);
+    var manual = new Array(length);
+    var rotation = new Array(length);
+    var scale = new Array(length);
+
+    var refFrame = typeof group.referenceFrame === "number" ? Math.round(group.referenceFrame) : p1.frame;
+    if (refFrame < start) refFrame = start;
+    if (refFrame >= end) refFrame = end - 1;
+    var anchorKey = group.nullAnchor === "p2" && p2 ? "p2" : "p1";
+
+    var ref1 = samplePointAt(p1, refFrame).pos;
+    var ref2 = p2 ? samplePointAt(p2, refFrame).pos : null;
+    var refAngle = 0;
+    var refDist = 0;
+    if (p2 && ref2) {
+      var rvx = ref2[0] - ref1[0], rvy = ref2[1] - ref1[1];
+      refAngle = Math.atan2(rvy, rvx);
+      refDist = Math.sqrt(rvx * rvx + rvy * rvy);
+    }
+
+    var prevDeg = null;
+    for (var off = 0; off < length; off++) {
+      var abs = start + off;
+      var idx1 = abs - (Number(p1.result.start_frame) || 0);
+      var t1 = p1.result.tracks[0];
+      var pos1 = idx1 >= 0 && idx1 < t1.positions.length && t1.positions[idx1] ? t1.positions[idx1] : null;
+      var occ1 = pos1 ? !!t1.occluded[idx1] : true;
+      var pos2 = null, occ2 = true, man2 = false;
+      if (p2) {
+        var idx2 = abs - (Number(p2.result.start_frame) || 0);
+        var t2 = p2.result.tracks[0];
+        pos2 = idx2 >= 0 && idx2 < t2.positions.length && t2.positions[idx2] ? t2.positions[idx2] : null;
+        occ2 = pos2 ? !!t2.occluded[idx2] : true;
+        man2 = !!(p2.manualFrames && p2.manualFrames[abs]);
+      }
+
+      var man1 = !!(p1.manualFrames && p1.manualFrames[abs]);
+      manual[off] = man1 || man2;
+      if (anchorKey === "p2") {
+        positions[off] = pos2 ? [Number(pos2[0]), Number(pos2[1])] : [0, 0];
+        occluded[off] = !pos2 || occ2;
+      } else {
+        positions[off] = pos1 ? [Number(pos1[0]), Number(pos1[1])] : [0, 0];
+        occluded[off] = !pos1 || occ1;
+      }
+
+      rotation[off] = null;
+      scale[off] = null;
+      if (p2 && pos1 && pos2 && !occ1 && !occ2) {
+        var dx = Number(pos2[0]) - Number(pos1[0]);
+        var dy = Number(pos2[1]) - Number(pos1[1]);
+        var rawDeg = (Math.atan2(dy, dx) - refAngle) * 180 / Math.PI;
+        while (rawDeg > 180) rawDeg -= 360;
+        while (rawDeg <= -180) rawDeg += 360;
+        if (prevDeg !== null) {
+          while (rawDeg - prevDeg > 180) rawDeg -= 360;
+          while (rawDeg - prevDeg < -180) rawDeg += 360;
+        }
+        if (abs === refFrame) rawDeg = 0;
+        prevDeg = rawDeg;
+        rotation[off] = rawDeg;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (refDist > 1e-3) scale[off] = [dist / refDist * 100, dist / refDist * 100];
+      }
+    }
+
+    var result = {};
+    for (var key in p1.result) {
+      if (Object.prototype.hasOwnProperty.call(p1.result, key)) result[key] = p1.result[key];
+    }
+    result.start_frame = start;
+    result.frame_count = length;
+    result.tracks = [{point: 0, positions: positions, occluded: occluded, manual: manual}];
+    result.rotation = rotation;
+    result.scale = scale;
+    return result;
+  }
+
+  /* Hidden/occluded frame filling: "skip" (unchanged flags), "hold" (last visible), "interpolate" (linear gap fill).
+     Occlusion flags are preserved so diagnostics and Opacity keys still know which frames were hidden. */
+  function applyWhenHidden(result, mode) {
+    if (!result) return result;
+    if (mode !== "hold" && mode !== "interpolate") return result;
+    var copy = cloneGroupResult(result);
+    var positions = copy.tracks[0].positions;
+    var occluded = copy.tracks[0].occluded;
+    var n = positions.length;
+    var visible = [];
+    for (var i = 0; i < n; i++) if (!occluded[i] && positions[i]) visible.push(i);
+    if (!visible.length) return result;
+
+    for (i = 0; i < n; i++) {
+      if (!occluded[i] && positions[i]) continue;
+      var before = -1, after = -1;
+      for (var v = 0; v < visible.length; v++) {
+        if (visible[v] < i) before = visible[v];
+        if (visible[v] > i) { after = visible[v]; break; }
+      }
+      if (mode === "hold") {
+        var refIdx = before >= 0 ? before : visible[0];
+        positions[i] = [positions[refIdx][0], positions[refIdx][1]];
+      } else {
+        if (before >= 0 && after >= 0) {
+          var t = (i - before) / (after - before);
+          positions[i] = [
+            positions[before][0] + (positions[after][0] - positions[before][0]) * t,
+            positions[before][1] + (positions[after][1] - positions[before][1]) * t
+          ];
+        } else {
+          var fallbackIdx = before >= 0 ? before : after;
+          positions[i] = [positions[fallbackIdx][0], positions[fallbackIdx][1]];
+        }
+      }
+    }
+    function fillChannel(arr, interpolate, isVector) {
+      if (!arr || arr.length !== n) return;
+      var present = [];
+      function hasVal(i) {
+        if (!arr[i]) return false;
+        return isVector ? true : (arr[i] !== null && arr[i] !== undefined && isFinite(Number(arr[i])));
+      }
+      for (var v = 0; v < n; v++) if (hasVal(v)) present.push(v);
+      if (!present.length) return;
+      for (var i = 0; i < n; i++) {
+        if (hasVal(i)) continue;
+        var before = -1, after = -1;
+        for (var k = 0; k < present.length; k++) {
+          if (present[k] < i) before = present[k];
+          if (present[k] > i) { after = present[k]; break; }
+        }
+        if (!interpolate || (before >= 0 && after < 0) || before < 0) {
+          var refIdx = before >= 0 ? before : present[0];
+          arr[i] = isVector ? [arr[refIdx][0], arr[refIdx][1]] : arr[refIdx];
+        } else if (after >= 0) {
+          var t = (i - before) / (after - before);
+          if (isVector) {
+            arr[i] = [
+              Number(arr[before][0]) + (Number(arr[after][0]) - Number(arr[before][0])) * t,
+              Number(arr[before][1]) + (Number(arr[after][1]) - Number(arr[before][1])) * t
+            ];
+          } else {
+            var aAng = Number(arr[before]), bAng = Number(arr[after]);
+            var delta = bAng - aAng;
+            while (delta > 180) delta -= 360;
+            while (delta < -180) delta += 360;
+            arr[i] = aAng + delta * t;
+          }
+        }
+      }
+    }
+    fillChannel(copy.rotation, mode === "interpolate", false);
+    fillChannel(copy.scale, mode === "interpolate", true);
+    return copy;
+  }
+
+  /* Gaussian-weighted symmetric smoothing. Manual edits, chain anchors (marked manual) and optionally the
+     leading radius frames are never moved; they still participate as fixed reference samples in the window. */
+  function smoothTrackResult(result, opts) {
+    if (!result || !result.tracks || !result.tracks[0]) return result;
+    opts = opts || {};
+    var radius = Math.round(Number(opts.radius) || 5);
+    if (radius < 1) radius = 1;
+    if (radius > 60) radius = 60;
+    var sigma = Math.max(0.8, radius / 2);
+    var doPosition = opts.position !== false;
+    var doRotation = !!opts.rotation;
+    var doScale = !!opts.scale;
+    var includeStart = !!opts.includeStart;
+
+    var copy = cloneGroupResult(result);
+    var positions = copy.tracks[0].positions;
+    var occluded = copy.tracks[0].occluded;
+    var manual = copy.tracks[0].manual;
+    var rotation = copy.rotation || [];
+    var scale = copy.scale || [];
+    var n = positions.length;
+
+    var protectedFrames = new Array(n);
+    for (var i = 0; i < n; i++) {
+      protectedFrames[i] = !!manual[i] || (!includeStart && i < radius);
+    }
+
+    function weightsAround(center, hasValue) {
+      var ws = [], total = 0;
+      var from = Math.max(0, center - radius), to = Math.min(n - 1, center + radius);
+      for (var j = from; j <= to; j++) {
+        if (!hasValue(j)) continue;
+        var d = j - center;
+        var w = Math.exp(-(d * d) / (2 * sigma * sigma));
+        ws.push([j, w]);
+        total += w;
+      }
+      return total > 0 ? {ws: ws, total: total} : null;
+    }
+
+    for (i = 0; i < n; i++) {
+      if (doPosition && !protectedFrames[i] && !occluded[i] && positions[i]) {
+        var wpos = weightsAround(i, function (j) { return !occluded[j] && !!positions[j]; });
+        if (wpos) {
+          var sx = 0, sy = 0;
+          for (var k = 0; k < wpos.ws.length; k++) {
+            var idx = wpos.ws[k][0], w = wpos.ws[k][1];
+            sx += positions[idx][0] * w; sy += positions[idx][1] * w;
+          }
+          copy.tracks[0].positions[i] = [sx / wpos.total, sy / wpos.total];
+        }
+      }
+      if (doRotation && rotation.length === n && !protectedFrames[i] && rotation[i] !== null && rotation[i] !== undefined) {
+        var wrot = weightsAround(i, function (j) { return rotation[j] !== null && rotation[j] !== undefined; });
+        if (wrot) {
+          var sr = 0;
+          for (var r = 0; r < wrot.ws.length; r++) sr += Number(rotation[wrot.ws[r][0]]) * wrot.ws[r][1];
+          copy.rotation[i] = sr / wrot.total;
+        }
+      }
+      if (doScale && scale.length === n && !protectedFrames[i] && scale[i]) {
+        var wsc = weightsAround(i, function (j) { return !!scale[j]; });
+        if (wsc) {
+          var ssx = 0, ssy = 0;
+          for (var s = 0; s < wsc.ws.length; s++) {
+            ssx += Number(scale[wsc.ws[s][0]][0]) * wsc.ws[s][1];
+            ssy += Number(scale[wsc.ws[s][0]][1]) * wsc.ws[s][1];
+          }
+          copy.scale[i] = [ssx / wsc.total, ssy / wsc.total];
+        }
+      }
+    }
+    copy.smoothed = true;
+    return copy;
+  }
+
+  function buildBaseGroupResult(group, allPoints) {
+    if (group.mode === "twoPoint") return buildTwoPointResult(group, allPoints);
+    if (group.mode === "transform") return buildTransformResult(group, allPoints);
+    return buildChainResult(group, allPoints);
+  }
+
+  function smoothGroupTrack(group, allPoints, opts) {
+    var base = buildBaseGroupResult(group, allPoints);
+    if (!base) return null;
+    base = applyGroupManualOverrides(group, base);
+    if (!group.smoothHistory) group.smoothHistory = [];
+    group.smoothHistory.push(cloneGroupResult(group.smoothedResult));
+    if (group.smoothHistory.length > 8) group.smoothHistory.shift();
+    group.smoothedResult = smoothTrackResult(base, opts || {});
+    return group.smoothedResult;
+  }
+
+  function undoSmoothGroup(group) {
+    if (!group.smoothHistory || !group.smoothHistory.length) return false;
+    var previous = group.smoothHistory.pop();
+    group.smoothedResult = previous ? cloneGroupResult(previous) : null;
+    return true;
+  }
+
+  /* ETA tracker over a sliding 15-second window of overall progress fractions (0..1).
+     Returns remaining seconds or null while there is not enough measurement data. */
+  function createEtaTracker() {
+    return {samples: []};
+  }
+
+  function updateEtaTracker(tracker, fraction, nowMs) {
+    if (!tracker) return null;
+    fraction = Math.max(0, Math.min(1, Number(fraction) || 0));
+    nowMs = Number(nowMs) || 0;
+    var samples = tracker.samples || (tracker.samples = []);
+    var last = samples[samples.length - 1];
+    if (!last || nowMs - last.t >= 150 || fraction > last.f) {
+      samples.push({t: nowMs, f: fraction});
+    } else {
+      samples[samples.length - 1] = {t: nowMs, f: Math.max(fraction, last.f)};
+    }
+    var cutoff = nowMs - 15000;
+    while (samples.length > 2 && samples[1].t >= cutoff) samples.shift();
+    if (fraction >= 0.999) return 0;
+    if (fraction <= 0.001 || samples.length < 2) return null;
+    var first = samples[0];
+    var dt = (samples[samples.length - 1].t - first.t) / 1000;
+    var df = fraction - first.f;
+    if (dt < 0.5 || df <= 0.0005) return null;
+    var rate = df / dt;
+    var remaining = (1 - fraction) / rate;
+    if (!isFinite(remaining) || remaining < 0 || remaining > 7200) return null;
+    return Math.max(1, Math.round(remaining));
+  }
+
   function buildGroupResult(group, allPoints) {
-    return group.mode === "transform" ? buildTransformResult(group, allPoints) : buildChainResult(group, allPoints);
+    var result = group.smoothedResult ? cloneGroupResult(group.smoothedResult) : buildBaseGroupResult(group, allPoints);
+    if (!result) return null;
+    result = applyGroupManualOverrides(group, result);
+    result = applyWhenHidden(result, group.whenHidden || "skip");
+    return result;
   }
 
   function collectGroupProblemMaps(group, allPoints, sourceWidth, sourceHeight) {
@@ -515,7 +866,7 @@
       }
     }
 
-    if (group.mode !== "transform") {
+    if (!group.mode || group.mode === "chain") {
       var chain = buildChainResult(group, allPoints);
       if (chain) {
         var cStart = Number(chain.start_frame) || 0;
@@ -645,14 +996,21 @@
   }
 
   global.AIPT_Multi = {
+    applyWhenHidden: applyWhenHidden,
     buildChainSegments: buildChainSegments,
     buildGroupResult: buildGroupResult,
+    buildTwoPointResult: buildTwoPointResult,
     chainOwnerIntervals: chainOwnerIntervals,
     collectMemberDiagnostics: collectMemberDiagnostics,
     collectProblems: collectProblems,
+    createEtaTracker: createEtaTracker,
     isJumpAt: isJumpAt,
     makePointResult: makePointResult,
     mergePartialTrack: mergePartialTrack,
-    positionIndex: positionIndex
+    positionIndex: positionIndex,
+    smoothGroupTrack: smoothGroupTrack,
+    smoothTrackResult: smoothTrackResult,
+    undoSmoothGroup: undoSmoothGroup,
+    updateEtaTracker: updateEtaTracker
   };
 }(window));

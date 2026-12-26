@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TAPNext++ backend for the AI Point Tracker CEP panel.
+"""TAPNext++ backend for the OpenTrack CEP panel.
 
 Prints newline-delimited JSON events to stdout and writes a track JSON file.
 The original standalone CLI remains in the repository root.
@@ -37,7 +37,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-VERSION = "1.0.10"
+VERSION = "1.0.11a"
 LANGUAGE = "ru"
 MESSAGES = {
     "ru": {
@@ -63,7 +63,7 @@ MESSAGES = {
         "output_create_failed": "Не удалось создать видео: {path}",
         "frame_read_failed": "Не удалось прочитать кадр {frame}",
         "no_track_frames": "Трекер не вернул ни одного кадра",
-        "dependencies_missing": "Не установлены зависимости: {packages}. Запустите install.bat из установочного архива AI Point Tracker.",
+        "dependencies_missing": "Не установлены зависимости: {packages}. Запустите install.bat из установочного архива OpenTrack.",
     },
     "en": {
         "points_format": "Points must use the x,y or x,y;x,y format",
@@ -88,7 +88,7 @@ MESSAGES = {
         "output_create_failed": "Could not create the video: {path}",
         "frame_read_failed": "Could not read frame {frame}",
         "no_track_frames": "The tracker returned no frames",
-        "dependencies_missing": "Required dependencies are missing: {packages}. Run install.bat from the AI Point Tracker package.",
+        "dependencies_missing": "Required dependencies are missing: {packages}. Run install.bat from the OpenTrack package.",
     },
 }
 
@@ -204,7 +204,7 @@ def build_payload(
 ) -> dict:
     return {
         "version": VERSION,
-        "generator": "AI Point Tracker / TAPNext++",
+        "generator": "OpenTrack / TAPNext++",
         "resolution": [width, height],
         "fps": float(fps),
         "start_frame": int(start_frame),
@@ -460,7 +460,7 @@ def run(args: argparse.Namespace) -> dict:
 
 
 def make_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="AI Point Tracker CEP backend")
+    parser = argparse.ArgumentParser(description="OpenTrack CEP backend")
     parser.add_argument("--video", required=True, help="Original movie or first sequence frame")
     parser.add_argument("--input", default=None, help="FFmpeg input path or sequence pattern")
     parser.add_argument("--use-ffmpeg", action="store_true")

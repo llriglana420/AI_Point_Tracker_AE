@@ -30,7 +30,8 @@ if hasattr(sys.stderr, "reconfigure"):
 USER_AGENT = "AI-Point-Tracker-Updater/1.1"
 MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
 EXTENSION_ID = "com.aipointtracker.panel"
-ALLOWED_ROOTS = {"CSXS", "css", "js", "jsx", "backend"}
+ALLOWED_ROOTS = {"CSXS", "css", "js", "jsx", "backend", "licenses"}
+ALLOWED_FILES = {"index.html", "LICENSE", "THIRD_PARTY_NOTICES.md"}
 VERSION_PATTERN = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)([a-z]?)$")
 REPO_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 STABLE_ORDER = 1000
@@ -215,7 +216,7 @@ def package_members(archive: zipfile.ZipFile) -> tuple[str, list[tuple[zipfile.Z
         if not relative:
             continue
         relative_path = PurePosixPath(relative)
-        if relative_path.parts[0] not in ALLOWED_ROOTS and relative != "index.html":
+        if relative_path.parts[0] not in ALLOWED_ROOTS and relative not in ALLOWED_FILES:
             continue
         mode = (info.external_attr >> 16) & 0o170000
         if mode == 0o120000:

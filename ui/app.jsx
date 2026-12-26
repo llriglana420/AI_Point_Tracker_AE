@@ -34,7 +34,7 @@ function Icon({ name, className = "" }) {
 function createUIStore() {
   let state = {
     message: { text: "", type: "", revision: 0 },
-    progress: { percent: 0, visible: false, indeterminate: false, revision: 0 },
+    progress: { percent: 0, visible: false, indeterminate: false, eta: "", revision: 0 },
     whatsNew: { visible: false, version: "", title: "", subtitle: "", closeLabel: "", doneLabel: "", items: [], history: [], historyTitle: "", currentLabel: "", revision: 0 }
   };
   const listeners = new Set();
@@ -48,10 +48,11 @@ function createUIStore() {
       }};
       notify();
     },
-    setProgress(percent, visible, indeterminate) {
+    setProgress(percent, visible, indeterminate, etaText) {
       const value = Math.max(0, Math.min(100, Number(percent) || 0));
       state = { ...state, progress: {
         percent: value, visible: visible !== false, indeterminate: !!indeterminate,
+        eta: visible !== false && typeof etaText === "string" ? etaText : "",
         revision: state.progress.revision + 1
       }};
       notify();
@@ -110,6 +111,7 @@ function TrackingProgress() {
                 { duration: 0.18, ease: "easeOut" }} />
           </div>
           <span id="progressLabel">{progress.indeterminate ? "…" : `${Math.round(progress.percent)}%`}</span>
+          <span id="etaLabel" className="eta-label">{progress.eta || ""}</span>
         </motion.div>
       )}
     </AnimatePresence>
@@ -223,7 +225,10 @@ function App() {
           <div className="brand">
             <span className="brand-mark"><Icon name="target" /></span>
             <div>
-              <h1>AI Point Tracker</h1>
+              <div className="brand-title-row">
+                <h1>OpenTrack</h1>
+                <span className="brand-author">by anikmua</span>
+              </div>
               <div className="product-meta">TAPNext++ · AFTER EFFECTS</div>
             </div>
           </div>
@@ -410,6 +415,15 @@ function App() {
             </section>
 
             <section className="actions" aria-label="Tracking">
+              <div className="quality-block">
+                <div className="quality-caption" data-i18n="qualityPreset">Качество трека</div>
+                <div className="quality-control" role="group" data-i18n-aria="qualityPreset" aria-label="Качество трека">
+                  <button type="button" data-quality="256" aria-pressed="false" data-i18n-title="qualityFastTitle"
+                    title="Модель 256: быстрее считает и меньше нагружает GPU"><span data-i18n="qualityFast">Быстро · 256</span></button>
+                  <button type="button" data-quality="512" aria-pressed="true" className="is-active" data-i18n-title="qualityAccurateTitle"
+                    title="Модель 512: максимальная точность, дольше считает"><span data-i18n="qualityAccurate">Точно · 512</span></button>
+                </div>
+              </div>
               <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
                 <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
                   <Icon name="backward" /><span data-i18n="backward">Назад</span>
@@ -425,16 +439,49 @@ function App() {
                 <Icon name="track" /><span id="trackButtonLabel">Отследить в обе стороны</span>
               </motion.button>
               <TrackingProgress />
+              <div className="null-offset-row" data-i18n-title="nullOffsetTitle" title="Смещение точки крепления Null в пикселях композиции">
+                <span className="null-offset-caption" data-i18n="nullOffsetLabel">Смещение Null</span>
+                <label className="null-offset-field"><span>X</span>
+                  <input id="nullOffsetX" type="number" step="1" defaultValue="0" />
+                </label>
+                <label className="null-offset-field"><span>Y</span>
+                  <input id="nullOffsetY" type="number" step="1" defaultValue="0" />
+                </label>
+              </div>
               <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" disabled>
                 <span id="applyButtonLabel">Создать Null</span>
               </motion.button>
+              <details className="smooth-panel" id="smoothPanel">
+                <summary data-i18n="smoothTitle">Сгладить трек</summary>
+                <div className="smooth-content">
+                  <label className="smooth-radius-row">
+                    <span data-i18n="smoothRadius">Окно сглаживания</span>
+                    <input id="smoothRadius" type="range" min="1" max="30" step="1" defaultValue="5" />
+                    <strong id="smoothRadiusLabel">5</strong>
+                  </label>
+                  <div className="smooth-props">
+                    <label><input id="smoothPosition" type="checkbox" defaultChecked /><span>Position</span></label>
+                    <label><input id="smoothRotation" type="checkbox" /><span>Rotation</span></label>
+                    <label><input id="smoothScale" type="checkbox" /><span>Scale</span></label>
+                  </div>
+                  <label className="smooth-start-row">
+                    <input id="smoothIncludeStart" type="checkbox" />
+                    <span data-i18n="smoothIncludeStart">Сглаживать первые кадры</span>
+                  </label>
+                  <p className="smooth-hint" data-i18n="smoothHint">Ручные правки и опоры не сдвигаются. Результат сразу виден на превью и записывается через «Создать Null».</p>
+                  <div className="smooth-actions">
+                    <button id="smoothApplyButton" className="smooth-apply-button" type="button" data-i18n="smoothApply" disabled>Сгладить</button>
+                    <button id="smoothUndoButton" className="smooth-undo-button" type="button" data-i18n="smoothUndo" disabled>Отменить</button>
+                  </div>
+                </div>
+              </details>
             </section>
 
             <StatusMessage />
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.10</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.11a</span></footer>
       </main>
       <WhatsNewDialog />
     </MotionConfig>

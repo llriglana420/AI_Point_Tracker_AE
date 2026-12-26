@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Create and verify the dedicated AI Point Tracker runtime using only stdlib."""
+"""Create and verify the dedicated OpenTrack runtime using only stdlib.
+
+Technical runtime directory (AI_Point_Tracker) and CEP extension ID
+(com.aipointtracker.panel) are intentionally kept unchanged so existing
+installations and online updates continue to work after the brand rename.
+"""
 
 from __future__ import annotations
 
