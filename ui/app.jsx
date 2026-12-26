@@ -362,6 +362,13 @@ function App() {
                         <option value="cpu">CPU</option>
                       </select>
                     </label>
+                    <label className="frame-engine-field" data-i18n-title="frameEngineTitle" title="Источник кадров для модели: FFmpeg быстро читает видео, After Effects рендерит кадры в PNG с проектным цветом EXR и любыми кодеками AE">
+                      <span data-i18n="frameEngine">Источник кадров</span>
+                      <select id="frameEngine" defaultValue="ffmpeg">
+                        <option value="ffmpeg" data-i18n="frameEngineFfmpeg">FFmpeg — быстро</option>
+                        <option value="ae" data-i18n="frameEngineAe">After Effects — точный цвет</option>
+                      </select>
+                    </label>
                   </div>
                   <details className="custom-paths">
                     <summary data-i18n="customPaths">Кастомные пути</summary>
@@ -405,6 +412,15 @@ function App() {
                   <button id="partialBackwardButton" className="partial-track-button" type="button" data-i18n="partialBackward" data-i18n-title="partialBackwardHint" disabled>← Назад</button>
                   <button id="partialForwardButton" className="partial-track-button" type="button" data-i18n="partialForward" data-i18n-title="partialForwardHint" disabled>Вперёд →</button>
                   <button id="undoPartialButton" className="partial-track-button is-undo" type="button" data-i18n="partialUndo" disabled>Отменить</button>
+                </div>
+              </div>
+              <div id="scenePausePanel" className="scene-pause-panel" hidden>
+                <div id="scenePauseCaption" className="scene-pause-caption"></div>
+                <p className="scene-pause-hint" data-i18n="scenePauseHint">Кликните по объекту на новом плане, чтобы задать опору (или продолжите без клика).</p>
+                <div className="scene-pause-actions">
+                  <button id="scenePauseContinue" className="scene-pause-button is-continue" type="button" data-i18n="scenePauseContinue">Продолжить</button>
+                  <button id="scenePauseSkip" className="scene-pause-button" type="button" data-i18n="scenePauseSkip">Без новых опор</button>
+                  <button id="scenePauseCancel" className="scene-pause-button is-cancel" type="button" data-i18n="scenePauseCancel">Отменить</button>
                 </div>
               </div>
               <div id="pointList" className="point-list"></div>
@@ -475,13 +491,44 @@ function App() {
                   </div>
                 </div>
               </details>
+              <details className="scene-panel" id="scenePanel">
+                <summary data-i18n="sceneTitle">Монтажные склейки</summary>
+                <div className="scene-content">
+                  <label className="scene-field">
+                    <span data-i18n="sceneModeLabel">Режим на склейке</span>
+                    <select id="sceneMode" defaultValue="off">
+                      <option value="off" data-i18n="sceneModeOff">Выключено — трек сквозным</option>
+                      <option value="pause" data-i18n="sceneModePause">Пауза на склейке (ручная опора)</option>
+                      <option value="auto" data-i18n="sceneModeAuto">Автопоиск по патчу</option>
+                    </select>
+                  </label>
+                  <label className="scene-field">
+                    <span data-i18n="sceneThresholdLabel">Чувствительность к склейкам</span>
+                    <select id="sceneThreshold" defaultValue="normal">
+                      <option value="normal" data-i18n="sceneThreshNormal">Обычная</option>
+                      <option value="sensitive" data-i18n="sceneThreshSensitive">Высокая (ловит мягкие переходы)</option>
+                      <option value="strict" data-i18n="sceneThreshStrict">Строгая (только явные склейки)</option>
+                    </select>
+                  </label>
+                  <label className="scene-field scene-score-field">
+                    <span data-i18n="patchScoreLabel">Мин. совпадение патча (0.2–0.9)</span>
+                    <input id="patchMinScore" type="number" min="0.3" max="0.9" step="0.05" defaultValue="0.55" />
+                  </label>
+                  <div className="scene-scan-row">
+                    <button id="sceneScanButton" className="scene-scan-button" type="button" data-i18n="sceneScanOnly" disabled>Найти склейки</button>
+                    <span id="sceneScanSummary" className="scene-scan-summary"></span>
+                  </div>
+                  <div id="sceneCutChips" className="scene-cut-chips"></div>
+                  <p className="scene-hint" data-i18n="sceneHint">Режимы склеек работают для объектов в режиме «Цепочка». При «Паузе» трек остановится перед каждым новым планом: поставьте опору кликом и нажмите «Продолжить». При «Автопоиске» опора ищется по патчу автоматически, а сомнительные места передаются вам.</p>
+                </div>
+              </details>
             </section>
 
             <StatusMessage />
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.11</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.12a</span></footer>
       </main>
       <WhatsNewDialog />
     </MotionConfig>

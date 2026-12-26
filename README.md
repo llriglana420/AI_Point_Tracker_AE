@@ -45,10 +45,12 @@
 - Locally bundled React + Motion presentation layer with subtle interaction/status animation and reduced-motion support; no UI CDN is required.
 - Separate **Main** and **Beta** update channels, plus confirmed rollback to eligible earlier releases.
 - Local RU/EN **What's new** dialog: shown once for a new version after an update (and once on first launch) and available anytime from the Updates heading.
+- **Scene cuts** panel: OpenCV scene-cut detector (no extra models) with **Find cuts** chips, plus **Pause at cut (manual anchor)** and **Auto patch search** (`cv2.matchTemplate` multi-scale matching). Tracks objects in **Chain** mode across montage cuts into a single Null track, marks cut frames on the preview, and falls back to a manual anchor pause when patch confidence is low.
+- **Frame source** setting: **FFmpeg** (fast, default) or **After Effects** — renders the trimmed layer range to PNG via Render Queue (with protection for other Render Queue jobs and temporary folder cleanup), enabling codecs only AE can decode and project EXR/ACES/OCIO color.
 
 ## Automatic installation (Windows)
 
-1. Download and extract `OpenTrack-Setup-v1.0.11.zip`.
+1. Download and extract `OpenTrack-Setup-v1.0.12a.zip`.
 2. Close After Effects and run `install.bat`.
 3. Start After Effects and open **Window → Extensions → OpenTrack**.
 
@@ -204,7 +206,9 @@ node tests/update_panel_smoke.js
 node tests/multi_track_smoke.js
 node tests/multi_tracking_queue_smoke.js
 node tests/overlay_multi_smoke.js
-./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/bootstrap_smoke.py tests/media_smoke.py tests/updater_smoke.py -v
+node tests/ae_render_host_smoke.js
+node tests/block_b_scene_panel_smoke.js
+./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/bootstrap_smoke.py tests/media_smoke.py tests/updater_smoke.py tests/scene_media_smoke.py -v
 ```
 
 The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed layer, 50% scale, occlusion handling, linear keyframes, and composition-time restoration. Smoke tests complement rather than replace testing inside After Effects.

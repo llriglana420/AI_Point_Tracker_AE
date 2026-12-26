@@ -995,8 +995,123 @@
     return {result: result, manualFrames: manual};
   }
 
+  /* Pure planning for scene-cut aware tracking. Cut frame C means: frame C-1 is old shot, frame C is new shot. */
+  function planCutIntervals(direction, queryFrame, trimStart, trimEnd, cuts) {
+    var sortedCuts = (cuts || []).map(Number).filter(function (c) {
+      return isFinite(c) && c > trimStart && c < trimEnd;
+    }).sort(function (a, b) { return a - b; });
+    queryFrame = Math.round(Number(queryFrame));
+    var intervals = [];
+    var i;
+    if (direction === "backward") {
+      var backCuts = [];
+      for (i = 0; i < sortedCuts.length; i++) {
+        var bc = sortedCuts[i];
+        if (bc > trimStart && bc <= queryFrame) backCuts.push(bc);
+      }
+      backCuts.sort(function (a, b) { return b - a; });
+      var prevFrom = queryFrame + 1; // exclusive upper bound
+      for (i = 0; i < backCuts.length; i++) {
+        var bound = backCuts[i];
+        intervals.push({
+          anchorFrame: prevFrom - 1,
+          trimStart: bound,
+          trimEnd: prevFrom,
+          pieceFrom: bound,
+          pieceToExclusive: prevFrom,
+          cutBoundary: bound,
+          nextAnchorFrame: bound - 1,
+          refFrame: bound
+        });
+        prevFrom = bound; // next interval ends at bound (exclusive)
+      }
+      var lastAnchor = prevFrom - 1;
+      intervals.push({
+        anchorFrame: lastAnchor,
+        trimStart: trimStart,
+        trimEnd: prevFrom,
+        pieceFrom: trimStart,
+        pieceToExclusive: prevFrom,
+        cutBoundary: null,
+        nextAnchorFrame: null,
+        refFrame: null
+      });
+      return intervals;
+    }
+
+    var fwdCuts = [];
+    for (i = 0; i < sortedCuts.length; i++) {
+      var fc = sortedCuts[i];
+      if (fc > queryFrame && fc < trimEnd) fwdCuts.push(fc);
+    }
+    var cur = queryFrame;
+    for (i = 0; i < fwdCuts.length; i++) {
+      var c = fwdCuts[i];
+      intervals.push({
+        anchorFrame: cur,
+        trimStart: cur,
+        trimEnd: c,
+        pieceFrom: cur,
+        pieceToExclusive: c,
+        cutBoundary: c,
+        nextAnchorFrame: c,
+        refFrame: c - 1
+      });
+      cur = c;
+    }
+    intervals.push({
+      anchorFrame: cur,
+      trimStart: cur,
+      trimEnd: trimEnd,
+      pieceFrom: cur,
+      pieceToExclusive: trimEnd,
+      cutBoundary: null,
+      nextAnchorFrame: null,
+      refFrame: null
+    });
+    return intervals;
+  }
+
+  function assembleCutTrack(trimStart, trimEnd, pieces, anchorPins) {
+    trimStart = Math.round(Number(trimStart));
+    trimEnd = Math.round(Number(trimEnd));
+    var length = Math.max(0, trimEnd - trimStart);
+    var positions = new Array(length);
+    var occluded = new Array(length);
+    var manual = new Array(length);
+    for (var i = 0; i < length; i++) {
+      positions[i] = [0, 0];
+      occluded[i] = true;
+      manual[i] = false;
+    }
+    var sorted = (pieces || []).slice().sort(function (a, b) { return a.from - b.from; });
+    for (var p = 0; p < sorted.length; p++) {
+      var piece = sorted[p];
+      for (var f = piece.from; f < piece.toExclusive; f++) {
+        var idx = f - piece.from;
+        if (idx < 0 || idx >= piece.positions.length || !piece.positions[idx]) continue;
+        var off = f - trimStart;
+        if (off < 0 || off >= length) continue;
+        positions[off] = [Number(piece.positions[idx][0]), Number(piece.positions[idx][1])];
+        occluded[off] = !!(piece.occluded && piece.occluded[idx]);
+        manual[off] = false;
+      }
+    }
+    (anchorPins || []).forEach(function (pin) {
+      var offPin = Math.round(Number(pin.frame)) - trimStart;
+      if (offPin >= 0 && offPin < length) {
+        positions[offPin] = [Number(pin.x), Number(pin.y)];
+        occluded[offPin] = false;
+        manual[offPin] = pin.manual !== false;
+      }
+    });
+    return {start_frame: trimStart, frame_count: length, positions: positions, occluded: occluded, manual: manual};
+  }
+
   global.AIPT_Multi = {
     applyWhenHidden: applyWhenHidden,
+    assembleCutTrack: assembleCutTrack,
+    planCutIntervals: planCutIntervals,
     buildChainSegments: buildChainSegments,
     buildGroupResult: buildGroupResult,
     buildTwoPointResult: buildTwoPointResult,

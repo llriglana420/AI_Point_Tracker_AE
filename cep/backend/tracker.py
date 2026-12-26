@@ -37,7 +37,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-VERSION = "1.0.11"
+VERSION = "1.0.12a"
 LANGUAGE = "ru"
 MESSAGES = {
     "ru": {
@@ -258,13 +258,26 @@ def run(args: argparse.Namespace) -> dict:
     input_path = str(Path(getattr(args, "input", None) or args.video).expanduser().resolve())
     cap = None
     ffmpeg_source = None
+    image_source = None
+    image_manifest = getattr(args, "image_manifest", None)
     ffmpeg_path = None
 
     records_by_frame: dict[int, tuple[np.ndarray, np.ndarray]] = {}
     output_video = None
     writer = None
     try:
-        if use_ffmpeg:
+        if image_manifest:
+            image_source = media.ImageFolderFrameSource(
+                image_manifest,
+                int(args.trim_start),
+                int(args.trim_end) if args.trim_end is not None else None,
+            )
+            width = int(image_source.width or args.source_width or 0)
+            height = int(image_source.height or args.source_height or 0)
+            source_frame_count = int(args.source_frame_count or image_source.end_frame)
+            fps = float(args.fps or image_source.fps or 0)
+            use_ffmpeg = False
+        elif use_ffmpeg:
             try:
                 ffmpeg_path = media.resolve_ffmpeg(getattr(args, "ffmpeg", None))
             except media.MediaError as exc:
@@ -306,7 +319,10 @@ def run(args: argparse.Namespace) -> dict:
         ):
             raise ValueError(text("point_outside", width=width, height=height))
 
-        if use_ffmpeg:
+        if image_manifest:
+            # Already opened above; skip OpenCV VideoCapture / FFmpeg source setup.
+            pass
+        elif use_ffmpeg:
             ffmpeg_source = media.FFmpegFrameSource(
                 ffmpeg=ffmpeg_path,
                 kind=args.source_kind,
@@ -382,7 +398,14 @@ def run(args: argparse.Namespace) -> dict:
             for frame_index in pass_frame_indices(
                 args.start_frame, trim_start, trim_end, reverse
             ):
-                if ffmpeg_source is not None:
+                if image_source is not None:
+                    try:
+                        frame = image_source.read(frame_index, reverse=reverse)
+                    except media.MediaError as exc:
+                        raise RuntimeError(text(
+                            "frame_read_failed", frame=frame_index
+                        ) + f" ({exc.detail})") from exc
+                elif ffmpeg_source is not None:
                     try:
                         frame = ffmpeg_source.read(frame_index, reverse=reverse)
                     except media.MediaError as exc:
@@ -422,6 +445,8 @@ def run(args: argparse.Namespace) -> dict:
             writer.release()
         if ffmpeg_source is not None:
             ffmpeg_source.close()
+        if image_source is not None:
+            image_source.close()
         if cap is not None:
             cap.release()
 
@@ -446,6 +471,8 @@ def run(args: argparse.Namespace) -> dict:
         trim_start=trim_start,
         trim_end=trim_end,
     )
+    if image_manifest:
+        payload["frame_source"] = "after-effects"
 
     output_json = Path(args.json_out).expanduser().resolve()
     output_json.parent.mkdir(parents=True, exist_ok=True)
@@ -464,6 +491,7 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--video", required=True, help="Original movie or first sequence frame")
     parser.add_argument("--input", default=None, help="FFmpeg input path or sequence pattern")
     parser.add_argument("--use-ffmpeg", action="store_true")
+    parser.add_argument("--image-manifest", default=None, help="JSON manifest of rendered PNG frames from After Effects")
     parser.add_argument("--ffmpeg", default=None)
     parser.add_argument("--source-kind", default="movie", choices=("movie", "sequence"))
     parser.add_argument("--source-color-space", default="srgb", choices=("srgb", "linear"))

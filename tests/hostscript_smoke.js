@@ -210,6 +210,17 @@ const pngRange = descriptor("rgba_[00001-00376]_.png");
 assert.strictEqual(pngRange.pattern, "rgba_%05d_.png");
 assert.strictEqual(pngRange.start, 1);
 assert.strictEqual(pngRange.firstPath, "rgba_00001_.png");
+const pngConcrete = descriptor("rgba_00001_.png");
+assert.strictEqual(pngConcrete.pattern, "rgba_%05d_.png", "Concrete sequence filename with underscore before extension builds FFmpeg pattern");
+assert.strictEqual(pngConcrete.start, 1);
+assert.strictEqual(pngConcrete.firstPath, "rgba_00001_.png");
+
+file.fsName = path.join(root, "rgba_00001_.png");
+videoLayer.source.name = "rgba_00001_.png";
+const concreteFootage = JSON.parse(vm.runInContext("AIPT_getFootageContext()", context));
+assert.strictEqual(concreteFootage.ok, true, concreteFootage.error);
+assert.ok(concreteFootage.sourceInputPath.endsWith("rgba_%05d_.png"));
+assert.strictEqual(concreteFootage.sourceSequenceStart, 1);
 
 file.fsName = path.join(root, "rgba_[00001-00376]_.png");
 videoLayer.source.name = "rgba_[00001-00376]_.png";

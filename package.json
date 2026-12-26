@@ -1,6 +1,6 @@
 {
   "name": "ai-point-tracker-cep",
-  "version": "1.0.11",
+  "version": "1.0.12a",
   "private": true,
   "author": "anikmua",
   "description": "React and Motion presentation layer for the OpenTrack CEP panel by anikmua",

@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.11";
+  var CURRENT_VERSION = "1.0.12a";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -55,7 +55,15 @@
     messageKey: "ready",
     messageType: "",
     messageParams: {},
-    whatsNewVersion: CURRENT_VERSION
+    whatsNewVersion: CURRENT_VERSION,
+    sceneMode: localStorage.getItem("aipt.sceneMode") || "off",
+    frameEngine: localStorage.getItem("aipt.frameEngine") || "ffmpeg",
+    detectedCuts: [],
+    sceneScanDoneOnce: false,
+    sceneScanning: false,
+    scenePause: null,
+    sceneSessionActive: false,
+    aeRenderBusy: false
   };
 
   var elements = {};
@@ -579,7 +587,7 @@
 
   function renderPointList() {
     if (!elements.pointList) return;
-    var busy = !!state.process || !!state.updateProcess;
+    var busy = !!state.process || !!state.updateProcess || !!state.sceneSessionActive;
     var validSelection = state.groupSelection.filter(function (id) { return !!findGroup(id); });
     state.groupSelection = validSelection;
     elements.pointLabel.textContent = state.points.length ? t("pointsSummary", {
@@ -698,6 +706,13 @@
       var modeHintText = group.mode === "transform" ? t("modeTransformHint") : (group.mode === "twoPoint" ? t("modeTwoPointHint") : t("modeChainHint"));
       var modeHint = createElement("div", "object-mode-hint", modeHintText);
       card.appendChild(modeHint);
+
+      if (group.cutAnchors && group.cutAnchors.length) {
+        var manualCutsCount = group.cutAnchors.filter(function (ca) { return !ca.auto; }).length;
+        card.appendChild(createElement("div", "object-mode-hint is-cut-summary", t("cutAnchorsSummary", {
+          count: group.cutAnchors.length, manual: manualCutsCount
+        })));
+      }
 
       if (group.mode === "transform" || group.mode === "twoPoint") {
         var propsRow = createElement("div", "transform-props");
@@ -969,8 +984,61 @@
     }
   }
 
+  function updateScenePausePanel() {
+    if (!elements.scenePausePanel) return;
+    var pause = state.scenePause;
+    elements.scenePausePanel.hidden = !pause;
+    if (!pause) {
+      if (elements.scenePauseContinue) elements.scenePauseContinue.disabled = true;
+      if (elements.scenePauseSkip) elements.scenePauseSkip.disabled = true;
+      if (elements.scenePauseCancel) elements.scenePauseCancel.disabled = true;
+      return;
+    }
+    if (elements.scenePauseCaption) {
+      var params = {frame: pause.cutFrame - minFrame(), name: pause.groupName || ""};
+      if (pause.manualAnchor) {
+        params.anchorFrame = pause.manualAnchor.frame - minFrame();
+        params.x = Math.round(pause.manualAnchor.x);
+        params.y = Math.round(pause.manualAnchor.y);
+        elements.scenePauseCaption.textContent = t("scenePauseCaptionManual", params);
+      } else {
+        elements.scenePauseCaption.textContent = t("scenePauseCaptionEmpty", params);
+      }
+    }
+    var buttonsEnabled = !state.process;
+    if (elements.scenePauseContinue) elements.scenePauseContinue.disabled = !buttonsEnabled;
+    if (elements.scenePauseSkip) elements.scenePauseSkip.disabled = !buttonsEnabled;
+    if (elements.scenePauseCancel) elements.scenePauseCancel.disabled = !buttonsEnabled;
+  }
+
+  function renderSceneCutChips() {
+    if (!elements.sceneCutChips) return;
+    elements.sceneCutChips.innerHTML = "";
+    var cuts = state.detectedCuts || [];
+    if (elements.sceneScanSummary) {
+      elements.sceneScanSummary.textContent = state.sceneScanning ? t("sceneScanningShort") :
+        (state.sceneScanDoneOnce ? t("sceneCutsFoundShort", {count: cuts.length}) : "");
+    }
+    cuts.forEach(function (cutFrame) {
+      var chip = createElement("button", "scene-cut-chip" + (state.currentFrame === cutFrame ? " is-active" : ""), String(cutFrame - minFrame()));
+      chip.type = "button";
+      chip.title = t("cutOverlayBadge") + " · " + String(cutFrame - minFrame());
+      chip.addEventListener("click", function () {
+        if (state.process) return;
+        setCurrentFrame(cutFrame, true);
+        renderSceneCutChips();
+      });
+      elements.sceneCutChips.appendChild(chip);
+    });
+  }
+
   function updatePointModeHint() {
     if (!elements.pointModeHint) return;
+    if (state.scenePause) {
+      elements.pointModeHint.textContent = t("scenePauseHint");
+      elements.pointModeHint.classList.toggle("is-adjusting", true);
+      return;
+    }
     var adjustPoint = findPoint(state.adjustPointId);
     var adjustGroup = adjustPoint ? findGroup(adjustPoint.groupId) : null;
     var targetGroup = state.addTargetGroupId ? findGroup(state.addTargetGroupId) : null;
@@ -1056,48 +1124,55 @@
   function updateButtons() {
     var ready = !!state.context && !state.previewProcess && !state.probeProcess;
     var running = !!state.process;
+    var scenePause = !!state.scenePause;
+    var extraBusy = scenePause || !!state.sceneSessionActive || !!state.aeRenderBusy;
+    var anyBusy = running || extraBusy;
     elements.playButton.disabled = !ready || running;
     elements.previousButton.disabled = !ready || running;
     elements.nextButton.disabled = !ready || running;
     elements.frameSlider.disabled = !ready || running;
     var updating = !!state.updateProcess;
     var trackableCount = trackablePoints(null).length;
-    elements.clearPointButton.disabled = running || updating || !activeGroup();
-    elements.trackButton.disabled = !trackableCount || !ready || updating;
+    elements.clearPointButton.disabled = running || updating || extraBusy || !activeGroup();
+    elements.trackButton.disabled = (!trackableCount && !scenePause) || !ready || updating || state.aeRenderBusy;
     if (typeof updatePartialButtons === "function") updatePartialButtons();
     if (typeof updateSmoothButtons === "function") updateSmoothButtons();
-    (elements.qualityButtons || []).forEach(function (button) { button.disabled = running || updating; });
-    if (elements.nullOffsetX) elements.nullOffsetX.disabled = running || updating;
-    if (elements.nullOffsetY) elements.nullOffsetY.disabled = running || updating;
+    if (typeof updateScenePausePanel === "function") updateScenePausePanel();
+    if (elements.sceneScanButton) {
+      elements.sceneScanButton.disabled = running || updating || extraBusy || !ready;
+    }
+    (elements.qualityButtons || []).forEach(function (button) { button.disabled = running || updating || extraBusy; });
+    if (elements.nullOffsetX) elements.nullOffsetX.disabled = running || updating || extraBusy;
+    if (elements.nullOffsetY) elements.nullOffsetY.disabled = running || updating || extraBusy;
     var directionKeys = {
       backward: "trackBackward",
       forward: "trackForward",
       both: "trackBoth"
     };
-    var trackLabel = running ? t("cancelTracking") : t(directionKeys[state.direction]);
+    var trackLabel = anyBusy ? t("cancelTracking") : t(directionKeys[state.direction]);
     if (elements.trackButtonLabel) {
       elements.trackButtonLabel.textContent = trackLabel;
     } else {
       elements.trackButton.textContent = trackLabel;
     }
-    elements.trackButton.classList.toggle("is-running", running);
+    elements.trackButton.classList.toggle("is-running", anyBusy);
     elements.directionButtons.forEach(function (button) {
       var active = button.getAttribute("data-direction") === state.direction;
       button.classList.toggle("is-active", active);
       button.setAttribute("aria-pressed", active ? "true" : "false");
-      button.disabled = running || updating;
+      button.disabled = running || updating || extraBusy;
     });
     var hasResults = state.groups.some(function (group) {
       return group.enabled && !!window.AIPT_Multi.buildGroupResult(group, state.points);
     });
-    elements.applyButton.disabled = !hasResults || running || updating;
+    elements.applyButton.disabled = !hasResults || running || updating || extraBusy;
     if (elements.applyButtonLabel) elements.applyButtonLabel.textContent = t("applyObjects", {
       count: state.groups.filter(function (group) {
         return group.enabled && !!window.AIPT_Multi.buildGroupResult(group, state.points);
       }).length
     });
-    elements.refreshButton.disabled = running || updating || !!state.previewProcess || !!state.probeProcess;
-    elements.updateButton.disabled = running || updating || !!state.previewProcess || !!state.probeProcess || state.updatePhase === "installed";
+    elements.refreshButton.disabled = running || updating || extraBusy || !!state.previewProcess || !!state.probeProcess;
+    elements.updateButton.disabled = running || updating || extraBusy || !!state.previewProcess || !!state.probeProcess || state.updatePhase === "installed";
     elements.updateButton.classList.toggle("is-update-available", state.updatePhase === "available");
     var updateLabel;
     if (state.updatePhase === "checking") {
@@ -1138,6 +1213,7 @@
     updateDiagnosticsUI();
     if (typeof updatePointModeHint === "function") updatePointModeHint();
     if (typeof updatePartialButtons === "function") updatePartialButtons();
+    if (state.sceneScanDoneOnce && typeof renderSceneCutChips === "function") renderSceneCutChips();
   }
 
   function setCurrentFrame(frame, pause) {
@@ -1416,6 +1492,41 @@
       drawOverlayTrack(groupResult, null, group.color, isActive, label, width, cross);
     });
     context.globalAlpha = 1;
+
+    state.groups.forEach(function (group) {
+      if (!group.enabled || !group.cutAnchors || !group.cutAnchors.length) return;
+      group.cutAnchors.forEach(function (ca) {
+        if (Math.abs(ca.frame - state.currentFrame) > 1) return;
+        context.globalAlpha = ca.frame === state.currentFrame ? 1 : 0.55;
+        context.beginPath();
+        context.arc(ca.x, ca.y, Math.max(8, width / 160), 0, Math.PI * 2);
+        context.lineWidth = Math.max(2, width / 420);
+        context.strokeStyle = ca.auto ? "#38bdf8" : MANUAL_COLOR;
+        context.stroke();
+      });
+    });
+    context.globalAlpha = 1;
+
+    if (state.detectedCuts && state.detectedCuts.indexOf(state.currentFrame) !== -1) {
+      context.fillStyle = "rgba(245, 158, 11, 0.85)";
+      context.fillRect(0, 0, width, Math.max(5, height / 160));
+      context.font = "bold " + Math.max(14, Math.round(height / 26)) + "px sans-serif";
+      context.fillStyle = "#fbbf24";
+      context.fillText(typeof t === "function" ? t("cutOverlayBadge") : "CUT", Math.round(width * 0.02), Math.max(24, Math.round(height / 22)));
+    }
+
+    if (state.scenePause && state.scenePause.manualAnchor) {
+      var ma = state.scenePause.manualAnchor;
+      if (ma.frame === state.currentFrame) {
+        context.globalAlpha = 1;
+        context.beginPath();
+        context.arc(ma.x, ma.y, Math.max(9, width / 140), 0, Math.PI * 2);
+        context.lineWidth = Math.max(3, width / 300);
+        context.strokeStyle = MANUAL_COLOR;
+        context.stroke();
+        drawQueryCrosshair(ma.x, ma.y, MANUAL_COLOR, cross, width);
+      }
+    }
   }
 
   function setDirection(direction) {
@@ -1433,6 +1544,8 @@
       group.partialBackup = null;
       group.smoothedResult = null;
       group.smoothHistory = [];
+      group.cutAnchors = [];
+      group.sceneCuts = null;
     });
     state.points.forEach(function (point) {
       point.result = null;
@@ -1813,6 +1926,12 @@
     var y = (event.clientY - rect.top) * state.context.sourceHeight / rect.height;
     x = clamp(x, 0, state.context.sourceWidth - 1);
     y = clamp(y, 0, state.context.sourceHeight - 1);
+    if (state.scenePause) {
+      state.scenePause.manualAnchor = {frame: state.currentFrame, x: x, y: y};
+      if (typeof updateScenePausePanel === "function") updateScenePausePanel();
+      if (typeof drawOverlay === "function") drawOverlay();
+      return;
+    }
     if (state.adjustPointId) {
       adjustPointAt(x, y);
       return;
@@ -1953,7 +2072,15 @@
       "--device", elements.device.value,
       "--lang", state.language
     ];
-    if (state.context.requiresFFmpegPreview || state.context.sourceKind === "sequence") {
+    if (batch.imageManifest) {
+      args.push(
+        "--image-manifest", batch.imageManifest,
+        "--source-width", String(state.context.sourceWidth),
+        "--source-height", String(state.context.sourceHeight),
+        "--fps", String(state.context.sourceFrameRate),
+        "--source-frame-count", String(state.context.sourceFrameCount)
+      );
+    } else if (state.context.requiresFFmpegPreview || state.context.sourceKind === "sequence") {
       args.push(
         "--use-ffmpeg", "--input", state.context.sourceInputPath || state.context.sourcePath,
         "--source-kind", state.context.sourceKind || "movie",
@@ -1988,8 +2115,535 @@
     return m + " " + t("etaUnitMin") + (s ? " " + s + " " + t("etaUnitSec") : "");
   }
 
+  function removeTempDir(api, dirPath) {
+    if (!dirPath || !api || !api.fs) return;
+    try {
+      if (!api.fs.existsSync(dirPath)) return;
+      var entries = api.fs.readdirSync(dirPath);
+      for (var i = 0; i < entries.length; i++) {
+        var full = api.path.join(dirPath, entries[i]);
+        try {
+          if (api.fs.statSync(full).isDirectory()) removeTempDir(api, full);
+          else api.fs.unlinkSync(full);
+        } catch (innerError) {}
+      }
+      api.fs.rmdirSync(dirPath);
+    } catch (error) {}
+  }
+
+  function prepareAERenderedFrames(api) {
+    if (state.aeRenderBusy) return Promise.reject(new Error(t("aeRenderInProgress")));
+    var tmpDir = api.path.join(api.os.tmpdir(), "opentrack-ae-" + Date.now() + "-" + Math.floor(Math.random() * 100000));
+    state.aeRenderBusy = true;
+    setProgress(0, true, true, "");
+    setMessage("aeRenderInProgress");
+    if (typeof updateButtons === "function") updateButtons();
+    var call = "AIPT_renderLayerFramesToPng(" + JSON.stringify(JSON.stringify(state.context)) + "," +
+      JSON.stringify(JSON.stringify({outDir: tmpDir, fileBase: "opentrack_frame"})) + "," +
+      JSON.stringify(state.language) + ");";
+    return evalHost(call).then(function (response) {
+      state.aeRenderBusy = false;
+      if (!response || !response.ok || !response.manifestPath) {
+        removeTempDir(api, tmpDir);
+        throw new Error(response && response.error ? response.error : "Render returned no manifest");
+      }
+      if (typeof updateButtons === "function") updateButtons();
+      return {manifestPath: response.manifestPath, dir: response.dir || api.path.dirname(response.manifestPath)};
+    }).catch(function (error) {
+      state.aeRenderBusy = false;
+      removeTempDir(api, tmpDir);
+      if (typeof updateButtons === "function") updateButtons();
+      throw error;
+    });
+  }
+
+  function sceneMediaSourceArgs(imageManifest) {
+    var args;
+    if (imageManifest) {
+      args = ["--image-manifest", imageManifest];
+    } else {
+      args = [
+        "--input", state.context.sourceInputPath || state.context.sourcePath || state.context.sourceMediaPath,
+        "--source-kind", state.context.sourceKind || "movie",
+        "--color-space", state.context.sourceColorSpace || "srgb",
+        "--width", String(state.context.sourceWidth),
+        "--height", String(state.context.sourceHeight),
+        "--fps", String(state.context.sourceFrameRate || 25),
+        "--frame-count", String(state.context.sourceFrameCount || 0),
+        "--sequence-start", String(state.context.sourceSequenceStart || 0)
+      ];
+      if (elements.ffmpegPath && elements.ffmpegPath.value && elements.ffmpegPath.value.trim()) {
+        args.push("--ffmpeg", elements.ffmpegPath.value.trim());
+      }
+    }
+    args.push("--trim-start", String(minFrame()), "--trim-end", String(maxFrame() + 1));
+    return args;
+  }
+
+  function spawnSceneStep(api, pythonPath, scriptPath, extraArgs, onEvent) {
+    return new Promise(function (resolve) {
+      var child;
+      try {
+        child = api.spawn(pythonPath, [scriptPath].concat(extraArgs), {
+          cwd: api.path.dirname(scriptPath),
+          windowsHide: true,
+          env: (function () {
+            var environment = {};
+            for (var key in api.process.env) environment[key] = api.process.env[key];
+            environment.PYTHONUNBUFFERED = "1";
+            environment.PYTHONIOENCODING = "utf-8";
+            environment.PYTHONUTF8 = "1";
+            return environment;
+          }())
+        });
+      } catch (error) {
+        resolve({code: -1, spawnError: error.message, stderr: "", cancelled: false});
+        return;
+      }
+      state.process = child;
+      if (typeof updateButtons === "function") updateButtons();
+      var stdoutBuffer = "", stderr = "", backendError = "", backendErrorCode = "", settled = false;
+      if (child.stdout && child.stdout.setEncoding) child.stdout.setEncoding("utf8");
+      if (child.stderr && child.stderr.setEncoding) child.stderr.setEncoding("utf8");
+      child.stdout.on("data", function (chunk) {
+        stdoutBuffer += chunk;
+        var lines = stdoutBuffer.split(/\r?\n/);
+        stdoutBuffer = lines.pop();
+        lines.forEach(function (line) {
+          if (!line.trim()) return;
+          var event;
+          try { event = JSON.parse(line); } catch (parseError) { return; }
+          if (event.type === "error") { backendError = event.message; backendErrorCode = event.code || ""; }
+          if (onEvent) onEvent(event);
+        });
+      });
+      if (child.stderr) child.stderr.on("data", function (chunk) { stderr = (stderr + chunk).slice(-12000); });
+      child.on("error", function (error) {
+        if (settled) return;
+        settled = true;
+        state.process = null;
+        if (typeof updateButtons === "function") updateButtons();
+        resolve({code: -1, spawnError: error.message, stderr: stderr, cancelled: false});
+      });
+      child.on("close", function (code) {
+        if (settled) return;
+        settled = true;
+        state.process = null;
+        if (typeof updateButtons === "function") updateButtons();
+        resolve({
+          code: code, stderr: stderr, errorMessage: backendError, errorCode: backendErrorCode,
+          cancelled: !!state.cancelRequested
+        });
+      });
+    });
+  }
+
+  function sceneCutThresholdValue() {
+    var map = {sensitive: 0.08, normal: 0.11, strict: 0.12};
+    var key = elements.sceneThreshold && elements.sceneThreshold.value ? elements.sceneThreshold.value : "normal";
+    return map[key] || 0.11;
+  }
+
+  function scenePatchMinScore() {
+    var value = elements.patchMinScore ? parseFloat(elements.patchMinScore.value) : 0.55;
+    if (!isFinite(value)) value = 0.55;
+    return Math.min(0.95, Math.max(0.3, value));
+  }
+
+  function runSceneCutScan(api, pythonPath, mediaScript, imageManifest, threshold, onProgress) {
+    return spawnSceneStep(api, pythonPath, mediaScript,
+      ["scenes", "--threshold", String(threshold)].concat(sceneMediaSourceArgs(imageManifest)),
+      function (event) {
+        if (event.type === "scenes" && event.cuts) onProgress({cuts: event.cuts, details: event.details || []});
+        else if (event.type === "progress" && event.percent !== undefined) onProgress({percent: event.percent});
+      }).then(function (res) {
+        return {code: res.code, cancelled: res.cancelled, result: res, stderr: res.stderr};
+      });
+  }
+
+  function runScenePatchMatch(api, pythonPath, mediaScript, outputDir, jobs, threshold, imageManifest) {
+    var stamp = Date.now() + "-" + Math.floor(Math.random() * 10000);
+    var jobsPath = api.path.join(outputDir, "patch-jobs-" + stamp + ".json");
+    var outPath = api.path.join(outputDir, "patch-out-" + stamp + ".json");
+    api.fs.writeFileSync(jobsPath, JSON.stringify({threshold: threshold, jobs: jobs}), "utf8");
+    var extraArgs = ["match-patch", "--jobs", jobsPath, "--json-out", outPath, "--threshold", String(threshold)]
+      .concat(sceneMediaSourceArgs(imageManifest));
+    return spawnSceneStep(api, pythonPath, mediaScript, extraArgs, null).then(function (res) {
+      var results = [];
+      try {
+        if (res.code === 0 && api.fs.existsSync(outPath)) {
+          results = JSON.parse(api.fs.readFileSync(outPath, "utf8")).results || [];
+        }
+      } catch (readError) {}
+      try { api.fs.unlinkSync(jobsPath); } catch (ignoreA) {}
+      try { api.fs.unlinkSync(outPath); } catch (ignoreB) {}
+      return {results: results, raw: res};
+    });
+  }
+
+  var scenePauseContinuation = null;
+
+  function resolveScenePause(choice) {
+    if (!state.scenePause) return;
+    var manualAnchor = state.scenePause.manualAnchor || null;
+    var fn = scenePauseContinuation;
+    scenePauseContinuation = null;
+    state.scenePause = null;
+    if (fn) fn(choice === "cancel" ? "cancel" : (choice === "skip" ? "skip" : "continue"), manualAnchor);
+  }
+
+  function runTrackingWithSceneCuts(options) {
+    var api = options.api;
+    var trackerScript = options.trackerScriptPath;
+    var mediaScript = api.path.join(api.path.dirname(trackerScript), "media.py");
+    var pythonPath = options.pythonPath;
+    var outputDir = options.outputDir;
+    var sceneMode = options.sceneMode;
+    var frameEngine = options.frameEngine || "ffmpeg";
+
+    var chainGroups = [];
+    var seenGroups = {};
+    options.selected.forEach(function (p) {
+      var g = findGroup(p.groupId);
+      if (g && g.enabled !== false && (!g.mode || g.mode === "chain") && !seenGroups[g.id]) {
+        seenGroups[g.id] = true;
+        chainGroups.push(g);
+      }
+    });
+    if (!chainGroups.length) {
+      setMessage("sceneNeedChain", "error");
+      if (typeof updateButtons === "function") updateButtons();
+      return;
+    }
+
+    state.sceneSessionActive = true;
+    state.cancelRequested = false;
+    state.scenePause = null;
+    scenePauseContinuation = null;
+    if (elements.video && !elements.video.paused && elements.video.pause) elements.video.pause();
+
+    var trimStartAll = minFrame();
+    var trimEndAll = maxFrame() + 1;
+    var cuts = [];
+    var manifestPath = "";
+    var aeDir = "";
+    var totalAuto = 0;
+    var totalManual = 0;
+
+    function cleanupTemp() {
+      if (aeDir) { removeTempDir(api, aeDir); aeDir = ""; manifestPath = ""; }
+    }
+
+    function commitGroupTrack(g, gs) {
+      if (!gs.pieces.length || !window.AIPT_Multi || !window.AIPT_Multi.assembleCutTrack) return;
+      var pins = Object.keys(gs.pinsByFrame).map(function (key) { return gs.pinsByFrame[key]; });
+      var assembled = window.AIPT_Multi.assembleCutTrack(trimStartAll, trimEndAll, gs.pieces, pins);
+      g.customTrack = {
+        start_frame: assembled.start_frame,
+        frame_count: assembled.frame_count,
+        fps: state.context.sourceFrameRate,
+        resolution: [state.context.sourceWidth, state.context.sourceHeight],
+        tracks: [{point: 0, positions: assembled.positions, occluded: assembled.occluded, manual: assembled.manual}]
+      };
+      g.sceneCuts = cuts.slice();
+      if (typeof drawOverlay === "function") drawOverlay();
+    }
+
+    function finishSession(messageKey, messageType, params) {
+      cleanupTemp();
+      state.sceneSessionActive = false;
+      state.scenePause = null;
+      scenePauseContinuation = null;
+      state.process = null;
+      state.cancelRequested = false;
+      setProgress(0, false);
+      if (messageKey) setMessage(messageKey, messageType || "", params || {});
+      if (typeof updateButtons === "function") updateButtons();
+      if (typeof updatePointDisplay === "function") updatePointDisplay();
+      if (typeof drawOverlay === "function") drawOverlay();
+      if (typeof renderSceneCutChips === "function") renderSceneCutChips();
+    }
+
+    function failStep(stepResult) {
+      var detail = stepResult.spawnError || stepResult.errorMessage ||
+        (typeof compactStderr === "function" ? compactStderr(stepResult.stderr) : stepResult.stderr) || String(stepResult.code);
+      finishSession("sceneTrackError", "error", {error: detail});
+    }
+
+    function runGroupAt(groupIdx) {
+      if (state.cancelRequested) {
+        finishSession("cancelled");
+        return;
+      }
+      if (groupIdx >= chainGroups.length) {
+        finishSession("sceneCutDone", "success", {cuts: cuts.length, auto: totalAuto, manual: totalManual});
+        return;
+      }
+      var group = chainGroups[groupIdx];
+      group.customTrack = null;
+      group.manualPositions = {};
+      group.partialBackup = null;
+      group.smoothedResult = null;
+      group.smoothHistory = [];
+      group.cutAnchors = [];
+
+      var members = pointsForGroup(group.id).filter(function (p) { return p.enabled; });
+      if (!members.length) members = pointsForGroup(group.id);
+      if (!members.length) { runGroupAt(groupIdx + 1); return; }
+      members.sort(function (a, b) { return a.frame - b.frame; });
+      var queryPoint = members[0];
+      var startAnchor = {frame: queryPoint.frame, x: queryPoint.x, y: queryPoint.y};
+
+      var directions = state.direction === "backward" ? ["backward"] :
+        (state.direction === "forward" ? ["forward"] : ["backward", "forward"]);
+      var gs = {pieces: [], pinsByFrame: {}};
+
+      function runPhase(phaseIdx) {
+        if (phaseIdx >= directions.length) {
+          commitGroupTrack(group, gs);
+          runGroupAt(groupIdx + 1);
+          return;
+        }
+        var dir = directions[phaseIdx];
+        var intervals = window.AIPT_Multi.planCutIntervals(dir, startAnchor.frame, trimStartAll, trimEndAll, cuts);
+        gs.pinsByFrame[String(startAnchor.frame)] = {frame: startAnchor.frame, x: startAnchor.x, y: startAnchor.y, manual: true};
+
+        function runInterval(intervalIdx, anchor) {
+          if (state.cancelRequested) {
+            commitGroupTrack(group, gs);
+            finishSession("cancelled");
+            return;
+          }
+          if (intervalIdx >= intervals.length) { runPhase(phaseIdx + 1); return; }
+          var interval = intervals[intervalIdx];
+          var aFrame = Math.max(interval.pieceFrom, Math.min(interval.pieceToExclusive - 1, Math.round(anchor.frame)));
+          var bTrimStart = dir === "forward" ? aFrame : interval.pieceFrom;
+          var bTrimEnd = dir === "forward" ? interval.pieceToExclusive : aFrame + 1;
+          if (bTrimEnd <= bTrimStart) { runInterval(intervalIdx + 1, anchor); return; }
+
+          var outJson = api.path.join(outputDir, "cut-track-" + Date.now() + "-" + groupIdx + "-" + phaseIdx + "-" + intervalIdx + ".json");
+          var batch = {
+            frame: aFrame,
+            points: [{x: anchor.x, y: anchor.y}],
+            seedPoints: [{x: anchor.x, y: anchor.y}],
+            direction: dir,
+            trimStart: bTrimStart,
+            trimEnd: bTrimEnd,
+            imageManifest: manifestPath || null
+          };
+          var args = trackingArguments(trackerScript, outJson, batch);
+          /* trackingArguments already starts with trackerScript; spawnSceneStep prepends scriptPath itself. */
+          if (args[0] === trackerScript) args.shift();
+          setMessage("sceneCutProgress", "", {current: groupIdx + 1, total: chainGroups.length, seg: intervalIdx + 1, segTotal: intervals.length});
+          spawnSceneStep(api, pythonPath, trackerScript, args, function (event) {
+            if (event.type === "progress") {
+              var basePct = intervalIdx / intervals.length;
+              var span = 1 / Math.max(1, intervals.length);
+              var pct = (basePct + span * (Number(event.percent) || 0) / 100) * 100;
+              setProgress(pct, true, false, "");
+            }
+          }).then(function (step) {
+            if (step.cancelled || state.cancelRequested) {
+              commitGroupTrack(group, gs);
+              finishSession("cancelled");
+              return;
+            }
+            if (step.code !== 0) {
+              commitGroupTrack(group, gs);
+              failStep(step);
+              return;
+            }
+            var payload;
+            try {
+              payload = JSON.parse(api.fs.readFileSync(outJson, "utf8"));
+              try { api.fs.unlinkSync(outJson); } catch (ignoreUnlink) {}
+            } catch (readError) {
+              failStep({code: -1, spawnError: readError.message, stderr: ""});
+              return;
+            }
+            if (!payload.tracks || !payload.tracks[0] || !payload.tracks[0].positions || !payload.tracks[0].positions.length) {
+              failStep({code: -1, spawnError: t("emptyResult"), stderr: ""});
+              return;
+            }
+            var track = payload.tracks[0];
+            var pFrom = Number(payload.start_frame);
+            gs.pieces.push({from: pFrom, toExclusive: pFrom + track.positions.length, positions: track.positions, occluded: track.occluded});
+            commitGroupTrack(group, gs);
+
+            function proceedNextInterval(nextAnchor, pinManual, recordCutAnchor, isAuto, score) {
+              if (pinManual) {
+                gs.pinsByFrame[String(nextAnchor.frame)] = {frame: nextAnchor.frame, x: nextAnchor.x, y: nextAnchor.y, manual: true};
+              } else {
+                gs.pinsByFrame[String(nextAnchor.frame)] = {frame: nextAnchor.frame, x: nextAnchor.x, y: nextAnchor.y, manual: false};
+              }
+              if (recordCutAnchor) {
+                group.cutAnchors.push({frame: nextAnchor.frame, x: nextAnchor.x, y: nextAnchor.y, auto: !!isAuto, score: score !== undefined ? score : null});
+                if (isAuto) totalAuto++; else totalManual++;
+              }
+              runInterval(intervalIdx + 1, nextAnchor);
+            }
+
+            if (interval.cutBoundary === null || intervalIdx + 1 >= intervals.length) {
+              runInterval(intervalIdx + 1, anchor);
+              return;
+            }
+
+            var refIdx = interval.refFrame - pFrom;
+            var lastPos = (refIdx >= 0 && refIdx < track.positions.length) ? track.positions[refIdx] :
+              track.positions[track.positions.length - 1];
+            var targetFrame = interval.nextAnchorFrame;
+
+            function enterPause(matchScore) {
+              var displayFrame = interval.cutBoundary - trimStartAll;
+              setCurrentFrameSafe(targetFrame);
+              if (typeof setProgress === "function") setProgress(0, false);
+              setMessage(sceneMode === "auto" ? "scenePausedAutoFailed" : "scenePausedAtCut",
+                sceneMode === "auto" ? "error" : "", {frame: displayFrame, score: matchScore !== undefined ? matchScore : 0});
+              var capturedGroup = group;
+              scenePauseContinuation = function (choice, manualAnchor) {
+                if (choice === "cancel") {
+                  commitGroupTrack(capturedGroup, gs);
+                  finishSession("sceneCutPartialKept");
+                  return;
+                }
+                if (choice === "continue" && manualAnchor) {
+                  proceedNextInterval(manualAnchor, true, true, false, null);
+                } else if (choice === "continue") {
+                  proceedNextInterval({frame: targetFrame, x: lastPos[0], y: lastPos[1]}, false, true, true, matchScore);
+                } else {
+                  proceedNextInterval({frame: targetFrame, x: lastPos[0], y: lastPos[1]}, false, false, false, null);
+                }
+              };
+              state.scenePause = {
+                groupId: capturedGroup.id, groupName: capturedGroup.name,
+                cutFrame: interval.cutBoundary, targetFrame: targetFrame,
+                score: matchScore, autoFailed: sceneMode === "auto",
+                manualAnchor: null
+              };
+              if (typeof updateButtons === "function") updateButtons();
+            }
+
+            if (sceneMode === "auto") {
+              setMessage("sceneMatchPatching", "", {frame: interval.cutBoundary - trimStartAll});
+              setProgress((intervalIdx / Math.max(1, intervals.length)) * 100, true, true, "");
+              runScenePatchMatch(api, pythonPath, mediaScript, outputDir, [{
+                key: group.id, groupId: group.id,
+                refFrame: interval.refFrame, targetFrame: targetFrame,
+                x: lastPos[0], y: lastPos[1], patchSize: 0
+              }], scenePatchMinScore(), manifestPath || null).then(function (matchRes) {
+                if (matchRes.raw.cancelled || state.cancelRequested) {
+                  commitGroupTrack(group, gs);
+                  finishSession("cancelled");
+                  return;
+                }
+                var r = matchRes.results && matchRes.results[0];
+                if (r && r.ok) {
+                  proceedNextInterval({frame: targetFrame, x: r.x, y: r.y}, true, true, true, r.score);
+                } else {
+                  enterPause(r && r.score !== undefined ? r.score : 0);
+                }
+              });
+              return;
+            }
+            enterPause(null);
+          });
+        }
+
+        runInterval(0, startAnchor);
+      }
+
+      runPhase(0);
+    }
+
+    function setCurrentFrameSafe(frame) {
+      if (typeof setCurrentFrame === "function") setCurrentFrame(frame, true);
+      else state.currentFrame = frame;
+    }
+
+    function startAfterPrep() {
+      if (state.cancelRequested) { finishSession("cancelled"); return; }
+      setProgress(0, true, true, "");
+      setMessage("sceneScanning");
+      state.sceneScanning = true;
+      if (typeof renderSceneCutChips === "function") renderSceneCutChips();
+      var eventScenes = null;
+      runSceneCutScan(api, pythonPath, mediaScript, manifestPath || null, sceneCutThresholdValue(), function (payload) {
+        if (payload.cuts) eventScenes = payload;
+        else if (payload.percent !== undefined) setProgress(Math.min(99, payload.percent) * 0.1, true, false, "");
+      }).then(function (scanRes) {
+        state.sceneScanning = false;
+        if (scanRes.cancelled || state.cancelRequested) { finishSession("cancelled"); return; }
+        if (scanRes.code !== 0) { failStep(scanRes.result); return; }
+        cuts = eventScenes && eventScenes.cuts ? eventScenes.cuts : [];
+        state.detectedCuts = cuts.slice();
+        state.sceneScanDoneOnce = true;
+        if (typeof renderSceneCutChips === "function") renderSceneCutChips();
+        setProgress(0, true, true, "");
+        runGroupAt(0);
+      });
+    }
+
+    if (frameEngine === "ae") {
+      prepareAERenderedFrames(api).then(function (rendered) {
+        manifestPath = rendered.manifestPath;
+        aeDir = rendered.dir || api.path.dirname(manifestPath);
+        startAfterPrep();
+      }).catch(function (error) {
+        cleanupTemp();
+        state.sceneSessionActive = false;
+        finishSession("aeRenderFailed", "error", {error: error && error.message ? error.message : String(error)});
+      });
+    } else {
+      startAfterPrep();
+    }
+  }
+
+  function runSceneScanOnly() {
+    if (state.process || state.sceneSessionActive || state.scenePause || state.aeRenderBusy || !state.context) return;
+    var api = getNode();
+    if (!api) { setMessage("nodeUnavailable", "error"); return; }
+    var backend = resolveBackend(api);
+    if (!backend.scriptPath) { setMessage("backendMissing", "error", {paths: (backend.attempts || []).join(" | ")}); return; }
+    state.extensionPath = backend.root;
+    var mediaScript = api.path.join(api.path.dirname(backend.scriptPath), "media.py");
+    var pythonPath = resolvePython(api);
+    var eventScenes = null;
+    state.sceneScanning = true;
+    state.cancelRequested = false;
+    setMessage("sceneScanning");
+    setProgress(0, true, true, "");
+    updateButtons();
+    if (typeof renderSceneCutChips === "function") renderSceneCutChips();
+    runSceneCutScan(api, pythonPath, mediaScript, null, sceneCutThresholdValue(), function (payload) {
+      if (payload.cuts) eventScenes = payload;
+      else if (payload.percent !== undefined) setProgress(payload.percent, true, false, "");
+    }).then(function (scanRes) {
+      state.sceneScanning = false;
+      state.cancelRequested = false;
+      setProgress(0, false);
+      if (scanRes.cancelled) {
+        setMessage("cancelled");
+      } else if (scanRes.code !== 0) {
+        var detail = scanRes.result.spawnError || scanRes.result.errorMessage || scanRes.stderr || String(scanRes.code);
+        setRawMessage(detail, "error");
+      } else {
+        state.detectedCuts = eventScenes && eventScenes.cuts ? eventScenes.cuts.slice() : [];
+        state.sceneScanDoneOnce = true;
+        setMessage(state.detectedCuts.length ? "sceneScanDone" : "sceneScanNone", "success", {count: state.detectedCuts.length});
+      }
+      updateButtons();
+      drawOverlay();
+      if (typeof renderSceneCutChips === "function") renderSceneCutChips();
+    });
+  }
+
   function runTracking(pointIds, partialOptions) {
     if (state.updateProcess || state.previewProcess || state.probeProcess) return;
+    if (state.aeRenderBusy) return;
+    if (state.scenePause && !state.process) {
+      resolveScenePause("cancel");
+      return;
+    }
     if (state.process) {
       state.cancelRequested = true;
       state.process.kill();
@@ -2020,7 +2674,22 @@
     var outputDir = api.path.join(api.os.tmpdir(), "ai-point-tracker");
     if (!api.fs.existsSync(outputDir)) api.fs.mkdirSync(outputDir);
     var pythonPath = resolvePython(api);
+    var engineSetting = (elements.frameEngine && elements.frameEngine.value) || state.frameEngine || "ffmpeg";
+    var sceneSetting = (elements.sceneMode && elements.sceneMode.value) || state.sceneMode || "off";
+    if (!partialMode && (sceneSetting === "auto" || sceneSetting === "pause")) {
+      if (!elements.video.paused) elements.video.pause();
+      state.adjustPointId = null;
+      runTrackingWithSceneCuts({
+        api: api, trackerScriptPath: scriptPath, pythonPath: pythonPath, outputDir: outputDir,
+        selected: selected, sceneMode: sceneSetting, frameEngine: engineSetting
+      });
+      return;
+    }
 
+    var aeTempDir = "";
+    function cleanupAETemp() {
+      if (aeTempDir) { removeTempDir(api, aeTempDir); aeTempDir = ""; }
+    }
     var batches;
     var partialAnchor = 0;
     var partialGroup = partialMode && partialOptions.groupId ? findGroup(partialOptions.groupId) : null;
@@ -2128,6 +2797,7 @@
     updateButtons();
 
     function finishFailure(messageKey, errorText) {
+      cleanupAETemp();
       state.process = null;
       state.cancelRequested = false;
       setProgress(0, false);
@@ -2218,6 +2888,7 @@
         settled = true;
         state.process = null;
         if (state.cancelRequested) {
+          cleanupAETemp();
           state.cancelRequested = false;
           setProgress(0, false);
           setMessage("cancelled");
@@ -2291,6 +2962,7 @@
         if (batchIndex + 1 < batches.length) {
           setTimeout(function () { runBatch(batchIndex + 1); }, 40);
         } else {
+          cleanupAETemp();
           setProgress(100, true, false, "");
           if (partialMode) {
             setMessage("partialTrackComplete", "success");
@@ -2304,6 +2976,20 @@
       });
     }
 
+    if (engineSetting === "ae") {
+      setProgress(0, true, true, "");
+      prepareAERenderedFrames(api).then(function (rendered) {
+        aeTempDir = rendered.dir || api.path.dirname(rendered.manifestPath);
+        batches.forEach(function (item) { item.imageManifest = rendered.manifestPath; });
+        totalEstimatedFrames = batches.reduce(function (sum, item) { return sum + estimateBatchFrames(item); }, 0);
+        setProgress(0, true, true, "");
+        runBatch(0);
+      }).catch(function (error) {
+        cleanupAETemp();
+        finishFailure("aeRenderFailed", error && error.message ? error.message : String(error));
+      });
+      return;
+    }
     runBatch(0);
   }
 
@@ -2487,6 +3173,24 @@
     var savedResolution = localStorage.getItem("aipt.resolution");
     elements.resolution.value = savedResolution === "256" ? "256" : "512";
     elements.device.value = localStorage.getItem("aipt.device") || "auto";
+    if (elements.frameEngine) {
+      var savedEngine = localStorage.getItem("aipt.frameEngine") || "ffmpeg";
+      elements.frameEngine.value = savedEngine === "ae" ? "ae" : "ffmpeg";
+      state.frameEngine = elements.frameEngine.value;
+    }
+    if (elements.sceneMode) {
+      var savedSceneMode = localStorage.getItem("aipt.sceneMode") || "off";
+      elements.sceneMode.value = (savedSceneMode === "auto" || savedSceneMode === "pause") ? savedSceneMode : "off";
+      state.sceneMode = elements.sceneMode.value;
+    }
+    if (elements.sceneThreshold) {
+      var savedSceneThresh = localStorage.getItem("aipt.sceneThreshold") || "normal";
+      elements.sceneThreshold.value = ["sensitive", "normal", "strict"].indexOf(savedSceneThresh) !== -1 ? savedSceneThresh : "normal";
+    }
+    if (elements.patchMinScore) {
+      var savedPatchScore = parseFloat(localStorage.getItem("aipt.patchMinScore") || "0.55");
+      elements.patchMinScore.value = isFinite(savedPatchScore) ? String(Math.min(0.9, Math.max(0.3, savedPatchScore))) : "0.55";
+    }
     syncQualityButtons();
   }
 
@@ -2496,6 +3200,16 @@
     localStorage.setItem("aipt.ffmpegPath", elements.ffmpegPath.value.trim());
     localStorage.setItem("aipt.resolution", elements.resolution.value);
     localStorage.setItem("aipt.device", elements.device.value);
+    if (elements.frameEngine) {
+      localStorage.setItem("aipt.frameEngine", elements.frameEngine.value);
+      state.frameEngine = elements.frameEngine.value;
+    }
+    if (elements.sceneMode) {
+      localStorage.setItem("aipt.sceneMode", elements.sceneMode.value);
+      state.sceneMode = elements.sceneMode.value;
+    }
+    if (elements.sceneThreshold) localStorage.setItem("aipt.sceneThreshold", elements.sceneThreshold.value);
+    if (elements.patchMinScore) localStorage.setItem("aipt.patchMinScore", String(scenePatchMinScore()));
     setMessage("settingsSaved", "success");
   }
 
@@ -2790,6 +3504,27 @@
     if (elements.smoothRadius) elements.smoothRadius.addEventListener("input", function () {
       if (elements.smoothRadiusLabel) elements.smoothRadiusLabel.textContent = elements.smoothRadius.value;
     });
+    if (elements.frameEngine) elements.frameEngine.addEventListener("change", function () {
+      state.frameEngine = elements.frameEngine.value === "ae" ? "ae" : "ffmpeg";
+      localStorage.setItem("aipt.frameEngine", state.frameEngine);
+    });
+    if (elements.sceneMode) elements.sceneMode.addEventListener("change", function () {
+      state.sceneMode = elements.sceneMode.value;
+      localStorage.setItem("aipt.sceneMode", state.sceneMode);
+      if (state.sceneMode === "off" && state.scenePause) resolveScenePause("cancel");
+      updateButtons();
+    });
+    if (elements.sceneThreshold) elements.sceneThreshold.addEventListener("change", function () {
+      localStorage.setItem("aipt.sceneThreshold", elements.sceneThreshold.value);
+    });
+    if (elements.patchMinScore) elements.patchMinScore.addEventListener("change", function () {
+      elements.patchMinScore.value = String(scenePatchMinScore());
+      localStorage.setItem("aipt.patchMinScore", elements.patchMinScore.value);
+    });
+    if (elements.sceneScanButton) elements.sceneScanButton.addEventListener("click", runSceneScanOnly);
+    if (elements.scenePauseContinue) elements.scenePauseContinue.addEventListener("click", function () { resolveScenePause("continue"); });
+    if (elements.scenePauseSkip) elements.scenePauseSkip.addEventListener("click", function () { resolveScenePause("skip"); });
+    if (elements.scenePauseCancel) elements.scenePauseCancel.addEventListener("click", function () { resolveScenePause("cancel"); });
 
     elements.playButton.addEventListener("click", function () {
       if (elements.video.paused) {
@@ -2884,7 +3619,9 @@
       "rollbackDetails", "rollbackVersion", "rollbackButton", "whatsNewButton",
       "partialTrackPanel", "partialBackwardButton", "partialForwardButton", "undoPartialButton",
       "nullOffsetX", "nullOffsetY", "smoothRadius", "smoothRadiusLabel", "smoothPosition",
-      "smoothRotation", "smoothScale", "smoothIncludeStart", "smoothApplyButton", "smoothUndoButton"
+      "smoothRotation", "smoothScale", "smoothIncludeStart", "smoothApplyButton", "smoothUndoButton",
+      "frameEngine", "sceneMode", "sceneThreshold", "patchMinScore", "sceneScanButton", "sceneScanSummary",
+      "sceneCutChips", "scenePausePanel", "scenePauseCaption", "scenePauseContinue", "scenePauseSkip", "scenePauseCancel"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
     elements.qualityButtons = Array.prototype.slice.call(document.querySelectorAll("[data-quality]"));

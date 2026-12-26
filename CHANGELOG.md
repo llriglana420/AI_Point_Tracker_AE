@@ -4,6 +4,28 @@
 
 ## Русский
 
+### [1.0.12a] — 2026-12-26 (Beta)
+
+Бета **Блока B** — работа с монтажными склейками и альтернативный движок декодирования кадров через After Effects.
+
+#### Новое
+
+- **B1. Детектор монтажных склеек:** OpenCV-анализ разницы кадров (гистограммы HSV + структурная разница) без дополнительных нейросетей. Панель **«Монтажные склейки»** с пресетами чувствительности («Обычная», «Высокая», «Строгая»), кнопкой **«Найти склейки»**, кликабельными чипами кадров и янтарной меткой «СКЛЕЙКА» на превью.
+- **B2. Трек сквозь монтажные склейки (для режима «Цепочка»):**
+  - **«Пауза на склейке (ручная опора)»:** трек останавливается на границе плана, видео переходит на кадр нового плана. Клик по объекту задаёт опору, кнопки «Продолжить», «Без новых опор» и «Отменить» управляют сессией. При отмене уже посчитанные сегменты сохраняются.
+  - **«Автопоиск по патчу»:** перенос опоры на новый план поворотно-инвариантным патч-матчем (нормализованное рабочее разрешение, углы −42°…+42°, масштаб 0.85–1.18) с локальной зоной поиска вокруг последней позиции и фильтром однородных шаблонов (защита от ложной корреляции 1.0 и скачков на соседние однотипные объекты). При совпадении ниже порога (по умолчанию 0.55, допустимый диапазон 0.3–0.9) запрашивается ручная опора.
+  - Сегменты склеиваются в `customTrack` одного объекта и записываются одним Null через **«Создать Null»**; на карточке объекта отображается счётчик опор склеек, на превью — маркеры опор.
+- **B3. Источник кадров «After Effects»:** в **«Настройках движка → Источник кадров»** можно выбрать **After Effects** вместо FFmpeg. Подрезанный диапазон слоя рендерится через **Render Queue → PNG Sequence** во временную папку и подаётся в `tracker.py` через `--image-manifest`. Это даёт кодеки, которые открывает сам AE, и проектный цвет **EXR/ACES/OCIO**. Чужие элементы Render Queue временно отключаются и восстанавливаются, временная композиция и PNG удаляются после успеха, ошибки или отмены.
+- **Секвенции с суффиксом после номера кадра:** парсер имён в `hostscript.jsx` теперь принимает имена вида `rgba_00001_.png` (и `rgba_%05d_.png` для FFmpeg) наравне с `rgba_[00001-00376]_.png` — работает и превью/трек через FFmpeg, и источник After Effects.
+
+#### Известные проблемы и экспериментальные функции
+
+- **Экспериментальная бета Блока B:** возможны ошибки интерфейса или поведения на отдельных проектах. Стабильная `1.0.11` остаётся в канале **Main** (с беты `1.0.12a` на неё можно вернуться через список отката в канале Main).
+- **Рендер через Render Queue блокирует окно After Effects** на время экспорта PNG — это штатный синхронный режим AE; длительность зависит от длины трим-диапазона. На время работы трека рекомендуется не менять активный слой/композицию.
+- **Автопоиск патча не гарантирует перенос** между планами, где целевой объект отсутствует, сильно перекрыт или радикально изменил вид — в таких случаях используйте «Паузу на склейке».
+- **Трек может подрагивать в первых 1–2 кадрах** (прогрев модели) — известная особенность, отложенная к отдельному обновлению.
+- **«Маркеры 3+»** остаются экспериментальным режимом; для поворота/масштаба рекомендуется «Две точки (P1 + P2)».
+
 ### [1.0.11] — 2026-12-26
 
 Стабильный выпуск линейки `1.0.11` для канала **Main**: панель переименована в **OpenTrack (by anikmua)**, оформлены лицензии и источники модели, добавлен Блок A ежедневных функций трекинга.
@@ -322,6 +344,28 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.12a] — 2026-12-26 (Beta)
+
+**Block B beta**: scene-cut aware tracking and an After Effects Render Queue frame source.
+
+#### New
+
+- **B1. Scene cut detector:** OpenCV cut analysis (HSV histograms + structural difference) with no extra neural models. **Scene cuts** panel with sensitivity presets, **Find cuts** scan button, clickable cut-frame chips, and a CUT badge on the preview.
+- **B2. Tracking across scene cuts (Chain mode objects):**
+  - **Pause at cut (manual anchor):** tracking stops at each cut boundary and jumps to the new shot. Click the object to set an anchor, then Continue, Skip new anchors, or Cancel (computed segments are kept on cancel).
+  - **Auto patch search:** rotation-aware patch transfer (normalized working resolution, angles −42°…+42°, scales 0.85–1.18) with a local search window around the last position and uniform-template filtering (prevents bogus 1.0 correlations and jumps to lookalike boxes). Weak matches fall back to a manual anchor pause (default threshold 0.55, allowed 0.3–0.9).
+  - Segments are stitched into the object's `customTrack` and written to a single Null via **Create Nulls**; cut-anchor count and markers are shown on preview.
+- **B3. After Effects frame source:** in **Engine settings → Frame source**, choose **After Effects** instead of FFmpeg. The trimmed range is rendered via **Render Queue → PNG Sequence** into a temp folder and fed to `tracker.py` via `--image-manifest`, unlocking codecs only AE opens and project **EXR/ACES/OCIO** color. Unrelated Render Queue jobs are muted and restored, and temp comps/PNGs are cleaned up.
+- **Sequence names with suffix after frame number:** `hostscript.jsx` now accepts `rgba_00001_.png` (and `rgba_%05d_.png` for FFmpeg) alongside `rgba_[00001-00376]_.png`, for both FFmpeg and After Effects paths.
+
+#### Known issues and experimental features
+
+- **Experimental Block B beta:** UI or behavior bugs may occur on specific projects. Stable `1.0.11` stays on **Main** (reachable via the rollback list on Main from `1.0.12a`).
+- **Render Queue blocks the AE window** while exporting PNGs — expected synchronous AE behavior; avoid switching the active layer or comp during the render.
+- **Auto patch search cannot guarantee matches** where the object is absent or radically changed on the new shot — use Pause at cut for those.
+- **First 1–2 frames may jitter** (model warm-up) — known deferred issue.
+- **Markers 3+** remain experimental; Two points (P1 + P2) is recommended for rotation/scale.
 
 ### [1.0.11] — 2026-12-26
 

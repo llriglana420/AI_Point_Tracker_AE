@@ -17,7 +17,9 @@ var AIPT_MESSAGES = {
         noTracks: "В JSON отсутствуют треки.",
         sizeMismatch: "Размер результата не совпадает с текущим исходником.",
         noVisible: "Нет видимых ключей внутри диапазона слоя.",
-        noMultiVisible: "Ни у одного объекта нет видимых ключей внутри диапазона слоя."
+        noMultiVisible: "Ни у одного объекта нет видимых ключей внутри диапазона слоя.",
+        aeRenderBusy: "After Effects уже выполняет рендер. Дождитесь его завершения и повторите трекинг.",
+        aeRenderEmpty: "After Effects не выдал кадры PNG. Проверьте выходной модуль и настройки проекта."
     },
     en: {
         selectOneVideo: "Select one file-based video layer in the active composition.",
@@ -34,7 +36,9 @@ var AIPT_MESSAGES = {
         noTracks: "The JSON contains no tracks.",
         sizeMismatch: "The result dimensions do not match the current source.",
         noVisible: "No visible keyframes inside the layer range.",
-        noMultiVisible: "No object has visible keyframes inside the layer range."
+        noMultiVisible: "No object has visible keyframes inside the layer range.",
+        aeRenderBusy: "After Effects is already rendering. Wait for it to finish and run tracking again.",
+        aeRenderEmpty: "After Effects produced no PNG frames. Check the Output Module and project settings."
     }
 };
 
@@ -120,7 +124,7 @@ function AIPT_sequenceDescriptor(path) {
             firstPath: range[1] + range[2] + range[4] + range[5]
         };
     }
-    var match = value.match(/^(.*?)(\d+)(\.[^.\/\\]+)$/);
+    var match = value.match(/^(.*?)(\d+)([^\d\/\\]*\.[^.\/\\]+)$/);
     if (!match) throw new Error(AIPT_text("sequencePattern"));
     var padding = match[2].length;
     var pattern = match[1] + "%0" + padding + "d" + match[3];
@@ -523,6 +527,160 @@ function AIPT_applyTrackToNull(contextText, resultPath, language) {
     } catch (error) {
         if (comp && originalCompTime !== null) comp.time = originalCompTime;
         if (undoOpen) app.endUndoGroup();
+        return AIPT_result(false, {error: error.toString()});
+    }
+}
+
+function AIPT_frameNumberAtEnd(filePath) {
+    var name = String(filePath).replace(/^.*[\/\\]/, "").replace(/\.[^.]+$/, "");
+    var digits = "";
+    for (var i = name.length - 1; i >= 0; i--) {
+        var ch = name.charAt(i);
+        if (ch >= "0" && ch <= "9") digits = ch + digits;
+        else if (digits.length) break;
+    }
+    return digits.length ? parseInt(digits, 10) : 0;
+}
+
+/* Renders only the selected layer's source frames (trim range) through AE Render Queue into a PNG
+   sequence so any codec supported by AE and project OCIO/ACES color are applied. Cleans up temp items. */
+function AIPT_renderLayerFramesToPng(contextText, optionsText, language) {
+    AIPT_setLanguage(language);
+    var tempComp = null;
+    var rqItem = null;
+    var touchedItems = [];
+    var renderCalled = false;
+    var compTimeOriginal = null;
+    try {
+        var context = AIPT_parse(contextText);
+        var options = AIPT_parse(optionsText || "{}");
+        if (app.project.renderQueue && app.project.renderQueue.rendering) {
+            throw new Error(AIPT_text("aeRenderBusy"));
+        }
+        if (!app.project || !(app.project.activeItem instanceof CompItem)) {
+            throw new Error(AIPT_text("compChanged"));
+        }
+        var comp = app.project.activeItem;
+        compTimeOriginal = comp.time;
+        var layer = AIPT_findLayerById(comp, context.layerId);
+        if (!layer) layer = comp.layer(context.layerIndex);
+        if (!AIPT_isVideoLayer(layer) || layer.source.file.fsName !== context.sourcePath) {
+            throw new Error(AIPT_text("layerChanged"));
+        }
+
+        var fps = Number(context.sourceFrameRate) || (1 / layer.source.frameDuration);
+        var firstFrame = Number(context.sourceTrimInFrame);
+        var lastFrameExclusive = Number(context.sourceTrimOutFrameExclusive);
+        if (!isFinite(firstFrame) || !isFinite(lastFrameExclusive) || lastFrameExclusive <= firstFrame) {
+            firstFrame = 0;
+            lastFrameExclusive = Math.round(layer.source.duration * fps);
+        }
+        var count = Math.max(1, Math.round(lastFrameExclusive - firstFrame));
+        var width = Math.round(Number(context.sourceWidth) || layer.source.width);
+        var height = Math.round(Number(context.sourceHeight) || layer.source.height);
+
+        var outDirPath = String(options.outDir || "");
+        if (!outDirPath) throw new Error(AIPT_text("resultFileMissing") + "outDir");
+        var folder = new Folder(outDirPath);
+        if (!folder.exists && !folder.create()) throw new Error("Cannot create folder: " + outDirPath);
+
+        /* Remove stale PNGs from an earlier render in the same folder to keep ordering exact. */
+        var existingPngs = folder.getFiles("*.png");
+        for (var ep = 0; ep < existingPngs.length; ep++) {
+            try { existingPngs[ep].remove(); } catch (ignoreRemove) {}
+        }
+
+        var compDuration = Math.max(Number(context.sourceDuration) || 0, (lastFrameExclusive / fps) + 1);
+        tempComp = app.project.items.addComp("OpenTrack Temp Frames", width, height, 1, compDuration, fps);
+        var footageLayer = tempComp.layers.add(layer.source);
+        footageLayer.stretch = 100;
+        footageLayer.startTime = 0;
+        tempComp.workAreaStart = firstFrame / fps;
+        tempComp.workAreaDuration = count / fps;
+
+        rqItem = app.project.renderQueue.items.add(tempComp);
+        var ourRqIndex = app.project.renderQueue.numItems;
+        rqItem.render = true;
+        rqItem.timeSpanStart = firstFrame / fps;
+        rqItem.timeSpanDuration = count / fps;
+
+        var om = rqItem.outputModule(1);
+        try { om.applyTemplate("PNG Sequence"); } catch (templateErr) {
+            try { om.format = "PNG Sequence"; } catch (formatErr) {}
+        }
+        var baseName = String(options.fileBase || "opentrack_frame");
+        om.file = new File(folder.fsName + "/" + baseName + ".png");
+
+        /* Mute any other queued items so we never render the user's unrelated render queue jobs. */
+        for (var qi = 1; qi <= app.project.renderQueue.numItems; qi++) {
+            if (qi === ourRqIndex) continue;
+            var qItem = app.project.renderQueue.item(qi);
+            touchedItems.push({item: qItem, wasRender: qItem.render});
+            qItem.render = false;
+        }
+
+        renderCalled = true;
+        app.project.renderQueue.render();
+
+        /* Restore flags before touching/removing our queue item. */
+        for (var ri = 0; ri < touchedItems.length; ri++) {
+            touchedItems[ri].item.render = touchedItems[ri].wasRender;
+        }
+        touchedItems = [];
+        try { if (rqItem) rqItem.remove(); } catch (ignoreRq) {}
+        rqItem = null;
+        try { if (tempComp) tempComp.remove(); } catch (ignoreComp) {}
+        tempComp = null;
+
+        var files = folder.getFiles("*.png");
+        var entries = [];
+        for (var fi = 0; fi < files.length; fi++) {
+            var fObj = files[fi];
+            if (!fObj || !fObj.fsName) continue;
+            var fname = String(fObj.name || fObj.fsName).toLowerCase();
+            if (fname.slice(-4) !== ".png") continue;
+            entries.push({path: fObj.fsName, num: AIPT_frameNumberAtEnd(fObj.fsName)});
+        }
+        entries.sort(function (a, b) {
+            if (a.num !== b.num) return a.num - b.num;
+            return a.path < b.path ? -1 : (a.path > b.path ? 1 : 0);
+        });
+        if (!entries.length) throw new Error(AIPT_text("aeRenderEmpty"));
+
+        var paths = [];
+        for (var pi = 0; pi < entries.length; pi++) paths.push(entries[pi].path);
+        var manifest = {
+            files: paths,
+            start_frame: firstFrame,
+            count: paths.length,
+            width: width,
+            height: height,
+            fps: fps,
+            sourceFrameCount: Number(context.sourceFrameCount) || Math.round(Number(context.sourceDuration || 0) * fps)
+        };
+        var manifestFile = new File(folder.fsName + "/manifest.json");
+        manifestFile.encoding = "UTF-8";
+        if (!manifestFile.open("w")) throw new Error("Cannot write manifest: " + manifestFile.fsName);
+        manifestFile.write(AIPT_stringify(manifest));
+        manifestFile.close();
+        if (comp && compTimeOriginal !== null) comp.time = compTimeOriginal;
+
+        return AIPT_result(true, {
+            manifestPath: manifestFile.fsName,
+            dir: folder.fsName,
+            frameCount: paths.length,
+            startFrame: firstFrame
+        });
+    } catch (error) {
+        if (renderCalled) {
+            for (var rj = 0; rj < touchedItems.length; rj++) {
+                try { touchedItems[rj].item.render = touchedItems[rj].wasRender; } catch (ignoreRestore) {}
+            }
+        }
+        touchedItems = [];
+        try { if (rqItem) rqItem.remove(); } catch (ignoreRq2) {}
+        try { if (tempComp) tempComp.remove(); } catch (ignoreComp2) {}
+        try { if (app.project.activeItem instanceof CompItem && compTimeOriginal !== null) app.project.activeItem.time = compTimeOriginal; } catch (ignoreTime) {}
         return AIPT_result(false, {error: error.toString()});
     }
 }
