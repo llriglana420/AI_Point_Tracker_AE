@@ -39,6 +39,7 @@ const context = {
   minFrame: () => 0,
   maxFrame: () => 99,
   t: (key) => key,
+  findGroup: (id) => state.groups.find((g) => g.id === id) || null,
   trackablePoints: (ids) => state.points.filter((p) => p.enabled && groupEnabled(p.groupId) && (!ids || ids.includes(p.id))),
   getNode: () => ({
     fs: fs,

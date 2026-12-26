@@ -4,6 +4,33 @@
 
 ## Русский
 
+### [1.0.10a] — 2026-12-26
+
+Beta: цепочки опор вместо центроида, досчёт с ручной правки и склейкой, персональные цвета сегментов и бейджи диагностики у каждой точки.
+
+#### Главное
+
+- **«Цепочка по времени» без центроида:** точки на разных кадрах — опоры одного объекта. Участок `[опора i, опора i+1)` берётся из трека своей опоры (хвост — из трека последней) и склеивается в одну непрерывную траекторию с точным попаданием в опорные позиции. Кнопка **«+ Точка»** добавляет новую опору сразу в существующую карточку объекта.
+- **Досчёт из ручной правки со склейкой:** после ручного сдвига точки можно пересчитать трек только **вперёд** или только **назад**. Новый участок склеивается с прежним результатом, не затирая другие сегменты и ручные правки; для цепочек работает через итоговый трек группы. Доступна кнопка **«Отменить»** последнего досчёта.
+- **Режим «Маркеры: Position / Rotation / Scale» (экспериментальный):** одновременные маркеры на одном жёстком объекте; галочки выбора свойств записывают Position, Rotation и/или Scale на Null линейными ключами (`AIPT_setLinearKeys` в ExtendScript), устойчивый расчёт отбрасывает сорвавшийся маркер при 3+ точках.
+
+#### Добавлено и изменено в интерфейсе
+
+- **Персональные цвета точек и сегментов:** свотч цвета в строке точки меняет цвет на лету (без закрытия палитры и перерисовки списка), обновляя и траекторию, и цветную полоску у координат. В режиме цепочки участок между опорами рисуется цветом точки-владельца этого участка, кольца опор — тоже.
+- **Диагностика прямо в строке точки:** компактные бейджи **«Оккл N»** (красный), **«Скач N»** (оранжевый), **«Прав N»** (золотой) между координатами и числом кадров (либо «ОК», если проблем нет). **Клик по бейджу** переводит таймлайн и превью к первому проблемному кадру этой точки. Строка поджата и не разваливается на две линии при 1–2 бейджах (перенос только при ширине панели < 430 px).
+- **Единая диагностика после досчёта:** бейджи точек, общая строка «Проблем / оккл. / скачки / правок» и навигация «← Раньше / Позже →» считаются из **одного итогового трека группы**, который реально рисуется на превью (включая `customTrack` после досчёта цепочки). Старые окклюзии, закрытые досчётом, больше не висят в счётчиках; сумма «Прав» по точкам совпадает с общим числом правок; досчитанный хвост за пределами исходной длины тоже учитывается.
+- **Исправлены мелочи управления:** выпадающий список режима объекта больше не закрывается мгновенно при клике; кнопка «Готово» корректно выходит из режима правки; у каждой точки есть отдельная кнопка **«Правка»** между «Кадр» и «×» — понятно, какую именно точку группы правим. Чекбокс «В группу» объединяет выбранные точки в одну карточку объекта.
+- **Расположение и история:** кнопка **«Обновить футаж»** стала зелёным акцентом прямо под окном превью; подсказка навигации («Колесико — zoom · средняя кнопка — сдвиг · клик — точка») перенесена в карточку источника. В окне «Что нового» появилась **история версий** с закреплённой текущей версией сверху и сворачиваемыми записями прошлых релизов (офлайн, RU/EN).
+- Панель, backend, манифест, установщики и документация обновлены до версии **1.0.10a**.
+
+#### Известные проблемы и экспериментальные функции
+
+- **Трек дрожит в начале:** первые 1–2 кадра траектории могут заметно подрагивать («разогрев» модели), далее движение плавное и стабильное. Сглаживание старта протестировано отдельно, но сознательно отложено и в эту версию не входит.
+- **Rotation / Scale — экспериментально:** поворот и масштаб оцениваются по взаимному положению маркеров (2+ точки). При перспективных деформациях объекта, скольжении текстуры, частичном перекрытии маркеров или малом расстоянии между ними углы и масштаб могут дрожать или давать выбросы. Проверяйте траекторию и кривые на превью перед созданием Null.
+- Суффикс после диапазона в имени секвенции, например `rgba_[00001-00376]_.png`, может не открываться в реальной интеграции с After Effects; временное решение — имя без суффикса.
+- Трекинг прекомпозиций напрямую пока не поддерживается (выделяйте исходный слой; Time Remap должен быть выключен).
+- EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
+
 ### [1.0.9c] — 2026-12-25
 
 Beta с мультиобъектным трекингом, предпросмотром траекторий и поддержкой HEVC/10-bit MP4.
@@ -208,6 +235,33 @@ Beta с автоматическим перезапуском CEP-панели �
 
 ## English
 
+### [1.0.10a] — 2026-12-26
+
+Beta: temporal anchor chains instead of a centroid, partial retrack with manual-edit stitching, per-point segment colors, and per-point diagnostic badges.
+
+#### Highlights
+
+- **Temporal chain without a centroid:** points on different frames act as anchors of one object. Each segment `[anchor i, anchor i+1)` comes from its own anchor's track (the tail from the last anchor) and is stitched into one continuous trajectory that hits anchor positions exactly. **+ Point** adds a new anchor directly into an existing object card.
+- **Partial retrack from a manual edit with stitching:** after manually moving a point you can retrack **forward only** or **backward only**. The new span is stitched into the existing result without overwriting other segments or manual edits (for chains, merged into the group's custom track). **Undo** reverts the last partial retrack.
+- **Markers: Position / Rotation / Scale mode (experimental):** simultaneous markers on one rigid object; checkboxes choose which properties are written as linear keyframes on the Null (`AIPT_setLinearKeys` in ExtendScript), and robust fitting rejects a lost marker with 3+ points.
+
+#### UI and diagnostics
+
+- **Per-point colors and colored segments:** a color swatch in the point row updates colors live (without closing the palette or rebuilding the list) for both trajectories and the coordinate bar. In chain mode each segment is drawn in its owner point's color, matching the anchor rings.
+- **Inline per-point diagnostics:** compact badges **Occl N** (red), **Jump N** (orange), **Edit N** (gold) sit between the coordinates and the frame count (or **OK** when clean). **Clicking a badge** jumps both the timeline and preview to the first matching frame of that point. The row is compacted to stay on one line with 1–2 badges (wrapping only below 430 px panel width).
+- **Consistent diagnostics after partial retrack:** point badges, the overall "Problems / occl. / jumps / edits" summary, and "Previous / Next" navigation are all computed from **the same final group track** shown on preview (including `customTrack` after a chain partial retrack). Occlusions resolved by retracking no longer linger in counters; per-point manual counts sum to the overall manual count; extended tails beyond original track lengths are included.
+- **Interaction fixes:** the object mode dropdown no longer closes immediately on click; **Done** properly exits adjust mode; each point row has its own **Edit** button between **Frame** and **×** so it is clear which group point you are adjusting. The group checkbox merges selected points into one object card.
+- **Placement and release history:** **Refresh footage** is now a green accent button directly below the preview window; the navigation hint moved into the source card. **What's new** now includes an offline **version history** with the current version pinned on top and collapsible entries for previous releases (RU/EN).
+- Panel, backend, manifest, installers, and documentation updated to **1.0.10a**.
+
+#### Known issues and experimental features
+
+- **Track shake at the start:** the first 1–2 frames can jitter noticeably (model warm-up) before the motion becomes smooth and stable. Start smoothing was prototyped separately but deliberately deferred from this release.
+- **Rotation / Scale is experimental:** rotation and scale are estimated from relative marker positions (2+ points). Perspective warping, texture sliding, partial marker occlusion, or small inter-marker distances can cause angular/scale jitter or spikes. Inspect trajectories and curves on the preview before creating Nulls.
+- Range names with a suffix after the closing bracket, such as `rgba_[00001-00376]_.png`, may not open correctly in the real After Effects integration. Workaround: rename without the suffix.
+- Precompositions are not supported directly (select the source layer; Time Remap must be off).
+- EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
+
 ### [1.0.9c] — 2026-12-25
 
 A beta with multi-object tracking, track preview, and HEVC/10-bit MP4 support.
@@ -410,6 +464,7 @@ The first prerelease of the refined interface and channel-based release delivery
 - Precompositions are not supported yet.
 - EXR uses basic Linear → BT.709 conversion rather than the After Effects project's ACES/OCIO settings.
 
+[1.0.10a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.10a
 [1.0.9c]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9c
 [1.0.9b]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9b
 [1.0.9a]: https://github.com/llriglana420/AI_Point_Tracker_AE/releases/tag/v1.0.9a

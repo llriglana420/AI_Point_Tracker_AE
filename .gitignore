@@ -31,3 +31,5 @@ dist/
 pdf-qa/
 working files/
 tests/fake-result.json
+
+/figma-export/

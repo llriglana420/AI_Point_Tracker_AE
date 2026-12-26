@@ -33,16 +33,21 @@ function CompItem(name) {
   this.layers = {
     addNull: function () {
       const position = new PositionProperty();
+      const rotation = new PositionProperty();
+      const scale = new PositionProperty();
+      const props = {Position: position, Rotation: rotation, Scale: scale};
       createdNull = {
         name: "",
         label: 0,
         comment: "",
         selected: false,
+        rotation,
+        scale,
         property: function (group) {
           assert.strictEqual(group, "Transform");
           return {property: function (propertyName) {
-            assert.strictEqual(propertyName, "Position");
-            return position;
+            assert.ok(props[propertyName], "Unknown Transform property: " + propertyName);
+            return props[propertyName];
           }};
         },
         moveBefore: function () {}
@@ -218,4 +223,31 @@ assert.strictEqual(context.app.scheduledTasks[0].repeat, false);
 vm.runInContext(context.app.scheduledTasks[0].code, context);
 assert.deepStrictEqual(context.app.executedCommands, [918273], "Scheduled reopen must execute the panel menu command");
 
+
+/* Transform group item writes Rotation and Scale keyframes when requested. */
+file.fsName = path.join(root, "test.mp4");
+videoLayer.source.name = "test.mp4";
+const tfResult = JSON.parse(JSON.stringify(source));
+tfResult.fps = 24;
+tfResult.tracks = [JSON.parse(JSON.stringify(source.tracks[0]))];
+tfResult.rotation = tfResult.tracks[0].positions.map((_, idx) => idx * 2);
+tfResult.scale = tfResult.tracks[0].positions.map((_, idx) => [100 + idx, 100 + idx]);
+const tfCall = "AIPT_applyTracksToNulls(" + JSON.stringify(JSON.stringify(footage)) + "," +
+  JSON.stringify(JSON.stringify([
+    {name: "Transform Null", label: 4, result: tfResult, props: {position: true, rotation: true, scale: true}}
+  ])) + ",'en')";
+const tfApplied = JSON.parse(vm.runInContext(tfCall, context));
+assert.strictEqual(tfApplied.ok, true, tfApplied.error);
+const tfNull = createdNulls[createdNulls.length - 1];
+const visIdx = tfResult.tracks[0].positions.map((_, idx) => {
+  const compTime = videoLayer.startTime + (tfResult.start_frame + idx) / tfResult.fps * 100 / videoLayer.stretch;
+  return (tfResult.tracks[0].occluded[idx] || compTime < videoLayer.inPoint - 1e-5 || compTime > videoLayer.outPoint + 1e-5) ? -1 : idx;
+}).filter((idx) => idx >= 0);
+assert.strictEqual(tfNull.position.numKeys, visIdx.length);
+assert.strictEqual(tfNull.rotation.numKeys, visIdx.length);
+assert.strictEqual(tfNull.rotation.values[5], visIdx[5] * 2);
+assert.strictEqual(tfNull.scale.numKeys, visIdx.length);
+assert.deepStrictEqual(Array.from(tfNull.scale.values[3]), [100 + visIdx[3], 100 + visIdx[3]]);
+
+console.log("Host JSX transform properties: OK");
 console.log("Host JSX smoke test: OK (13 keys, 8 occluded frames, numbered/ranged sequences, scheduled panel reopen)");

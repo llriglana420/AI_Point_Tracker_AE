@@ -72,13 +72,21 @@ for (const id of ["updateButton", "viewerSection", "videoStage", "pythonPath", "
   assert.ok(app.includes(`id="${id}"`), `Missing panel element: ${id}`);
 }
 assert.ok(app.includes('data-language="ru"') && app.includes('data-language="en"'));
-const pointPosition = app.indexOf('className="point-card multi-point-card"');
+const sourceMetaPosition = app.indexOf('id="sourceMeta"');
+const hintPosition = app.indexOf('className="navigation-hint"');
+const viewerPosition = app.indexOf('className="viewer-section"');
+assert.ok(sourceMetaPosition >= 0 && sourceMetaPosition < hintPosition && hintPosition < viewerPosition,
+  "Navigation hint must sit inside the source card below source metadata");
+const videoStagePosition = app.indexOf('id="videoStage"');
 const refreshPosition = app.indexOf('id="refreshButton"');
+const transportPosition = app.indexOf('className="transport"');
 const directionPosition = app.indexOf('className="direction-control"');
 assert.ok(
-  pointPosition >= 0 && pointPosition < refreshPosition && refreshPosition < directionPosition,
-  "Footage refresh must sit below tracking point and above direction controls"
+  videoStagePosition >= 0 && videoStagePosition < refreshPosition && refreshPosition < transportPosition && transportPosition < directionPosition,
+  "Green footage refresh button must sit directly below the video window and above transport"
 );
+assert.ok(app.includes('id="partialTrackPanel"') && app.includes('id="partialForwardButton"') && app.includes('id="partialBackwardButton"'));
+assert.ok(app.includes("whatsNew.history.map") && app.includes("whats-new-current"));
 assert.strictEqual((app.match(/id="refreshButton"/g) || []).length, 1, "Refresh button must exist only once");
 assert.ok(app.includes('id="whatsNewButton"') && app.includes('id="whatsNewDialog"'));
 assert.ok(app.includes('role="dialog"') && app.includes("aria-modal=") && app.includes('"Escape"'));
@@ -87,7 +95,7 @@ assert.ok(panel.includes('restartPanelAfterUpdate') && panel.includes('window.lo
 assert.ok(!panel.includes('openWhatsNew(payload.version, false)'), "Whats new must open after the panel reload, not before it");
 assert.ok(panel.includes('openWhatsNew(CURRENT_VERSION, true)'));
 for (const language of ["ru", "en"]) {
-  for (const v of ["1.0.9b", "1.0.9c"]) assert.ok(i18n.notes(language, v).length >= 4, `Missing localized ${v} release notes: ${language}`);
+  for (const v of ["1.0.9b", "1.0.9c", "1.0.10a"]) assert.ok(i18n.notes(language, v).length >= 4, `Missing localized ${v} release notes: ${language}`);
 }
 assert.ok(fs.existsSync(path.join(extensionRoot, "backend", "media.py")), "Missing FFmpeg media backend");
 assert.ok(

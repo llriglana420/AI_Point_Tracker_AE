@@ -24,8 +24,10 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 - Blue `#1D62DB` interface theme.
 - Multiple points and independent objects: names, colors, enable/disable, deletion, per-object retracking, and object merging.
 - Points sharing a query frame run together in one model batch; other query frames run sequentially without overwriting unrelated tracks.
-- Separate Null per object (centroid of visible points for merged objects), in one Undo group.
+- Two modes for points inside an object: **Temporal chain** (points at different frames are anchors of one object, segments between anchors run in order and stitch into one trajectory) and **Markers: Position / Rotation / Scale** (simultaneous markers on a rigid object, property checkboxes for the Null, and outlier-marker rejection with 3+ points). Add points directly into an existing object with **+ Point** in the object card.
 - Diagnostic result preview: colored trajectories, occlusion breaks, jump/occlusion markers, problem navigation, and gold manual-edit markers with frame-level correction.
+- Partial retrack from a manually corrected frame forward or backward with merge: existing segments and manual edits are preserved, with one-step undo of the last retrack.
+- Version history in What's new: current release pinned on top and a collapsible offline changelog below (RU/EN).
 - Delete an individual point with a right-click on its marker on the video.
 - Main engine settings stay visible; custom Python, FFmpeg, and checkpoint paths are grouped in a separate submenu.
 - Automatic Python and checkpoint detection with optional custom paths.
@@ -35,7 +37,7 @@ A local CEP panel that previews the selected After Effects video layer, accepts 
 
 ## Automatic installation (Windows)
 
-1. Download and extract `AI-Point-Tracker-Setup-v1.0.9c.zip`.
+1. Download and extract `AI-Point-Tracker-Setup-v1.0.10a.zip`.
 2. Close After Effects and run `install.bat`.
 3. Start After Effects and open **Window → Extensions → AI Point Tracker**.
 
@@ -189,7 +191,9 @@ The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed lay
 
 ## Current limitations
 
-- Merging combines point trajectories into one centroid trajectory; it does not estimate rotation or scale.
+- The group checkbox merges selected points into a single object card (Temporal chain or Markers mode); the old shared-centroid mode has been removed.
+- **Known issue — track shake at the start:** the first 1–2 frames of a trajectory can jitter noticeably (model warm-up) before settling. Start smoothing is deferred to a future update.
+- **Experimental feature — Rotation / Scale:** the "Markers: Position / Rotation / Scale" mode estimates rotation and scale from the relative positions of 2+ markers. It is sensitive to perspective warping, surface sliding, and marker occlusion; small inter-marker distances can amplify angle and scale jitter. Always inspect curves on the preview before creating Nulls.
 - Time Remap and negative Time Stretch are rejected with a localized message.
 - MP4/M4V use direct CEP preview only for 8-bit H.264 `yuv420p`; other codecs and timed-out frame decoding use the selected FFmpeg build.
 - Numbered image sequences must be consecutive, and every frame must have the same dimensions.

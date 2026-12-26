@@ -272,6 +272,15 @@ function AIPT_findLayerById(comp, id) {
 }
 
 /* Multiple objects, one Null per item. itemsText is a JSON array of {name, label, result}. */
+function AIPT_setLinearKeys(property, times, values) {
+    property.setValuesAtTimes(times, values);
+    for (var keyIndex = 1; keyIndex <= property.numKeys; keyIndex++) {
+        property.setInterpolationTypeAtKey(
+            keyIndex, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR
+        );
+    }
+}
+
 function AIPT_applyTracksToNulls(contextText, itemsText, language) {
     AIPT_setLanguage(language);
     var undoOpen = false;
@@ -310,6 +319,12 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
             var fps = result.fps || context.sourceFrameRate;
             var times = [];
             var values = [];
+            var rotTimes = [];
+            var rotValues = [];
+            var scaleTimes = [];
+            var scaleValues = [];
+            var rotArr = result.rotation || [];
+            var scaleArr = result.scale || [];
             var skippedOccluded = 0;
             var skippedOutside = 0;
             var i;
@@ -328,11 +343,22 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
                 var point = AIPT_sourceToComp(comp, layer, positions[i][0], positions[i][1], compTime);
                 times.push(compTime);
                 values.push([point[0], point[1]]);
+                if (i < rotArr.length && rotArr[i] !== null && rotArr[i] !== undefined) {
+                    rotTimes.push(compTime);
+                    rotValues.push(Number(rotArr[i]));
+                }
+                if (i < scaleArr.length && scaleArr[i]) {
+                    scaleTimes.push(compTime);
+                    scaleValues.push([Number(scaleArr[i][0]), Number(scaleArr[i][1])]);
+                }
             }
             if (!times.length) continue;
             skippedOccludedTotal += skippedOccluded;
             skippedOutsideTotal += skippedOutside;
-            prepared.push({item: item, times: times, values: values});
+            prepared.push({
+                item: item, times: times, values: values,
+                rotTimes: rotTimes, rotValues: rotValues, scaleTimes: scaleTimes, scaleValues: scaleValues
+            });
         }
         comp.time = originalCompTime;
         if (!prepared.length) throw new Error(AIPT_text("noMultiVisible"));
@@ -349,12 +375,15 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
             nullLayer.label = entry.item.label || 9;
             nullLayer.comment = "AI Point Tracker | " + context.sourcePath;
             nullLayer.moveBefore(layer);
-            var positionProperty = nullLayer.property("Transform").property("Position");
-            positionProperty.setValuesAtTimes(entry.times, entry.values);
-            for (var keyIndex = 1; keyIndex <= positionProperty.numKeys; keyIndex++) {
-                positionProperty.setInterpolationTypeAtKey(
-                    keyIndex, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR
-                );
+            var itemProps = entry.item.props || {position: true};
+            if (itemProps.position !== false && entry.times.length) {
+                AIPT_setLinearKeys(nullLayer.property("Transform").property("Position"), entry.times, entry.values);
+            }
+            if (itemProps.rotation && entry.rotTimes.length) {
+                AIPT_setLinearKeys(nullLayer.property("Transform").property("Rotation"), entry.rotTimes, entry.rotValues);
+            }
+            if (itemProps.scale && entry.scaleTimes.length) {
+                AIPT_setLinearKeys(nullLayer.property("Transform").property("Scale"), entry.scaleTimes, entry.scaleValues);
             }
             created.push(nullLayer);
             createdNames.push(nullLayer.name);

@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.9c";
+  var CURRENT_VERSION = "1.0.10a";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -19,6 +19,7 @@
     groups: [],
     activeGroupId: null,
     groupSelection: [],
+    addTargetGroupId: null,
     adjustPointId: null,
     nextPointId: 1,
     nextGroupId: 1,
@@ -108,7 +109,10 @@
       subtitle: t("whatsNewSubtitle"),
       closeLabel: t("whatsNewClose"),
       doneLabel: t("whatsNewDone"),
-      items: items
+      historyTitle: t("whatsNewHistoryTitle"),
+      currentLabel: t("whatsNewCurrentBadge"),
+      items: items,
+      history: window.AIPT_I18N.history ? window.AIPT_I18N.history(state.language, targetVersion) : []
     });
   }
 
@@ -284,6 +288,19 @@
     return index >= 0 ? index + 1 : 9;
   }
 
+  function nextPointColor(groupId) {
+    var used = {};
+    pointsForGroup(groupId).forEach(function (point) { if (point.color) used[point.color] = true; });
+    for (var i = 0; i < TRACK_COLORS.length; i++) if (!used[TRACK_COLORS[i]]) return TRACK_COLORS[i];
+    var group = findGroup(groupId);
+    if (group && group.color && !used[group.color]) return group.color;
+    return TRACK_COLORS[pointsForGroup(groupId).length % TRACK_COLORS.length];
+  }
+
+  function pointColor(point, group) {
+    return (point && point.color) || (group && group.color) || "#3b8bff";
+  }
+
   function createElement(tag, className, text) {
     var element = document.createElement(tag);
     if (className) element.className = className;
@@ -307,6 +324,7 @@
     state.groups = [];
     state.activeGroupId = null;
     state.groupSelection = [];
+    state.addTargetGroupId = null;
     state.adjustPointId = null;
     setProgress(0, false);
   }
@@ -332,11 +350,15 @@
       name: t("objectName", {number: objectNumber}),
       color: color,
       label: colorLabel(color),
-      enabled: true
+      enabled: true,
+      mode: "chain",
+      referenceFrame: frame,
+      transform: {position: true, rotation: false, scale: false}
     };
     var point = {
       id: pointId,
       groupId: groupId,
+      color: color,
       x: x,
       y: y,
       frame: frame,
@@ -354,7 +376,40 @@
     drawOverlay();
   }
 
+  function addPointToGroup(groupId, x, y, frame) {
+    var group = findGroup(groupId);
+    if (!group) { addPointAt(x, y, frame); return; }
+    if (!group.mode) group.mode = "chain";
+    var existing = null;
+    var members = pointsForGroup(groupId);
+    for (var i = 0; i < members.length; i++) {
+      if (members[i].frame === frame) { existing = members[i]; break; }
+    }
+    if (existing) {
+      existing.x = x;
+      existing.y = y;
+      existing.result = null;
+      existing.manualFrames = {};
+    } else {
+      state.points.push({
+        id: "p" + (state.nextPointId++),
+        groupId: groupId,
+        color: nextPointColor(groupId),
+        x: x, y: y, frame: frame, enabled: true, result: null, manualFrames: {}
+      });
+    }
+    group.customTrack = null;
+    group.partialBackup = null;
+    state.activeGroupId = groupId;
+    state.adjustPointId = null;
+    setMessage("anchorAdded", "", {name: group.name, frame: frame});
+    updatePointDisplay();
+    updateButtons();
+    drawOverlay();
+  }
+
   function deleteGroup(groupId) {
+    if (state.addTargetGroupId === groupId) state.addTargetGroupId = null;
     state.points = state.points.filter(function (point) { return point.groupId !== groupId; });
     state.groups = state.groups.filter(function (group) { return group.id !== groupId; });
     state.groupSelection = state.groupSelection.filter(function (id) { return id !== groupId; });
@@ -369,6 +424,8 @@
     var point = findPoint(pointId);
     if (!point) return;
     var groupId = point.groupId;
+    var pointOwner = findGroup(groupId);
+    if (pointOwner) { pointOwner.customTrack = null; pointOwner.partialBackup = null; }
     state.points = state.points.filter(function (item) { return item.id !== pointId; });
     if (!pointsForGroup(groupId).length) {
       deleteGroup(groupId);
@@ -387,6 +444,17 @@
 
   function setAddMode() {
     state.adjustPointId = null;
+    state.addTargetGroupId = null;
+    updatePointDisplay();
+    updateButtons();
+    drawOverlay();
+  }
+
+  function toggleAddTargetGroup(groupId) {
+    if (state.process) return;
+    state.adjustPointId = null;
+    state.activeGroupId = groupId;
+    state.addTargetGroupId = state.addTargetGroupId === groupId ? null : groupId;
     updatePointDisplay();
     updateButtons();
     drawOverlay();
@@ -394,6 +462,7 @@
 
   function toggleAdjustMode(groupId, pointId) {
     if (state.process || !state.points.length) return;
+    state.addTargetGroupId = null;
     if (state.adjustPointId && !groupId) {
       state.adjustPointId = null;
     } else {
@@ -416,12 +485,32 @@
   function adjustPointAt(x, y) {
     var point = findPoint(state.adjustPointId);
     if (!point) return;
+    var pointGroup = findGroup(point.groupId);
+    if (pointGroup && pointGroup.mode !== "transform" && pointsForGroup(pointGroup.id).length > 1) {
+      if (!pointGroup.manualPositions) pointGroup.manualPositions = {};
+      pointGroup.manualPositions[state.currentFrame] = [x, y];
+      if (point.frame === state.currentFrame) {
+        point.x = x;
+        point.y = y;
+        point.manualFrames[point.frame] = true;
+      }
+      if (pointGroup) state.activeGroupId = pointGroup.id;
+      setMessage("manualPointAdjusted", "success", {frame: state.currentFrame});
+      updatePointDisplay();
+      updateButtons();
+      drawOverlay();
+      return;
+    }
     var track = point.result && point.result.tracks ? point.result.tracks[0] : null;
     var index = window.AIPT_Multi.positionIndex(point.result, state.currentFrame);
     if (track && index >= 0) {
       track.positions[index] = [x, y];
       track.occluded[index] = false;
       point.manualFrames[state.currentFrame] = true;
+      if (point.frame === state.currentFrame) {
+        point.x = x;
+        point.y = y;
+      }
     } else {
       point.x = x;
       point.y = y;
@@ -473,20 +562,24 @@
     elements.pointList.innerHTML = "";
     var adjustPoint = findPoint(state.adjustPointId);
     var adjustGroup = adjustPoint ? findGroup(adjustPoint.groupId) : null;
-    elements.pointModeHint.textContent = adjustPoint && adjustGroup ? t("adjustModeHint", {
-      name: adjustGroup.name, frame: state.currentFrame
-    }) : t("addModeHint");
-    elements.pointModeHint.classList.toggle("is-adjusting", !!adjustPoint);
+    updatePointModeHint();
 
     state.groups.forEach(function (group, groupIndex) {
+      if (!group.mode) group.mode = "chain";
+      if (!group.transform) group.transform = {position: true, rotation: false, scale: false};
       var members = pointsForGroup(group.id);
-      var card = createElement("div", "object-card" + (group.id === state.activeGroupId ? " is-active" : ""));
+      var cardClass = "object-card" + (group.id === state.activeGroupId ? " is-active" : "") +
+        (group.id === state.addTargetGroupId ? " is-add-target" : "");
+      var card = createElement("div", cardClass);
+      card.setAttribute("data-group-id", group.id);
       card.style.setProperty("--object-color", group.color);
       card.addEventListener("click", function (event) {
-        var tag = event.target && event.target.tagName;
-        if (tag === "BUTTON" || tag === "INPUT") return;
+        var target = event.target;
+        var tag = target && target.tagName;
+        if (tag === "BUTTON" || tag === "INPUT" || tag === "SELECT" || tag === "OPTION" || tag === "LABEL" || tag === "TEXTAREA") return;
+        if (target && target.closest && target.closest(".object-mode-select, .transform-props")) return;
         state.activeGroupId = group.id;
-        renderPointList();
+        syncCardSelectionClasses();
         drawOverlay();
       });
 
@@ -539,6 +632,63 @@
       var meta = createElement("div", "object-meta", t("pointsCount", {count: members.length}) + " · " + group.name);
       card.appendChild(meta);
 
+      var modeRow = createElement("div", "object-mode-row");
+      var modeSelect = createElement("select", "object-mode-select");
+      modeSelect.title = t("objectModeTitle");
+      modeSelect.setAttribute("aria-label", t("objectModeTitle"));
+      var chainOption = createElement("option", "", t("modeChain"));
+      chainOption.value = "chain";
+      var transformOption = createElement("option", "", t("modeTransform"));
+      transformOption.value = "transform";
+      modeSelect.appendChild(chainOption);
+      modeSelect.appendChild(transformOption);
+      modeSelect.value = group.mode;
+      modeSelect.disabled = busy;
+      modeSelect.addEventListener("click", function (event) { event.stopPropagation(); });
+      modeSelect.addEventListener("change", function () {
+        group.mode = modeSelect.value === "transform" ? "transform" : "chain";
+        if (group.mode === "transform" && typeof group.referenceFrame !== "number") group.referenceFrame = group.frame || (members[0] && members[0].frame) || 0;
+        updatePointDisplay();
+        updateButtons();
+        drawOverlay();
+      });
+      modeRow.appendChild(modeSelect);
+      card.appendChild(modeRow);
+
+      var modeHint = createElement("div", "object-mode-hint", group.mode === "transform" ? t("modeTransformHint") : t("modeChainHint"));
+      card.appendChild(modeHint);
+
+      if (group.mode === "transform") {
+        var propsRow = createElement("div", "transform-props");
+        [["position", "Position"], ["rotation", "Rotation"], ["scale", "Scale"]].forEach(function (pair) {
+          var label = createElement("label", "transform-prop");
+          var box = createElement("input");
+          box.type = "checkbox";
+          box.checked = pair[0] === "position" ? group.transform.position !== false : !!group.transform[pair[0]];
+          box.disabled = busy || (pair[0] !== "position" && trackablePoints(null).length < 1);
+          box.addEventListener("change", function () {
+            group.transform[pair[0]] = box.checked;
+            if (pair[0] === "position" && !box.checked && !group.transform.rotation && !group.transform.scale) {
+              box.checked = true;
+              group.transform.position = true;
+            }
+            updatePointDisplay();
+            updateButtons();
+            drawOverlay();
+          });
+          label.appendChild(box);
+          label.appendChild(createElement("span", "", pair[1]));
+          propsRow.appendChild(label);
+        });
+        card.appendChild(propsRow);
+      }
+
+      var diagMap = window.AIPT_Multi.collectMemberDiagnostics ? window.AIPT_Multi.collectMemberDiagnostics(
+        group, state.points,
+        state.context ? state.context.sourceWidth : 1920,
+        state.context ? state.context.sourceHeight : 1080
+      ) : {};
+
       var membersList = createElement("div", "object-members");
       members.forEach(function (point) {
         var memberRow = createElement("div", "object-member" + (point.id === state.adjustPointId ? " is-adjusting" : ""));
@@ -553,9 +703,41 @@
           updateButtons();
           drawOverlay();
         });
+        var memberColorInput = createElement("input", "member-color");
+        memberColorInput.type = "color";
+        memberColorInput.value = pointColor(point, group);
+        memberColorInput.title = t("pointColorTitle");
+        memberColorInput.setAttribute("aria-label", t("pointColorTitle"));
+        memberColorInput.disabled = busy;
+        memberColorInput.addEventListener("click", function (event) { event.stopPropagation(); });
+        memberColorInput.addEventListener("input", function () {
+          point.color = memberColorInput.value;
+          if (info) info.style.borderLeft = "3px solid " + point.color;
+          drawOverlay();
+        });
+
         var info = createElement("span", "member-coordinates", t("memberCoordinates", {
           frame: point.frame, x: point.x.toFixed(0), y: point.y.toFixed(0)
         }));
+        info.style.borderLeft = "3px solid " + pointColor(point, group);
+        info.style.paddingLeft = "6px";
+
+        var diag = diagMap[point.id] || {occludedCount: 0, jumpCount: 0, manualCount: 0};
+        var diagWrap = createElement("span", "member-diag");
+        function addDiagBadge(cssClass, text, title, targetFrame) {
+          if (targetFrame === null || targetFrame === undefined || !point.result) return;
+          var b = createActionButton(text, "diag-badge " + cssClass, function () {
+            setCurrentFrame(targetFrame, true);
+          }, title);
+          b.disabled = busy;
+          diagWrap.appendChild(b);
+        }
+        addDiagBadge("is-occluded", t("diagOccShort", {count: diag.occludedCount}), t("diagOccTitle", {count: diag.occludedCount, frame: diag.firstOccludedFrame}), diag.occludedCount ? diag.firstOccludedFrame : null);
+        addDiagBadge("is-jump", t("diagJumpShort", {count: diag.jumpCount}), t("diagJumpTitle", {count: diag.jumpCount, frame: diag.firstJumpFrame}), diag.jumpCount ? diag.firstJumpFrame : null);
+        addDiagBadge("is-manual", t("diagManualShort", {count: diag.manualCount}), t("diagManualTitle", {count: diag.manualCount, frame: diag.firstManualFrame}), diag.manualCount ? diag.firstManualFrame : null);
+        if (!diag.occludedCount && !diag.jumpCount && !diag.manualCount && point.result) {
+          diagWrap.appendChild(createElement("span", "diag-ok", t("diagOkShort")));
+        }
         var resultLabel = createElement("span", "member-state", point.result ? t("resultFrames", {
           count: point.result.tracks[0].positions.length
         }) : t("noResultShort"));
@@ -564,12 +746,27 @@
           setCurrentFrame(point.frame, true);
           updatePointDisplay();
         }, t("jumpToQuery"));
+        var rowAdjustButton = createActionButton(t("adjustPointAction"), "member-action" + (point.id === state.adjustPointId ? " is-active" : ""), function () {
+          state.activeGroupId = group.id;
+          if (state.adjustPointId === point.id) {
+            state.adjustPointId = null;
+            updatePointDisplay();
+            updateButtons();
+            drawOverlay();
+          } else {
+            toggleAdjustMode(group.id, point.id);
+          }
+        }, t("adjustPointActionTitle"));
+        rowAdjustButton.disabled = busy;
         var removeButton = createActionButton("×", "member-action", function () { deletePoint(point.id); }, t("deletePoint"));
         removeButton.disabled = busy;
         memberRow.appendChild(pointToggle);
+        memberRow.appendChild(memberColorInput);
         memberRow.appendChild(info);
+        memberRow.appendChild(diagWrap);
         memberRow.appendChild(resultLabel);
         memberRow.appendChild(jumpButton);
+        memberRow.appendChild(rowAdjustButton);
         memberRow.appendChild(removeButton);
         membersList.appendChild(memberRow);
       });
@@ -582,10 +779,18 @@
         runTracking(trackIds);
       }, t("retrackObject"));
       retrack.disabled = busy || !group.enabled || !trackIds.length;
-      var adjust = createActionButton(state.adjustPointId && members.some(function (point) { return point.id === state.adjustPointId; }) ? t("finishAdjust") : t("adjustObject"), "object-action", function () {
-        toggleAdjustMode(group.id);
+      var groupInAdjust = !!(state.adjustPointId && members.some(function (point) { return point.id === state.adjustPointId; }));
+      var adjust = createActionButton(groupInAdjust ? t("finishAdjust") : t("adjustObject"), "object-action", function () {
+        if (groupInAdjust) toggleAdjustMode();
+        else toggleAdjustMode(group.id);
       }, t("adjustMode"));
       adjust.disabled = busy || !members.length;
+      var addHere = createActionButton(t("addPointToObject"), "object-action object-add-point", function () {
+        toggleAddTargetGroup(group.id);
+      }, t("addPointToObjectTitle"));
+      addHere.disabled = busy || !group.enabled;
+      if (group.id === state.addTargetGroupId) addHere.classList.add("is-active");
+      actions.appendChild(addHere);
       actions.appendChild(retrack);
       actions.appendChild(adjust);
 
@@ -606,14 +811,61 @@
       card.appendChild(actions);
       elements.pointList.appendChild(card);
     });
-    elements.addPointModeButton.classList.toggle("is-active", !state.adjustPointId);
+    elements.addPointModeButton.classList.toggle("is-active", !state.adjustPointId && !state.addTargetGroupId);
     elements.adjustModeButton.classList.toggle("is-active", !!state.adjustPointId);
     elements.addPointModeButton.disabled = busy;
     elements.adjustModeButton.disabled = busy || !state.points.length;
+    if (typeof updatePartialButtons === "function") updatePartialButtons();
+  }
+
+  function updatePartialButtons() {
+    if (!elements.partialTrackPanel) return;
+    var point = state.adjustPointId ? findPoint(state.adjustPointId) : null;
+    var group = point ? findGroup(point.groupId) : null;
+    elements.partialTrackPanel.hidden = !point || !group;
+    if (!point || !group) {
+      elements.partialBackwardButton.disabled = true;
+      elements.partialForwardButton.disabled = true;
+      elements.undoPartialButton.disabled = true;
+      return;
+    }
+    var busy = !!(state.process || state.updateProcess || state.previewProcess || state.probeProcess);
+    var enabledPoint = !!(point.enabled && group.enabled);
+    var hasBackup = !!(point.partialBackup || group.partialBackup);
+    elements.partialBackwardButton.disabled = busy || !enabledPoint || state.currentFrame <= minFrame();
+    elements.partialForwardButton.disabled = busy || !enabledPoint || state.currentFrame >= maxFrame();
+    elements.undoPartialButton.disabled = busy || !hasBackup;
   }
 
   function updatePointDisplay() {
     renderPointList();
+  }
+
+  function syncCardSelectionClasses() {
+    if (!elements.pointList || !elements.pointList.children) return;
+    var cards = elements.pointList.children;
+    for (var i = 0; i < cards.length; i++) {
+      var id = cards[i].getAttribute("data-group-id");
+      cards[i].classList.toggle("is-active", id === state.activeGroupId);
+      cards[i].classList.toggle("is-add-target", id === state.addTargetGroupId);
+    }
+  }
+
+  function updatePointModeHint() {
+    if (!elements.pointModeHint) return;
+    var adjustPoint = findPoint(state.adjustPointId);
+    var adjustGroup = adjustPoint ? findGroup(adjustPoint.groupId) : null;
+    var targetGroup = state.addTargetGroupId ? findGroup(state.addTargetGroupId) : null;
+    if (adjustPoint && adjustGroup) {
+      elements.pointModeHint.textContent = t("adjustPointHint", {name: adjustGroup.name, anchorFrame: adjustPoint.frame, frame: state.currentFrame});
+      elements.pointModeHint.classList.toggle("is-adjusting", true);
+    } else if (targetGroup) {
+      elements.pointModeHint.textContent = t("addTargetHint", {name: targetGroup.name, frame: state.currentFrame});
+      elements.pointModeHint.classList.toggle("is-adjusting", false);
+    } else {
+      elements.pointModeHint.textContent = t("addModeHint");
+      elements.pointModeHint.classList.toggle("is-adjusting", false);
+    }
   }
 
   function updateDiagnosticsUI() {
@@ -693,6 +945,7 @@
     var trackableCount = trackablePoints(null).length;
     elements.clearPointButton.disabled = running || updating || !activeGroup();
     elements.trackButton.disabled = !trackableCount || !ready || updating;
+    if (typeof updatePartialButtons === "function") updatePartialButtons();
     var directionKeys = {
       backward: "trackBackward",
       forward: "trackForward",
@@ -760,11 +1013,8 @@
     elements.frameSlider.value = String(state.currentFrame);
     drawOverlay();
     updateDiagnosticsUI();
-    if (elements.pointModeHint && state.adjustPointId) {
-      var activePoint = findPoint(state.adjustPointId);
-      var activeObject = activePoint ? findGroup(activePoint.groupId) : null;
-      if (activeObject) elements.pointModeHint.textContent = t("adjustModeHint", {name: activeObject.name, frame: state.currentFrame});
-    }
+    if (typeof updatePointModeHint === "function") updatePointModeHint();
+    if (typeof updatePartialButtons === "function") updatePartialButtons();
   }
 
   function setCurrentFrame(frame, pause) {
@@ -879,6 +1129,76 @@
     context.stroke();
   }
 
+  function drawOverlayTrack(result, manualMap, color, isActive, label, width, cross, frameColors) {
+    if (!result || !result.tracks || !result.tracks[0]) return;
+    var context = elements.overlay.getContext("2d");
+    var track = result.tracks[0];
+    var positions = track.positions;
+    var occluded = track.occluded || [];
+    var start = Number(result.start_frame) || 0;
+    var manualAt = function (abs, idx) {
+      if (manualMap) return !!manualMap[abs];
+      return !!(track.manual && track.manual[idx]);
+    };
+    context.globalAlpha = isActive ? 0.96 : 0.62;
+    context.lineWidth = Math.max(isActive ? 2.5 : 1.8, width / (isActive ? 280 : 380));
+    for (var i = 1; i < positions.length; i++) {
+      if (occluded[i] || occluded[i - 1] || !positions[i] || !positions[i - 1]) continue;
+      var manualSegment = manualAt(start + i, i) || manualAt(start + i - 1, i - 1);
+      context.beginPath();
+      context.moveTo(positions[i - 1][0], positions[i - 1][1]);
+      context.lineTo(positions[i][0], positions[i][1]);
+      context.strokeStyle = manualSegment ? MANUAL_COLOR : (frameColors && frameColors[i] ? frameColors[i] : color);
+      context.stroke();
+    }
+
+    for (i = 0; i < positions.length; i++) {
+      if (!positions[i]) continue;
+      var frameNumber = start + i;
+      if (occluded[i] || window.AIPT_Multi.isJumpAt(result, i, width, state.context.sourceHeight)) {
+        context.globalAlpha = 0.95;
+        context.beginPath();
+        context.arc(positions[i][0], positions[i][1], Math.max(3, width / 500), 0, Math.PI * 2);
+        context.lineWidth = Math.max(1.5, width / 900);
+        context.strokeStyle = occluded[i] ? OCCLUDED_COLOR : JUMP_COLOR;
+        context.stroke();
+      }
+      if (manualAt(frameNumber, i)) {
+        context.globalAlpha = 1;
+        context.beginPath();
+        context.arc(positions[i][0], positions[i][1], Math.max(3, width / 420), 0, Math.PI * 2);
+        context.fillStyle = MANUAL_COLOR;
+        context.fill();
+      }
+    }
+
+    var currentIndex = window.AIPT_Multi.positionIndex(result, state.currentFrame);
+    if (label && currentIndex >= 0 && !occluded[currentIndex]) {
+      context.globalAlpha = 1;
+      drawCircle(positions[currentIndex][0], positions[currentIndex][1], manualAt(state.currentFrame, currentIndex) ? MANUAL_COLOR : (frameColors && frameColors[currentIndex] ? frameColors[currentIndex] : color), Math.max(5, width / 170));
+      context.font = "bold " + Math.max(12, Math.round(width / 75)) + "px Segoe UI, Arial, sans-serif";
+      context.fillStyle = "#ffffff";
+      context.strokeStyle = "rgba(0,0,0,0.85)";
+      context.lineWidth = Math.max(2, width / 700);
+      context.strokeText(label, positions[currentIndex][0] + cross, positions[currentIndex][1] - cross * 0.5);
+      context.fillText(label, positions[currentIndex][0] + cross, positions[currentIndex][1] - cross * 0.5);
+    }
+  }
+
+  function drawQueryCrosshair(x, y, color, cross, width) {
+    var context = elements.overlay.getContext("2d");
+    context.globalAlpha = 1;
+    drawCircle(x, y, color, Math.max(4, width / 190));
+    context.beginPath();
+    context.moveTo(x - cross, y);
+    context.lineTo(x + cross, y);
+    context.moveTo(x, y - cross);
+    context.lineTo(x, y + cross);
+    context.lineWidth = Math.max(1.5, width / 600);
+    context.strokeStyle = "rgba(255,255,255,0.9)";
+    context.stroke();
+  }
+
   function drawOverlay() {
     if (!state.context || !elements.overlay) return;
     var canvas = elements.overlay;
@@ -899,74 +1219,65 @@
     state.groups.forEach(function (group, groupIndex) {
       if (!group.enabled) return;
       var isActive = group.id === state.activeGroupId;
-      pointsForGroup(group.id).forEach(function (point) {
-        if (!point.enabled) return;
-        var result = point.result;
-        if (result && result.tracks && result.tracks[0]) {
-          var track = result.tracks[0];
-          var positions = track.positions;
-          var occluded = track.occluded || [];
-          var start = Number(result.start_frame) || 0;
-          context.globalAlpha = isActive ? 0.96 : 0.62;
-          context.lineWidth = Math.max(isActive ? 2.5 : 1.8, width / (isActive ? 280 : 380));
-          for (var i = 1; i < positions.length; i++) {
-            if (occluded[i] || occluded[i - 1] || !positions[i] || !positions[i - 1]) continue;
-            var manualSegment = !!(point.manualFrames[start + i] || point.manualFrames[start + i - 1]);
-            context.beginPath();
-            context.moveTo(positions[i - 1][0], positions[i - 1][1]);
-            context.lineTo(positions[i][0], positions[i][1]);
-            context.strokeStyle = manualSegment ? MANUAL_COLOR : group.color;
-            context.stroke();
-          }
+      var label = String(group.number || (groupIndex + 1));
+      var members = pointsForGroup(group.id);
 
-          for (i = 0; i < positions.length; i++) {
-            if (!positions[i]) continue;
-            var frameNumber = start + i;
-            if (occluded[i] || window.AIPT_Multi.isJumpAt(result, i, width, height)) {
-              context.globalAlpha = 0.95;
-              context.beginPath();
-              context.arc(positions[i][0], positions[i][1], Math.max(3, width / 500), 0, Math.PI * 2);
-              context.lineWidth = Math.max(1.5, width / 900);
-              context.strokeStyle = occluded[i] ? OCCLUDED_COLOR : JUMP_COLOR;
-              context.stroke();
-            }
-            if (point.manualFrames[frameNumber]) {
-              context.globalAlpha = 1;
-              context.beginPath();
-              context.arc(positions[i][0], positions[i][1], Math.max(3, width / 420), 0, Math.PI * 2);
-              context.fillStyle = MANUAL_COLOR;
-              context.fill();
-            }
-          }
-
-          var currentIndex = window.AIPT_Multi.positionIndex(result, state.currentFrame);
-          if (currentIndex >= 0 && !occluded[currentIndex]) {
-            context.globalAlpha = 1;
-            var currentColor = point.manualFrames[state.currentFrame] ? MANUAL_COLOR : group.color;
-            drawCircle(positions[currentIndex][0], positions[currentIndex][1], currentColor, Math.max(5, width / 170));
-            context.font = "bold " + Math.max(12, Math.round(width / 75)) + "px Segoe UI, Arial, sans-serif";
-            context.fillStyle = "#ffffff";
-            context.strokeStyle = "rgba(0,0,0,0.85)";
-            context.lineWidth = Math.max(2, width / 700);
-            var label = String(group.number || (groupIndex + 1));
-            context.strokeText(label, positions[currentIndex][0] + cross, positions[currentIndex][1] - cross * 0.5);
-            context.fillText(label, positions[currentIndex][0] + cross, positions[currentIndex][1] - cross * 0.5);
-          }
+      if (group.mode !== "transform") {
+        var chainResult = window.AIPT_Multi.buildGroupResult(group, state.points);
+        var chainColors = null;
+        if (chainResult) {
+          chainColors = new Array(chainResult.tracks[0].positions.length);
+          window.AIPT_Multi.chainOwnerIntervals(group, state.points).forEach(function (iv) {
+            var ownerPoint = null;
+            for (var op = 0; op < state.points.length; op++) if (state.points[op].id === iv.pointId) ownerPoint = state.points[op];
+            var segColor = (ownerPoint && ownerPoint.color) || group.color;
+            var fromIdx = Math.max(0, iv.start - chainResult.start_frame);
+            var toIdx = Math.min(chainColors.length, iv.end - chainResult.start_frame);
+            for (var ci = fromIdx; ci < toIdx; ci++) chainColors[ci] = segColor;
+          });
+          drawOverlayTrack(chainResult, null, group.color, isActive, label, width, cross, chainColors);
         }
-
-        if (!result || state.currentFrame === point.frame) {
+        members.forEach(function (point) {
+          if (!point.enabled) return;
           context.globalAlpha = 1;
-          drawCircle(point.x, point.y, group.color, Math.max(4, width / 190));
           context.beginPath();
-          context.moveTo(point.x - cross, point.y);
-          context.lineTo(point.x + cross, point.y);
-          context.moveTo(point.x, point.y - cross);
-          context.lineTo(point.x, point.y + cross);
-          context.lineWidth = Math.max(1.5, width / 600);
-          context.strokeStyle = "rgba(255,255,255,0.9)";
+          context.arc(point.x, point.y, Math.max(5, width / 230), 0, Math.PI * 2);
+          context.lineWidth = Math.max(2, width / 420);
+          context.strokeStyle = point.color || group.color;
           context.stroke();
+          if (!chainResult || state.currentFrame === point.frame) {
+            drawQueryCrosshair(point.x, point.y, point.color || group.color, cross, width);
+          }
+        });
+        return;
+      }
+
+      var transformPositions = [];
+      members.forEach(function (point) {
+        if (!point.enabled) return;
+        drawOverlayTrack(point.result, point.manualFrames, point.color || group.color, isActive, "", width, cross);
+        if (point.result && state.currentFrame !== point.frame) {
+          var pIdx = window.AIPT_Multi.positionIndex(point.result, state.currentFrame);
+          var pTrack = point.result.tracks[0];
+          if (pIdx >= 0 && !pTrack.occluded[pIdx] && pTrack.positions[pIdx]) transformPositions.push(pTrack.positions[pIdx]);
+        } else if (point.result) {
+          transformPositions.push([point.x, point.y]);
+        }
+        if (!point.result || state.currentFrame === point.frame) {
+          drawQueryCrosshair(point.x, point.y, point.color || group.color, cross, width);
         }
       });
+      if (transformPositions.length >= 2) {
+        context.globalAlpha = 0.78;
+        context.beginPath();
+        context.moveTo(transformPositions[0][0], transformPositions[0][1]);
+        for (var k = 1; k < transformPositions.length; k++) context.lineTo(transformPositions[k][0], transformPositions[k][1]);
+        context.lineWidth = Math.max(1.5, width / 480);
+        context.strokeStyle = group.color;
+        context.stroke();
+      }
+      var groupResult = window.AIPT_Multi.buildGroupResult(group, state.points);
+      drawOverlayTrack(groupResult, null, group.color, isActive, label, width, cross);
     });
     context.globalAlpha = 1;
   }
@@ -980,6 +1291,7 @@
   }
 
   function clearResult() {
+    state.groups.forEach(function (group) { group.manualPositions = {}; group.customTrack = null; group.partialBackup = null; });
     state.points.forEach(function (point) {
       point.result = null;
       point.manualFrames = {};
@@ -1363,6 +1675,10 @@
       adjustPointAt(x, y);
       return;
     }
+    if (state.addTargetGroupId && findGroup(state.addTargetGroupId)) {
+      addPointToGroup(state.addTargetGroupId, x, y, state.currentFrame);
+      return;
+    }
     addPointAt(x, y, state.currentFrame);
   }
 
@@ -1479,15 +1795,16 @@
   }
 
   function trackingArguments(scriptPath, outputPath, batch) {
-    var pointsText = batch.points.map(function (point) { return point.x + "," + point.y; }).join(";");
+    var seedList = batch.seedPoints || batch.points;
+    var pointsText = seedList.map(function (point) { return point.x + "," + point.y; }).join(";");
     var args = [
       scriptPath,
       "--video", state.context.sourceMediaPath || state.context.sourcePath,
       "--points", pointsText,
       "--start-frame", String(batch.frame),
-      "--direction", state.direction,
-      "--trim-start", String(minFrame()),
-      "--trim-end", String(maxFrame() + 1),
+      "--direction", batch.direction || state.direction,
+      "--trim-start", String(batch.trimStart !== undefined ? batch.trimStart : minFrame()),
+      "--trim-end", String(batch.trimEnd !== undefined ? batch.trimEnd : maxFrame() + 1),
       "--json-out", outputPath,
       "--no-video",
       "--res", elements.resolution.value,
@@ -1511,7 +1828,7 @@
     return args;
   }
 
-  function runTracking(pointIds) {
+  function runTracking(pointIds, partialOptions) {
     if (state.updateProcess || state.previewProcess || state.probeProcess) return;
     if (state.process) {
       state.cancelRequested = true;
@@ -1519,7 +1836,10 @@
       setMessage("stopping");
       return;
     }
-    var selected = trackablePoints(Array.isArray(pointIds) ? pointIds : null);
+    var partialMode = !!(partialOptions && (partialOptions.side === "forward" || partialOptions.side === "backward") &&
+      typeof partialOptions.anchorFrame === "number");
+    var selected = partialMode ? trackablePoints([partialOptions.pointId]) :
+      trackablePoints(Array.isArray(pointIds) ? pointIds : null);
     if (!state.context || !selected.length) {
       setMessage("noTrackablePoints", "error");
       return;
@@ -1541,21 +1861,99 @@
     if (!api.fs.existsSync(outputDir)) api.fs.mkdirSync(outputDir);
     var pythonPath = resolvePython(api);
 
-    var batchesByFrame = {};
-    selected.forEach(function (point) {
-      var key = String(point.frame);
-      if (!batchesByFrame[key]) batchesByFrame[key] = {frame: point.frame, points: []};
-      batchesByFrame[key].points.push(point);
-    });
-    var batches = Object.keys(batchesByFrame).map(function (key) { return batchesByFrame[key]; });
-    batches.sort(function (a, b) { return a.frame - b.frame; });
+    var batches;
+    var partialAnchor = 0;
+    var partialGroup = partialMode && partialOptions.groupId ? findGroup(partialOptions.groupId) : null;
+    var partialBaseResult = null;
+    var partialManualMap = {};
+    if (partialMode) {
+      var partialPoint = selected[0];
+      partialAnchor = Math.round(partialOptions.anchorFrame);
+      var seedPosition = null;
+      if (partialGroup && partialGroup.mode !== "transform") {
+        partialBaseResult = window.AIPT_Multi.buildGroupResult(partialGroup, state.points);
+        partialGroupBaseTrackManual(partialBaseResult, partialManualMap);
+        membersForProtection(partialGroup).forEach(function (member) { partialManualMap[member.frame] = true; });
+        var memberKeys = Object.keys(partialGroup.manualPositions || {});
+        memberKeys.forEach(function (key) { partialManualMap[Math.round(Number(key))] = true; });
+        var manualAtAnchor = partialGroup.manualPositions && partialGroup.manualPositions[partialAnchor];
+        if (manualAtAnchor) {
+          seedPosition = manualAtAnchor;
+        } else if (partialBaseResult) {
+          var baseIdx = window.AIPT_Multi.positionIndex(partialBaseResult, partialAnchor);
+          var baseTrack = partialBaseResult.tracks[0];
+          if (baseIdx >= 0 && baseTrack.positions[baseIdx]) seedPosition = baseTrack.positions[baseIdx];
+        }
+      }
+      if (!seedPosition) {
+        var existingIndex = window.AIPT_Multi.positionIndex(partialPoint.result, partialAnchor);
+        var existingTrack = partialPoint.result && partialPoint.result.tracks ? partialPoint.result.tracks[0] : null;
+        seedPosition = existingIndex >= 0 && existingTrack && existingTrack.positions[existingIndex] ?
+          existingTrack.positions[existingIndex] : [partialPoint.x, partialPoint.y];
+      }
+      var batchItem = {
+        frame: partialAnchor,
+        points: [partialPoint],
+        seedPoints: [{x: Number(seedPosition[0]), y: Number(seedPosition[1])}],
+        direction: partialOptions.side,
+        trimStart: partialOptions.side === "forward" ? partialAnchor : minFrame(),
+        trimEnd: partialOptions.side === "forward" ? maxFrame() + 1 : partialAnchor + 1,
+        anchorFrame: partialAnchor,
+        partialSide: partialOptions.side
+      };
+      if (partialGroup && partialGroup.mode !== "transform") batchItem.targetGroup = partialGroup;
+      batches = [batchItem];
+    } else {
+      state.groups.forEach(function (group) {
+        if (group.mode !== "transform") group.manualPositions = {};
+        group.customTrack = null;
+        group.partialBackup = null;
+      });
+      var batchesByFrame = {};
+      var chainGroups = {};
+      var chainPointIds = {};
+      selected.forEach(function (point) {
+        var group = findGroup(point.groupId);
+        if (group && group.mode !== "transform") {
+          if (!chainGroups[group.id]) chainGroups[group.id] = [];
+          chainGroups[group.id].push(point);
+        }
+      });
+      batches = [];
+      Object.keys(chainGroups).forEach(function (groupId) {
+        var group = findGroup(groupId);
+        var groupPoints = chainGroups[groupId];
+        if (groupPoints.length < 2 || group.mode !== "chain") return;
+        var segments = window.AIPT_Multi.buildChainSegments(group, state.points, minFrame(), maxFrame());
+        segments.forEach(function (segment) {
+          chainPointIds[segment.point.id] = true;
+          batches.push({
+            frame: segment.frame,
+            points: [segment.point],
+            seedPoints: [{x: segment.seedX, y: segment.seedY}],
+            direction: segment.direction || state.direction,
+            trimStart: segment.trimStart,
+            trimEnd: segment.trimEnd,
+            isChain: true
+          });
+        });
+      });
+      selected.forEach(function (point) {
+        if (chainPointIds[point.id]) return;
+        var key = String(point.frame);
+        if (!batchesByFrame[key]) batchesByFrame[key] = {frame: point.frame, points: []};
+        batchesByFrame[key].points.push(point);
+      });
+      Object.keys(batchesByFrame).forEach(function (key) { batches.push(batchesByFrame[key]); });
+      batches.sort(function (a, b) { return a.frame - b.frame; });
+    }
     var uniqueGroups = {};
     selected.forEach(function (point) { uniqueGroups[point.groupId] = true; });
     var objectCount = Object.keys(uniqueGroups).length;
     var completedPoints = 0;
 
     if (!elements.video.paused) elements.video.pause();
-    state.adjustPointId = null;
+    state.adjustPointId = partialMode ? selected[0].id : null;
     state.cancelRequested = false;
     setProgress(0, true, true);
     updateButtons();
@@ -1575,7 +1973,8 @@
       var outputPath = api.path.join(outputDir, "track-" + Date.now() + "-" + batchIndex + ".json");
       var args = trackingArguments(scriptPath, outputPath, batch);
       setProgress((batchIndex / batches.length) * 100, true, true);
-      setMessage("trackingGroup", "", {current: batchIndex + 1, total: batches.length, count: batch.points.length});
+      if (batch.isChain) setMessage("chainSegmentProgress", "", {current: batchIndex + 1, total: batches.length});
+      else setMessage("trackingGroup", "", {current: batchIndex + 1, total: batches.length, count: batch.points.length});
 
       var child;
       try {
@@ -1659,11 +2058,53 @@
         try {
           var payload = JSON.parse(api.fs.readFileSync(outputPath, "utf8"));
           if (!payload.tracks || payload.tracks.length < batch.points.length) throw new Error(t("emptyResult"));
+          var mergedResults = [];
+          var groupMerged = null;
           for (var i = 0; i < batch.points.length; i++) {
             var positions = payload.tracks[i].positions;
             if (!positions || !positions.length) throw new Error(t("emptyResult"));
-            batch.points[i].result = window.AIPT_Multi.makePointResult(payload, payload.tracks[i], i);
-            batch.points[i].manualFrames = {};
+            if (partialMode) {
+              if (batch.targetGroup) {
+                groupMerged = window.AIPT_Multi.mergePartialTrack(
+                  partialBaseResult, partialManualMap, payload, i, batch.anchorFrame, batch.partialSide
+                );
+              } else {
+                groupMerged = null;
+              }
+              var merged = groupMerged || window.AIPT_Multi.mergePartialTrack(
+                batch.points[i].result, batch.points[i].manualFrames, payload, i, batch.anchorFrame, batch.partialSide
+              );
+              if (!merged) throw new Error(t("emptyResult"));
+              mergedResults.push(merged);
+            }
+          }
+          for (var j = 0; j < batch.points.length; j++) {
+            if (partialMode) {
+              if (batch.targetGroup) {
+                var targetGroup = batch.targetGroup;
+                if (!targetGroup.partialBackup) {
+                  targetGroup.partialBackup = {
+                    hadCustom: !!targetGroup.customTrack,
+                    customTrack: targetGroup.customTrack ? JSON.parse(JSON.stringify(targetGroup.customTrack)) : null
+                  };
+                }
+                targetGroup.customTrack = mergedResults[j].result;
+              } else {
+                var targetPoint = batch.points[j];
+                if (!targetPoint.partialBackup) {
+                  targetPoint.partialBackup = {
+                    result: targetPoint.result ? JSON.parse(JSON.stringify(targetPoint.result)) : null,
+                    manualFrames: JSON.parse(JSON.stringify(targetPoint.manualFrames || {}))
+                  };
+                }
+                targetPoint.result = mergedResults[j].result;
+                targetPoint.manualFrames = mergedResults[j].manualFrames;
+              }
+            } else {
+              batch.points[j].partialBackup = null;
+              batch.points[j].result = window.AIPT_Multi.makePointResult(payload, payload.tracks[j], j);
+              batch.points[j].manualFrames = {};
+            }
           }
           completedPoints += batch.points.length;
           updateButtons();
@@ -1676,14 +2117,65 @@
           setTimeout(function () { runBatch(batchIndex + 1); }, 40);
         } else {
           setProgress(100, true);
-          setMessage("trackingMultipleComplete", "success", {objects: objectCount, points: completedPoints});
+          if (partialMode) {
+            setMessage("partialTrackComplete", "success");
+          } else {
+            setMessage("trackingMultipleComplete", "success", {objects: objectCount, points: completedPoints});
+          }
           updateButtons();
           drawOverlay();
+          if (partialMode && typeof updatePointDisplay === "function") updatePointDisplay();
         }
       });
     }
 
     runBatch(0);
+  }
+
+  function runPartialTrack(side) {
+    if (state.process || state.updateProcess || state.previewProcess) return;
+    var point = findPoint(state.adjustPointId);
+    if (!point || (side !== "forward" && side !== "backward")) return;
+    var group = findGroup(point.groupId);
+    var options = {pointId: point.id, anchorFrame: state.currentFrame, side: side};
+    if (group && group.mode !== "transform") {
+      var enabledCount = pointsForGroup(group.id).filter(function (p) { return p.enabled; }).length;
+      if (enabledCount > 1 || group.customTrack) options.groupId = group.id;
+    }
+    runTracking([point.id], options);
+  }
+
+  function undoPartialTrack() {
+    if (state.process || state.updateProcess || state.previewProcess) return;
+    var point = findPoint(state.adjustPointId);
+    if (!point) return;
+    var group = findGroup(point.groupId);
+    if (group && group.partialBackup) {
+      group.customTrack = group.partialBackup.hadCustom ? group.partialBackup.customTrack : null;
+      group.partialBackup = null;
+    } else if (point.partialBackup) {
+      point.result = point.partialBackup.result;
+      point.manualFrames = point.partialBackup.manualFrames || {};
+      point.partialBackup = null;
+    } else {
+      return;
+    }
+    setMessage("partialUndoDone", "success");
+    updatePointDisplay();
+    updateButtons();
+    drawOverlay();
+  }
+
+  function partialGroupBaseTrackManual(result, manualMap) {
+    if (!result || !result.tracks || !result.tracks[0]) return false;
+    var track = result.tracks[0];
+    var start = Number(result.start_frame) || 0;
+    for (var i = 0; i < (track.manual || []).length; i++) if (track.manual[i]) manualMap[start + i] = true;
+    return true;
+  }
+
+  function membersForProtection(group) {
+    return pointsForGroup(group.id).filter(function (point) { return point.enabled; });
   }
 
   function applyToNull() {
@@ -1692,7 +2184,15 @@
     state.groups.forEach(function (group) {
       if (!group.enabled) return;
       var result = window.AIPT_Multi.buildGroupResult(group, state.points);
-      if (result) items.push({name: group.name, label: group.label, result: result});
+      if (result) {
+        var transformOptions = group.transform || {position: true};
+        var props = group.mode === "transform" ? {
+          position: transformOptions.position !== false,
+          rotation: !!transformOptions.rotation,
+          scale: !!transformOptions.scale
+        } : {position: true, rotation: false, scale: false};
+        items.push({name: group.name, label: group.label, result: result, props: props});
+      }
     });
     if (!items.length) {
       setMessage("applyNoResults", "error");
@@ -2002,6 +2502,9 @@
       drawOverlay();
     });
     elements.trackButton.addEventListener("click", runTracking);
+    if (elements.partialBackwardButton) elements.partialBackwardButton.addEventListener("click", function () { runPartialTrack("backward"); });
+    if (elements.partialForwardButton) elements.partialForwardButton.addEventListener("click", function () { runPartialTrack("forward"); });
+    if (elements.undoPartialButton) elements.undoPartialButton.addEventListener("click", undoPartialTrack);
     elements.directionButtons.forEach(function (button) {
       button.addEventListener("click", function () {
         setDirection(button.getAttribute("data-direction"));
@@ -2100,7 +2603,8 @@
       "clearPointButton", "trackButton", "trackButtonLabel", "applyButton", "message",
       "progressBar", "progressLabel", "pythonPath", "checkpointPath", "ffmpegPath", "resolution",
       "device", "saveSettingsButton", "versionLabel", "updateButtonLabel", "updateChannelHint",
-      "rollbackDetails", "rollbackVersion", "rollbackButton", "whatsNewButton"
+      "rollbackDetails", "rollbackVersion", "rollbackButton", "whatsNewButton",
+      "partialTrackPanel", "partialBackwardButton", "partialForwardButton", "undoPartialButton"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
     elements.updateChannelButtons = Array.prototype.slice.call(

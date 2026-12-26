@@ -35,7 +35,7 @@ function createUIStore() {
   let state = {
     message: { text: "", type: "", revision: 0 },
     progress: { percent: 0, visible: false, indeterminate: false, revision: 0 },
-    whatsNew: { visible: false, version: "", title: "", subtitle: "", closeLabel: "", doneLabel: "", items: [], revision: 0 }
+    whatsNew: { visible: false, version: "", title: "", subtitle: "", closeLabel: "", doneLabel: "", items: [], history: [], historyTitle: "", currentLabel: "", revision: 0 }
   };
   const listeners = new Set();
   function notify() { listeners.forEach((listener) => listener()); }
@@ -178,9 +178,33 @@ function WhatsNewDialog() {
                 <Icon name="close" />
               </button>
             </div>
-            <ul className="whats-new-list">
-              {whatsNew.items.map((item, index) => <li key={index}>{item}</li>)}
-            </ul>
+            <div className="whats-new-body">
+              <section className="whats-new-current" aria-label={whatsNew.currentLabel || whatsNew.version}>
+                <div className="whats-new-version-row">
+                  <span className="whats-new-version-pill">v{whatsNew.version}</span>
+                  {whatsNew.currentLabel && <span className="whats-new-current-tag">{whatsNew.currentLabel}</span>}
+                </div>
+                <ul className="whats-new-list">
+                  {whatsNew.items.map((item, index) => <li key={index}>{item}</li>)}
+                </ul>
+              </section>
+              {whatsNew.history && whatsNew.history.length > 0 && (
+                <div className="whats-new-history">
+                  {whatsNew.historyTitle && <h3 className="whats-new-history-title">{whatsNew.historyTitle}</h3>}
+                  {whatsNew.history.map((entry) => (
+                    <details key={entry.version} className="whats-new-release">
+                      <summary>
+                        <span className="whats-new-release-version">v{entry.version}</span>
+                        {entry.date && <span className="whats-new-release-date">{entry.date}</span>}
+                      </summary>
+                      <ul className="whats-new-list">
+                        {entry.items.map((item, index) => <li key={index}>{item}</li>)}
+                      </ul>
+                    </details>
+                  ))}
+                </div>
+              )}
+            </div>
             <button id="whatsNewDoneButton" className="whats-new-done" type="button" onClick={close}>
               {whatsNew.doneLabel}
             </button>
@@ -220,6 +244,7 @@ function App() {
             </div>
           </div>
           <div id="sourceMeta" className="source-meta" data-i18n="sourceMetaEmpty">Размер и частота кадров появятся здесь</div>
+          <div className="navigation-hint" data-i18n="navigationHint">Колесико — zoom · средняя кнопка — сдвиг · клик — точка</div>
         </section>
 
         <section id="viewerSection" className="viewer-section" aria-label="Preview">
@@ -233,6 +258,10 @@ function App() {
               <span data-i18n-html="emptyPrompt">Откройте композицию<br />и выделите видеослой</span>
             </div>
           </div>
+          <motion.button whileTap={{ scale: 0.985 }} id="refreshButton" className="refresh-footage-button" type="button"
+            data-i18n-title="refreshTitle" data-i18n-aria="refreshTitle" title="Получить выбранный видеослой" aria-label="Получить выбранный видеослой">
+            <Icon name="refresh" /><span data-i18n="refreshFootage">Обновить футаж</span>
+          </motion.button>
           <div className="transport">
             <button id="playButton" className="transport-button play-button" type="button"
               data-i18n-title="playPause" data-i18n-aria="playPause" title="Воспроизведение / пауза" aria-label="Воспроизведение / пауза" aria-pressed="false" disabled>
@@ -248,7 +277,6 @@ function App() {
             data-i18n-aria="frameTimeline" aria-label="Кадры видео" />
           <div className="frame-row">
             <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
-            <span data-i18n="navigationHint">Колесико — zoom · средняя кнопка — сдвиг · клик — точка</span>
           </div>
           <div className="preview-diagnostics">
             <label className="path-toggle"><input id="showPathsCheckbox" type="checkbox" defaultChecked /><span data-i18n="showTrajectories">Траектории</span></label>
@@ -281,6 +309,14 @@ function App() {
             <button id="adjustModeButton" className="mode-button" type="button" data-i18n="adjustMode">Править трек</button>
           </div>
           <div id="pointModeHint" className="point-mode-hint" data-i18n="addModeHint">Клик по видео добавляет новую точку.</div>
+          <div id="partialTrackPanel" className="partial-track-panel" hidden>
+            <div className="partial-track-caption" data-i18n="partialTrackCaption">Досчёт из текущей позиции точки со склейкой</div>
+            <div className="partial-track-actions">
+              <button id="partialBackwardButton" className="partial-track-button" type="button" data-i18n="partialBackward" data-i18n-title="partialBackwardHint" disabled>← Назад</button>
+              <button id="partialForwardButton" className="partial-track-button" type="button" data-i18n="partialForward" data-i18n-title="partialForwardHint" disabled>Вперёд →</button>
+              <button id="undoPartialButton" className="partial-track-button is-undo" type="button" data-i18n="partialUndo" disabled>Отменить</button>
+            </div>
+          </div>
           <div id="pointList" className="point-list"></div>
           <div className="merge-row">
             <button id="mergeGroupsButton" className="merge-button" type="button" data-i18n="mergeObjects" disabled>Объединить</button>
@@ -289,10 +325,6 @@ function App() {
         </section>
 
         <section className="actions" aria-label="Tracking">
-          <motion.button whileTap={{ scale: 0.985 }} id="refreshButton" className="refresh-footage-button" type="button"
-            data-i18n-title="refreshTitle" data-i18n-aria="refreshTitle" title="Получить выбранный видеослой" aria-label="Получить выбранный видеослой">
-            <Icon name="refresh" /><span data-i18n="refreshFootage">Обновить футаж</span>
-          </motion.button>
           <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
             <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
               <Icon name="backward" /><span data-i18n="backward">Назад</span>
@@ -384,7 +416,7 @@ function App() {
           <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
         </details>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.9c</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.10a</span></footer>
       </main>
       <WhatsNewDialog />
     </MotionConfig>

@@ -11,6 +11,16 @@
       whatsNewClose: "Закрыть окно изменений",
       whatsNewDone: "Понятно",
       whatsNewEmpty: "Краткое описание для этой версии пока не добавлено. Полные заметки доступны на GitHub Releases.",
+      whatsNewHistoryTitle: "История версий",
+      whatsNewCurrentBadge: "Текущая версия",
+      partialTrackCaption: "Досчёт из текущей позиции точки со склейкой",
+      partialBackward: "← Назад",
+      partialForward: "Вперёд →",
+      partialBackwardHint: "Досчитать назад от текущего кадра, сохранив правую часть трека",
+      partialForwardHint: "Досчитать вперёд от текущего кадра, сохранив левую часть трека",
+      partialUndo: "Отменить",
+      partialTrackComplete: "Досчёт объединён с треком. Все ручные правки сохранены.",
+      partialUndoDone: "Последний досчёт отменён — прежний трек возвращён.",
       noLayer: "Видеослой не выбран",
       selectLayer: "Выделите слой в активной композиции",
       sourceMetaEmpty: "Размер и частота кадров появятся здесь",
@@ -111,6 +121,27 @@
       addModeHint: "Клик по видео добавляет новую точку.",
       adjustModeHint: "Правка «{name}»: клик по видео на кадре {frame} меняет позицию точки.",
       objectName: "Объект {number}",
+      anchorAdded: "Опора добавлена в «{name}» на кадре {frame}. Перейдите на другой кадр и кликните, чтобы добавить следующую.",
+      addTargetHint: "Клик добавляет опору в «{name}» (кадр {frame}). Можно кликать на разных кадрах. Сброс — «Добавить точку».",
+      objectModeTitle: "Как точки внутри этого объекта работают вместе",
+      modeChain: "Цепочка по времени",
+      modeTransform: "Маркеры: Position / Rotation / Scale",
+      modeChainHint: "Точки на разных кадрах — опоры одного объекта. Участки между опорами считаются по очереди.",
+      modeTransformHint: "Маркеры одновременно на одном жёстком объекте — можно посчитать поворот и масштаб.",
+      addPointToObject: "+ Точка",
+      addPointToObjectTitle: "Добавлять точки кликом по видео сразу в этот объект (опорный кадр)",
+      chainSegmentProgress: "Цепочка: считаю участок {current} из {total}",
+      adjustPointAction: "Правка",
+      adjustPointActionTitle: "Редактировать именно эту точку / опору",
+      adjustPointHint: "Правка «{name}» · выбрана точка с кадром {anchorFrame}. Клик на кадре {frame} ставит ручную правку трека.",
+      pointColorTitle: "Цвет траектории этой точки / сегмента — нажмите для выбора цвета",
+      diagOccShort: "Оккл {count}",
+      diagOccTitle: "Окклюзий: {count}. Нажмите, чтобы перейти к первому кадру ({frame})",
+      diagJumpShort: "Скач {count}",
+      diagJumpTitle: "Скачков: {count}. Нажмите, чтобы перейти к первому скачку (кадр {frame})",
+      diagManualShort: "Прав {count}",
+      diagManualTitle: "Ручных правок: {count}. Нажмите, чтобы перейти к первой (кадр {frame})",
+      diagOkShort: "ОК",
       pointAdded: "Точка добавлена на кадре {frame}. Можно добавить ещё или начать трекинг.",
       pointRemoved: "Точка удалена правой кнопкой.",
       codecChecking: "Проверяю кодек видео…",
@@ -185,6 +216,16 @@
       whatsNewClose: "Close release notes",
       whatsNewDone: "Got it",
       whatsNewEmpty: "A short summary for this version is not available yet. Full release notes are available on GitHub Releases.",
+      whatsNewHistoryTitle: "Version history",
+      whatsNewCurrentBadge: "Current version",
+      partialTrackCaption: "Retrack from current point position with merge",
+      partialBackward: "← Backward",
+      partialForward: "Forward →",
+      partialBackwardHint: "Retrack backward from current frame while keeping the right half of the track",
+      partialForwardHint: "Retrack forward from current frame while keeping the left half of the track",
+      partialUndo: "Undo",
+      partialTrackComplete: "Partial track merged with the existing track. All manual edits preserved.",
+      partialUndoDone: "Last partial retrack undone — previous track restored.",
       noLayer: "No video layer selected",
       selectLayer: "Select a layer in the active composition",
       sourceMetaEmpty: "Source dimensions and frame rate will appear here",
@@ -285,6 +326,27 @@
       addModeHint: "Click the video to add a new point.",
       adjustModeHint: "Adjusting “{name}”: click the video at frame {frame} to move the point.",
       objectName: "Object {number}",
+      anchorAdded: "Anchor added to “{name}” at frame {frame}. Jump to another frame and click to add the next one.",
+      addTargetHint: "Click adds an anchor to “{name}” (frame {frame}). Click across different frames. Reset via Add point.",
+      objectModeTitle: "How points inside this object work together",
+      modeChain: "Temporal chain",
+      modeTransform: "Markers: Position / Rotation / Scale",
+      modeChainHint: "Points at different frames are anchors of one object. Segments between anchors are computed in order.",
+      modeTransformHint: "Markers tracked simultaneously on one rigid object — rotation and scale can be computed.",
+      addPointToObject: "+ Point",
+      addPointToObjectTitle: "Add points by clicking video directly into this object as anchor frames",
+      chainSegmentProgress: "Chain: computing segment {current} of {total}",
+      adjustPointAction: "Edit",
+      adjustPointActionTitle: "Edit this specific point / anchor",
+      adjustPointHint: "Editing “{name}” · selected point anchor frame {anchorFrame}. Click at frame {frame} to set a manual correction.",
+      pointColorTitle: "Trajectory color of this point / segment — click to choose a color",
+      diagOccShort: "Occ {count}",
+      diagOccTitle: "Occluded frames: {count}. Click to jump to the first one (frame {frame})",
+      diagJumpShort: "Jump {count}",
+      diagJumpTitle: "Jumps: {count}. Click to jump to the first jump (frame {frame})",
+      diagManualShort: "Edit {count}",
+      diagManualTitle: "Manual edits: {count}. Click to jump to the first one (frame {frame})",
+      diagOkShort: "OK",
       pointAdded: "Point added at frame {frame}. Add more or start tracking.",
       pointRemoved: "Point removed with the right mouse button.",
       codecChecking: "Checking the video codec…",
@@ -353,6 +415,22 @@
   };
 
   var releaseNotes = {
+    "1.0.10a": {
+      ru: [
+        "Цепочка точек: опоры на разных кадрах склеиваются в один трек без центроида; «+ Точка» добавляет опору прямо в существующий объект.",
+        "Досчёт со склейкой: ручная правка позиции и пересчёт вперёд или назад сохраняют остальной трек и все правки; есть кнопка «Отменить».",
+        "Цвета и диагностика: участки цепочки и маркеры окрашены в цвет своих точек, свотч меняет цвет на лету, а бейджи «Оккл / Скач / Прав» ведут к первому проблемному кадру.",
+        "Исправлены подсчёты после досчёта: бейджи и строка «Проблем…» считаются по тому же итоговому треку, что виден на превью.",
+        "Известные моменты беты: возможно подрагивание первых 1–2 кадров трека; Rotation / Scale — экспериментальный режим."
+      ],
+      en: [
+        "Temporal chain: anchors on different frames stitch into one trajectory without a centroid; '+ Point' adds an anchor directly into an existing object.",
+        "Partial retrack with stitching: adjust a position manually and retrack forward or backward while keeping the rest of the track and manual edits, with an Undo button.",
+        "Colors and diagnostics: chain segments and marker paths take their owning point's color with instant swatch preview, and 'Occl / Jump / Edit' badges jump to the first issue frame.",
+        "Fixed post-retrack counters: badges and the problem summary are computed from the same final track shown in the preview.",
+        "Beta caveats: the first 1–2 track frames may jitter; Rotation / Scale is experimental."
+      ]
+    },
     "1.0.9c": {
       ru: [
         "Несколько точек и объектов за один раз: отслеживайте несколько точек вместе и получайте отдельный Null для каждого объекта.",
@@ -396,8 +474,93 @@
         "A separate What's new button next to Updates lets you review the changes again at any time.",
         "Version summaries are available in Russian and English and work locally without contacting GitHub."
       ]
+    },
+    "1.0.8": {
+      ru: [
+        "Стабильный выпуск обновлённого интерфейса на React + Motion с плавными анимациями и поддержкой reduced motion.",
+        "Каналы обновлений Main и Beta с раздельными стабильными и бета-версиями.",
+        "Подтверждённый откат на предыдущие версии и проверка обновлений через GitHub Releases."
+      ],
+      en: [
+        "Stable release of the redesigned React + Motion interface with subtle motion and reduced-motion support.",
+        "Separate Main and Beta update channels for stable and pre-release versions.",
+        "Confirmed rollback to earlier versions and update checks via GitHub Releases."
+      ]
+    },
+    "1.0.7": {
+      ru: [
+        "Полный автоматический установщик с собственным Python 3.12 и venv — пользователю не нужно настраивать Python вручную.",
+        "Установка и проверка PyTorch с CUDA 12.8 (install-cuda.bat) для работы на NVIDIA GPU.",
+        "Сохранение пользовательских настроек и кастомных путей; стабильный запуск на удалённых машинах."
+      ],
+      en: [
+        "Complete automatic installer with its own Python 3.12 and venv — no manual Python setup required.",
+        "Install and verification of PyTorch with CUDA 12.8 (install-cuda.bat) for NVIDIA GPUs.",
+        "Panel settings and custom paths survive updates; reliable remote-machine setup."
+      ]
+    },
+    "1.0.6": {
+      ru: [
+        "Улучшенный поиск Python и автоматическое восстановление неполного окружения.",
+        "Структурированные ошибки проверки зависимостей и понятные подсказки для install.bat.",
+        "Исправлена проверка Python при установке через venv."
+      ],
+      en: [
+        "Improved Python discovery and automatic repair of incomplete environments.",
+        "Structured dependency-check errors with clear install.bat guidance.",
+        "Fixed Python detection for venv-based installations."
+      ]
+    },
+    "1.0.5": {
+      ru: [
+        "Первый автоматический установщик окружения: создание venv и установка зависимостей одной кнопкой/скриптом.",
+        "Проверка полноты runtime внутри панели и понятное сообщение при отсутствии зависимостей."
+      ],
+      en: [
+        "First automatic environment installer: creates venv and installs dependencies automatically.",
+        "Runtime completeness check inside the panel and clear messaging when dependencies are missing."
+      ]
+    },
+    "1.0.4": {
+      ru: [
+        "Поддержка EXR/PNG/TIFF-секвенций и видеофайлов через FFmpeg-превью: панель больше не ограничена форматами Chromium.",
+        "HEVC-fallback для MP4/MOV с неподдерживаемыми профилями H.264 и HEVC.",
+        "Распознавание диапазонов кадров в именах секвенций вида frame_[00000-00032].exr."
+      ],
+      en: [
+        "EXR/PNG/TIFF sequence and FFmpeg-backed preview support for formats Chromium cannot play natively.",
+        "Automatic HEVC fallback for MP4/MOV clips with unsupported H.264/HEVC profiles.",
+        "Frame-range recognition in sequence names such as frame_[00000-00032].exr."
+      ]
     }
   };
+
+  var releaseDates = {
+    "1.0.10a": "2026-12-26",
+    "1.0.9c": "2026-12-25",
+    "1.0.9b": "2026-12-25",
+    "1.0.9a": "2026-12-25",
+    "1.0.8": "2026-12-25",
+    "1.0.7": "2026-12-24",
+    "1.0.6": "2026-12-24",
+    "1.0.5": "2026-12-24",
+    "1.0.4": "2026-12-24"
+  };
+
+  function versionOrder(version) {
+    var match = String(version).match(/^(\d+)\.(\d+)\.(\d+)([a-z]?)$/);
+    if (!match) return [0, 0, 0, 0];
+    return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] ? match[4].charCodeAt(0) - 96 : 1000];
+  }
+
+  function compareVersionsDesc(a, b) {
+    var left = versionOrder(a);
+    var right = versionOrder(b);
+    for (var i = 0; i < left.length; i++) {
+      if (left[i] !== right[i]) return right[i] - left[i];
+    }
+    return 0;
+  }
 
   function t(language, key, params) {
     var table = messages[language] || messages.ru;
@@ -414,6 +577,19 @@
       var entry = releaseNotes[version];
       if (!entry) return [];
       return (entry[language] || entry.ru || []).slice();
+    },
+    history: function (language, currentVersion) {
+      var versions = Object.keys(releaseNotes).filter(function (version) {
+        return version !== currentVersion;
+      }).sort(compareVersionsDesc);
+      return versions.map(function (version) {
+        var entry = releaseNotes[version];
+        return {
+          version: version,
+          date: releaseDates[version] || "",
+          items: (entry[language] || entry.ru || []).slice()
+        };
+      });
     },
     has: function (language, key) {
       return !!messages[language] && Object.prototype.hasOwnProperty.call(messages[language], key);

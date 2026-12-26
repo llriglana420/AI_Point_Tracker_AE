@@ -13,17 +13,29 @@ function pointResult(start, positions, occluded) {
   return {start_frame: start, fps: 24, resolution: [640, 360], tracks: [{positions, occluded}]};
 }
 
-const group = {id: "g1", enabled: true};
+const plain = (value) => JSON.parse(JSON.stringify(value));
+/* Chain mode stitches temporal anchors instead of averaging overlapping tracks. */
+const chainGroup = {id: "g1", enabled: true, mode: "chain"};
+const chainPoints = [
+  {id: "p1", groupId: "g1", enabled: true, x: 0, y: 0, frame: 5, result: pointResult(5, [[0, 0], [10, 10], [20, 20]], [false, false, false]), manualFrames: {}},
+  {id: "p2", groupId: "g1", enabled: true, x: 40, y: 40, frame: 7, result: pointResult(7, [[40, 40], [50, 50]], [false, false]), manualFrames: {}}
+];
+const chain = multi.buildGroupResult(chainGroup, chainPoints);
+assert.strictEqual(chain.start_frame, 5);
+assert.deepStrictEqual(plain(chain.tracks[0].positions), [[0, 0], [10, 10], [40, 40], [50, 50]], "Chain intervals are half-open with exact anchor at anchor frame");
+assert.strictEqual(chain.tracks[0].manual[2], true, "Anchor frame marked manual");
+
+/* Transform mode averages consensus positions for Position while keeping marker tracks. */
+const group = {id: "g1", enabled: true, mode: "transform", referenceFrame: 5};
 const points = [
-  {id: "p1", groupId: "g1", enabled: true, result: pointResult(5, [[0, 0], [10, 10], [20, 20]], [false, false, true]), manualFrames: {"6": true}},
-  {id: "p2", groupId: "g1", enabled: true, result: pointResult(6, [[20, 20], [40, 40]], [false, false]), manualFrames: {}},
+  {id: "p1", groupId: "g1", enabled: true, x: 0, y: 0, frame: 5, result: pointResult(5, [[0, 0], [10, 10], [20, 20]], [false, false, true]), manualFrames: {"6": true}},
+  {id: "p2", groupId: "g1", enabled: true, x: 20, y: 20, frame: 6, result: pointResult(6, [[20, 20], [40, 40]], [false, false]), manualFrames: {}},
   {id: "p3-disabled", groupId: "g1", enabled: false, result: pointResult(5, [[999, 999], [999, 999], [999, 999]], [false, false, false]), manualFrames: {}}
 ];
 const merged = multi.buildGroupResult(group, points);
 assert.strictEqual(merged.start_frame, 5);
-const plain = (value) => JSON.parse(JSON.stringify(value));
 assert.deepStrictEqual(plain(merged.tracks[0].positions[0]), [0, 0]);
-assert.deepStrictEqual(plain(merged.tracks[0].positions[1]), [15, 15], "Occluded member is excluded from centroid");
+assert.deepStrictEqual(plain(merged.tracks[0].positions[1]), [15, 15], "Visible marker positions averaged for transform position");
 assert.deepStrictEqual(plain(merged.tracks[0].positions[2]), [40, 40], "Two different start frames align by absolute source frame");
 assert.strictEqual(merged.tracks[0].occluded[2], false, "Group remains visible while at least one member is visible");
 assert.strictEqual(merged.tracks[0].manual[1], true, "Manual correction marker is preserved in combined result");
@@ -46,5 +58,15 @@ assert.ok(panel.includes('.join(";")'), "Batch points must use backend x,y;x,y f
 assert.ok(panel.includes('AIPT_applyTracksToNulls('));
 assert.ok(panel.includes('point.manualFrames[state.currentFrame] = true'));
 assert.ok(panel.includes('window.AIPT_Multi.isJumpAt'));
+
+
+const clickStart = panel.indexOf('card.addEventListener("click"');
+const clickEnd = panel.indexOf("});", clickStart);
+const clickBlock = panel.slice(clickStart, clickEnd);
+assert.ok(clickBlock.includes('"SELECT"') && clickBlock.includes('"OPTION"'), "Card click must ignore native select interactions");
+assert.ok(!clickBlock.includes("renderPointList()"), "Card click must not destroy and recreate select DOM");
+const appendOrder = panel.indexOf("memberRow.appendChild(jumpButton)") < panel.indexOf("memberRow.appendChild(rowAdjustButton)") &&
+  panel.indexOf("memberRow.appendChild(rowAdjustButton)") < panel.indexOf("memberRow.appendChild(removeButton)");
+assert.ok(appendOrder, "Row Edit button sits between Frame and Delete");
 
 console.log("Multi-track smoke test: OK (grouping, aligned centroids, visibility, jumps, manual edits, batch UI)");
