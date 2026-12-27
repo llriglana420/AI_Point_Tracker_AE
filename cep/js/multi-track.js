@@ -385,9 +385,10 @@
       return point.result && point.result.tracks && point.result.tracks[0] &&
         point.result.tracks[0].positions && point.result.tracks[0].positions.length;
     });
-    if (!withResults.length) return [];
-    var start = Number(withResults[0].result.start_frame) || 0;
-    var end = start + withResults[0].result.tracks[0].positions.length;
+    var hasCustom = !!(group.customTrack && group.customTrack.tracks && group.customTrack.tracks[0]);
+    if (!withResults.length && !hasCustom) return [];
+    var start = withResults.length ? (Number(withResults[0].result.start_frame) || 0) : (Number(group.customTrack.start_frame) || 0);
+    var end = withResults.length ? start + withResults[0].result.tracks[0].positions.length : start + group.customTrack.tracks[0].positions.length;
     for (var i = 1; i < withResults.length; i++) {
       var s = Number(withResults[i].result.start_frame) || 0;
       var e = s + withResults[i].result.tracks[0].positions.length;
@@ -412,7 +413,11 @@
   }
 
   function pointDiagnosticAccumulator() {
-    return {occludedCount: 0, jumpCount: 0, manualCount: 0, firstOccludedFrame: null, firstJumpFrame: null, firstManualFrame: null};
+    return {
+      occludedCount: 0, jumpCount: 0, manualCount: 0,
+      firstOccludedFrame: null, firstJumpFrame: null, firstManualFrame: null,
+      occludedFrames: [], jumpFrames: [], manualFrameList: []
+    };
   }
 
   function chainManualFrameMap(group, allPoints, start, end) {
@@ -453,13 +458,16 @@
         if (idx < 0) continue;
         if (occluded[idx]) {
           stats.occludedCount++;
+          stats.occludedFrames.push(abs);
           if (stats.firstOccludedFrame === null) stats.firstOccludedFrame = abs;
         } else if (isJumpAt(result, idx, sourceWidth, sourceHeight)) {
           stats.jumpCount++;
+          stats.jumpFrames.push(abs);
           if (stats.firstJumpFrame === null) stats.firstJumpFrame = abs;
         }
         if (manualMap && manualMap[abs]) {
           stats.manualCount++;
+          stats.manualFrameList.push(abs);
           if (stats.firstManualFrame === null) stats.firstManualFrame = abs;
         }
       }

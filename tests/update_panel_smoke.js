@@ -20,7 +20,7 @@ const backendVersion = backend.match(new RegExp(`^VERSION = "(${versionPattern})
 for (const version of [footerVersion, bundleVersion, extensionVersion, backendVersion]) {
   assert.strictEqual(version, currentVersion, "All displayed and package versions must match");
 }
-assert.strictEqual(currentVersion, "1.0.12");
+assert.strictEqual(currentVersion, "1.0.13");
 assert.ok(panel.includes("setTimeout(restartPanelAfterUpdate, 900)"));
 assert.ok(panel.includes("csInterface.closeExtension()") && panel.includes("window.location.replace(cleanHref"));
 assert.ok(!panel.includes("window.location.reload(); }, 900)"), "Must close/reopen the CEP instance, not only reload the URL");
@@ -29,7 +29,8 @@ assert.ok(manifest.includes('<Menu>OpenTrack</Menu>') && manifest.includes('Exte
 assert.ok(manifest.includes('ExtensionBundleId="com.aipointtracker.panel"'), "ExtensionBundleId must stay unchanged for update continuity");
 assert.ok(manifest.includes('<Extension Id="com.aipointtracker.panel.ui"'), "Extension Id must stay unchanged");
 assert.ok(app.includes('<h1>OpenTrack</h1>'));
-assert.ok(app.includes('className="brand-author">by anikmua</span>') && css.includes('.brand-author'));
+assert.ok(app.includes('id="brandAuthorLink"') && app.includes('by anikmua</a>') && app.includes('href="https://t.me/amisarik"') && css.includes('.brand-author'));
+assert.ok(panel.includes('openExternalLink("https://t.me/amisarik", event)') && panel.includes('"url.dll,FileProtocolHandler", url'), "Brand author opens Telegram link in default browser via OS handler");
 assert.strictEqual(packageJson.author, "anikmua");
 for (const legal of ["LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/LICENSE-Apache-2.0.txt", "licenses/LICENSE-MIT.txt", "licenses/LICENSE-BSD-2-Clause.txt", "licenses/LICENSE-BSD-3-Clause.txt"]) {
   const rootBytes = fs.readFileSync(path.join(root, legal));

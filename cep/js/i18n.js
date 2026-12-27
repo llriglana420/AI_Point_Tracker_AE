@@ -208,11 +208,11 @@
       adjustPointHint: "Правка «{name}» · выбрана точка с кадром {anchorFrame}. Клик на кадре {frame} ставит ручную правку трека.",
       pointColorTitle: "Цвет траектории этой точки / сегмента — нажмите для выбора цвета",
       diagOccShort: "Оккл {count}",
-      diagOccTitle: "Окклюзий: {count}. Нажмите, чтобы перейти к первому кадру ({frame})",
+      diagOccTitle: "Окклюзий: {count}. Клик — переход к кадру (начиная с {frame}), повторные клики листают дальше",
       diagJumpShort: "Скач {count}",
-      diagJumpTitle: "Скачков: {count}. Нажмите, чтобы перейти к первому скачку (кадр {frame})",
+      diagJumpTitle: "Скачков: {count}. Клик — переход к кадру (начиная с {frame}), повторные клики листают дальше",
       diagManualShort: "Прав {count}",
-      diagManualTitle: "Ручных правок: {count}. Нажмите, чтобы перейти к первой (кадр {frame})",
+      diagManualTitle: "Ручных правок: {count}. Клик — переход к правке (начиная с {frame}), повторные клики листают дальше",
       diagOkShort: "ОК",
       pointAdded: "Точка добавлена на кадре {frame}. Можно добавить ещё или начать трекинг.",
       pointRemoved: "Точка удалена правой кнопкой.",
@@ -247,6 +247,7 @@
       problemLegendJump: "Скачок",
       manualLegend: "Правка",
       noProblems: "Проблемных кадров нет",
+      problemSummaryTotal: "Проблем: {count}",
       problemSummary: "Проблем: {count} · оккл.: {occluded} · скачки: {jumps} · правок: {manual}",
       applyObjects: "Создать Null ({count})",
       noTrackablePoints: "Добавьте или включите хотя бы одну точку.",
@@ -485,11 +486,11 @@
       adjustPointHint: "Editing “{name}” · selected point anchor frame {anchorFrame}. Click at frame {frame} to set a manual correction.",
       pointColorTitle: "Trajectory color of this point / segment — click to choose a color",
       diagOccShort: "Occ {count}",
-      diagOccTitle: "Occluded frames: {count}. Click to jump to the first one (frame {frame})",
+      diagOccTitle: "Occluded frames: {count}. Click to jump (starting at {frame}), click again to cycle through them",
       diagJumpShort: "Jump {count}",
-      diagJumpTitle: "Jumps: {count}. Click to jump to the first jump (frame {frame})",
+      diagJumpTitle: "Jumps: {count}. Click to jump (starting at {frame}), click again to cycle through them",
       diagManualShort: "Edit {count}",
-      diagManualTitle: "Manual edits: {count}. Click to jump to the first one (frame {frame})",
+      diagManualTitle: "Manual edits: {count}. Click to jump (starting at {frame}), click again to cycle through them",
       diagOkShort: "OK",
       pointAdded: "Point added at frame {frame}. Add more or start tracking.",
       pointRemoved: "Point removed with the right mouse button.",
@@ -524,6 +525,7 @@
       problemLegendJump: "Jump",
       manualLegend: "Edit",
       noProblems: "No problem frames",
+      problemSummaryTotal: "Issues: {count}",
       problemSummary: "Issues: {count} · occl.: {occluded} · jumps: {jumps} · edits: {manual}",
       applyObjects: "Create Nulls ({count})",
       noTrackablePoints: "Add or enable at least one point.",
@@ -559,6 +561,22 @@
   };
 
   var releaseNotes = {
+    "1.0.13": {
+      ru: [
+        "Интерфейс точек и диагностики: после трека через склейки в карточке больше не пишется «Нет трека», показано верное число кадров, а бейджи «Оккл / Скач / Прав» работают и в строке точки. Клик по бейджу в карточке и по нижнему чипу листает кадры выбранного типа.",
+        "Единая панель проблем под превью: общий счётчик и цветные чипы «Оккл / Скач / Прав» с количеством собраны вместе; чипы кликабельны и переключают проблемные кадры.",
+        "Исправлена «Правка» точки для треков через склейки и после досчёта группы: клик корректно двигает точку трека, отмечает правку золотым и учитывается при досчёте вперёд/назад. В режиме правки кнопка «Готово» подсвечивается зелёным.",
+        "Аккуратная вёрстка в узком окне: теги бейджей не наезжают на счётчик кадров, кнопки «Кадр · Правка · ×» не разрываются крестиком вниз, а кнопка канала Beta больше не обрезается. При открытии панель сама выставляет минимальную комфортную ширину.",
+        "Подпись «by anikmua» под логотипом стала ссылкой на Telegram (@amisarik) — открывает ссылку через системный браузер или приложение Telegram."
+      ],
+      en: [
+        "Point and diagnostics UI: after scene-cut tracking the card no longer says No track and shows correct frame counts; Occl / Jump / Edit badges work per point. Clicking a point badge or bottom chip now cycles through frames of that type.",
+        "Unified problem bar under the preview: total count and colored Occl / Jump / Edit chips with counts sit together; chips are clickable and step through problem frames.",
+        "Fixed point Edit for scene-cut and group-retrack tracks: clicking moves the tracked point, marks it gold, and is protected during forward/backward partial retracks. The Done button in adjust mode is highlighted green.",
+        "Cleaner narrow-window layout: badges no longer overlap frame counts, the Frame · Edit · × buttons never orphan the cross button, and the Beta channel button is not clipped. The panel opens at a comfortable minimum width.",
+        "The by anikmua subtitle is now a link to Telegram (@amisarik), opened via the system browser or Telegram app."
+      ]
+    },
     "1.0.12": {
       ru: [
         "Стабильный выпуск 1.0.12 в канале Main: трек сквозь монтажные склейки с детектором склеек на OpenCV, ручными опорами через «Паузу на склейке» или «Автопоиском по патчу» с учётом поворота и масштаба. Сегменты собираются в один трек и один Null.",
@@ -774,6 +792,7 @@
   };
 
   var releaseDates = {
+    "1.0.13": "2026-12-27",
     "1.0.12": "2026-12-26",
     "1.0.12a": "2026-12-26",
     "1.0.11": "2026-12-26",

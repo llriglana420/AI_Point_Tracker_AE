@@ -4,6 +4,29 @@
 
 ## Русский
 
+### [1.0.13] — 2026-12-27
+
+Стабильный выпуск **1.0.13** в канал **Main** — пачка исправлений интерфейса и поведения по результатам ежедневного использования. Функциональность трекинга Блока B не менялась, исправлены отображение результатов, ручная правка и вёрстка.
+
+#### Исправления и улучшения интерфейса
+
+- **«Нет трека» после трека через склейки:** строка точки и её диагностические бейджи теперь учитывают общий трек группы (`customTrack`) — отображается верное количество кадров трека и индивидуальные бейджи «Оккл / Скач / Прав» у точки. Для этого `chainOwnerIntervals` строит интервалы владения по `customTrack`, даже когда `point.result` пуст.
+- **Исходная опора не считается правкой:** начальная точка постановки трека больше не ставит ложную золотую метку «правка» и не добавляет лишнюю единицу в счётчик правок.
+- **Единый блок проблем под превью:** вместо разрозненной строки «Проблем…» и неинформативной цветной легенды — единый ряд с общим счётчиком и цветными чипами-кнопками со счётчиками: `Оккл N`, `Скач N`, `Прав N`. Клик по чипу листает кадры этого типа; чип с нулём приглушён и неактивен.
+- **Листание кадров по клику в строке точки:** бейджи `Оккл / Скач / Прав` внутри карточки точки теперь тоже листают соответствующие кадры по кругу (раньше всегда вели на первый кадр), причём строго по кадрам этой точки. Обновлены подсказки на кнопках.
+- **Ручная «Правка» для треков в `customTrack`:** исправлена ситуация, когда клик в режиме «Правка» при отсутствии `point.result` (после склеек или группового досчёта) переносил опорную точку, но не менял траекторию. Теперь поправка сохраняется в `group.manualPositions` поверх эффективного трека, помечается золотым и защищается при последующем досчёте вперёд/назад. Перестановка опорного кадра остаётся только до первого расчёта трека.
+- **Зелёная кнопка «Готово» в правке:** пока объект в режиме правки, кнопка «Готово» внизу карточки подсвечивается зелёным акцентом (как «Обновить футаж»).
+- **Перенос строки точки без наложений:** бейджи больше не перекрывают счётчик кадров на средней ширине панели; кнопки «Кадр», «Правка» и «×» объединены в неделимую группу справа — крестик удаления больше не отрывается один на следующую строку.
+- **Кнопка `Beta` не обрезается:** переключатель канала обновлений (`Main | Beta`) больше не сжимается внутри контейнера с `overflow: hidden`; строка кнопок обновления переносится целиком.
+- **Минимальная ширина при открытии:** стартовая ширина в `manifest.xml` поднята до `480`, минимальная — до `380` px; при открытии слишком узкого док-окна панель сама расширяется через `csInterface.resizeContent`.
+- **Кликабельный контакт в шапке:** подпись **«by anikmua»** открывает Telegram-канал `https://t.me/amisarik` через системный обработчик ОС (`rundll32 url.dll,FileProtocolHandler`) с запасными вариантами — без блокировки со стороны CEF.
+
+#### Известные ограничения и экспериментальные функции
+
+- **Первые 1–2 кадра трека могут подрагивать** (прогрев модели) — отложенная известная проблема.
+- **Рендер кадров через источник After Effects занимает окно AE** на время экспорта PNG через Render Queue — штатное поведение.
+- **«Маркеры 3+»** остаются экспериментальным режимом; для Position + Rotation + Scale рекомендуется «Две точки (P1 + P2)».
+
 ### [1.0.12] — 2026-12-26
 
 Стабильный выпуск линейки **1.0.12** для канала **Main**: монтажные склейки (Блок B: B1–B3), протестированные на бете `1.0.12a`, и исправление чтения секвенций с суффиксом после номера кадра.
@@ -362,6 +385,29 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.13] — 2026-12-27
+
+Stable **1.0.13** on **Main** — UI and interaction polish pack from daily usage. Block B tracking algorithms are unchanged; fixes cover result display, manual point editing, and narrow-panel layout.
+
+#### UI fixes and improvements
+
+- **No more "No track" after cut sessions:** point rows and their diagnostic badges now read the group's effective track (`customTrack`), showing real frame counts and per-point badges. `chainOwnerIntervals` builds owner intervals from `customTrack` when `point.result` is null.
+- **Query anchor not marked as an edit:** initial query pin no longer counts as a manual edit or adds a fake gold dot.
+- **Unified problem bar:** total count and colored count chips (`Occl N`, `Jump N`, `Edit N`) together under preview. Chips are clickable and step through that problem type; zero-count chips are disabled.
+- **Per-point badge cycling:** row badges (`Occl / Jump / Edit`) now cycle through frames of that type for that point instead of always jumping to the first frame. Tooltips updated.
+- **Point Edit on `customTrack` tracks:** fixed clicks in Edit mode resetting the query point without moving the trajectory when `point.result` was null. Edits now write into `group.manualPositions`, override the effective track, show in gold, and are protected during partial retracks. Moving the query anchor only happens before any track exists.
+- **Green Done button in adjust mode:** matches the green style of Refresh footage.
+- **Narrow row wrapping without overlaps:** badges no longer overlap frame counts; `Frame · Edit · ×` buttons are grouped together on the right so the delete cross never orphans.
+- **Beta button not clipped:** update channel switch cannot shrink inside its `overflow: hidden` box; update button row wraps cleanly.
+- **Minimum open width:** default size raised to `480`, MinSize width to `380` px, plus runtime `csInterface.resizeContent` guard when opened in an overly narrow dock.
+- **Clickable Telegram contact:** `by anikmua` in the header opens `https://t.me/amisarik` via OS handler (`rundll32 url.dll,FileProtocolHandler`) with CEP/browser fallbacks.
+
+#### Known limitations and experimental features
+
+- **First 1–2 frames may jitter** (model warm-up — deferred).
+- **After Effects frame rendering occupies the AE window** during PNG export via Render Queue (expected behavior).
+- **Markers 3+** remain experimental; Two points (P1 + P2) is recommended for Position + Rotation + Scale.
 
 ### [1.0.12] — 2026-12-26
 

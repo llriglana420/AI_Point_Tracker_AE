@@ -73,6 +73,6 @@ assert.ok(/memberColorInput\.addEventListener\("input", function \(\) \{\s*point
 const rowOrder = panelSource.indexOf("memberRow.appendChild(memberColorInput)") < panelSource.indexOf("memberRow.appendChild(info)") &&
   panelSource.indexOf("memberRow.appendChild(info)") < panelSource.indexOf("memberRow.appendChild(diagWrap)");
 assert.ok(rowOrder, "Row layout: toggle, color swatch, coords, diagnostic badges");
-assert.ok(panelSource.includes("setCurrentFrame(targetFrame, true)"), "Badge click jumps timeline to issue frame");
+assert.ok(panelSource.includes("setCurrentFrame(clamp(target, minFrame(), maxFrame()), true)") && panelSource.includes("if (frameList[bi] > state.currentFrame) { target = frameList[bi]; break; }"), "Badge click jumps and cycles through issue frames");
 
 console.log("Segment color and per-point diagnostics smoke test: OK");

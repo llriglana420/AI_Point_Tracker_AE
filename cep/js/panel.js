@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.12";
+  var CURRENT_VERSION = "1.0.13";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -503,22 +503,39 @@
     if (pointGroup) {
       pointGroup.smoothedResult = null;
       pointGroup.smoothHistory = [];
-    }
-    if (pointGroup && (!pointGroup.mode || pointGroup.mode === "chain") && pointsForGroup(pointGroup.id).length > 1) {
-      if (!pointGroup.manualPositions) pointGroup.manualPositions = {};
-      pointGroup.manualPositions[state.currentFrame] = [x, y];
-      if (point.frame === state.currentFrame) {
+      if (!pointGroup.mode || pointGroup.mode === "chain") {
+        /* Chain tracks may live in customTrack (scene cuts, group partial retrack) with null point.result.
+           Group manualPositions override both customTrack and assembled chain results. */
+        var chainEffective = window.AIPT_Multi.buildGroupResult(pointGroup, state.points);
+        if (chainEffective) {
+          if (!pointGroup.manualPositions) pointGroup.manualPositions = {};
+          pointGroup.manualPositions[state.currentFrame] = [x, y];
+          if (point.frame === state.currentFrame) {
+            point.x = x;
+            point.y = y;
+          }
+          state.activeGroupId = pointGroup.id;
+          setMessage("manualPointAdjusted", "success", {frame: state.currentFrame});
+          updatePointDisplay();
+          updateButtons();
+          drawOverlay();
+          return;
+        }
+        /* No tracked result yet: clicking just moves the query anchor before tracking. */
         point.x = x;
         point.y = y;
-        point.manualFrames[point.frame] = true;
+        point.frame = state.currentFrame;
+        point.result = null;
+        point.manualFrames = {};
+        state.activeGroupId = pointGroup.id;
+        setMessage("manualPointAdjusted", "success", {frame: state.currentFrame});
+        updatePointDisplay();
+        updateButtons();
+        drawOverlay();
+        return;
       }
-      if (pointGroup) state.activeGroupId = pointGroup.id;
-      setMessage("manualPointAdjusted", "success", {frame: state.currentFrame});
-      updatePointDisplay();
-      updateButtons();
-      drawOverlay();
-      return;
     }
+    if (!point.manualFrames) point.manualFrames = {};
     var track = point.result && point.result.tracks ? point.result.tracks[0] : null;
     var index = window.AIPT_Multi.positionIndex(point.result, state.currentFrame);
     if (track && index >= 0) {
@@ -801,6 +818,10 @@
         state.context ? state.context.sourceHeight : 1080
       ) : {};
 
+      var isChainGroup = !group.mode || group.mode === "chain";
+      var chainGroupResult = isChainGroup && window.AIPT_Multi.buildGroupResult ?
+        window.AIPT_Multi.buildGroupResult(group, state.points) : null;
+
       var membersList = createElement("div", "object-members");
       members.forEach(function (point) {
         var memberRow = createElement("div", "object-member" + (point.id === state.adjustPointId ? " is-adjusting" : ""));
@@ -831,24 +852,42 @@
           frame: point.frame, x: point.x.toFixed(0), y: point.y.toFixed(0)
         }));
 
+        var effectiveResult = point.result || (isChainGroup ? chainGroupResult : null);
         var diag = diagMap[point.id] || {occludedCount: 0, jumpCount: 0, manualCount: 0};
         var diagWrap = createElement("span", "member-diag");
-        function addDiagBadge(cssClass, text, title, targetFrame) {
-          if (targetFrame === null || targetFrame === undefined || !point.result) return;
+        function addDiagBadge(cssClass, text, title, frameList) {
+          if (!frameList || !frameList.length || !effectiveResult) return;
           var b = createActionButton(text, "diag-badge " + cssClass, function () {
-            setCurrentFrame(targetFrame, true);
+            var target = frameList[0];
+            for (var bi = 0; bi < frameList.length; bi++) {
+              if (frameList[bi] > state.currentFrame) { target = frameList[bi]; break; }
+            }
+            setCurrentFrame(clamp(target, minFrame(), maxFrame()), true);
           }, title);
           b.disabled = busy;
           diagWrap.appendChild(b);
         }
-        addDiagBadge("is-occluded", t("diagOccShort", {count: diag.occludedCount}), t("diagOccTitle", {count: diag.occludedCount, frame: diag.firstOccludedFrame}), diag.occludedCount ? diag.firstOccludedFrame : null);
-        addDiagBadge("is-jump", t("diagJumpShort", {count: diag.jumpCount}), t("diagJumpTitle", {count: diag.jumpCount, frame: diag.firstJumpFrame}), diag.jumpCount ? diag.firstJumpFrame : null);
-        addDiagBadge("is-manual", t("diagManualShort", {count: diag.manualCount}), t("diagManualTitle", {count: diag.manualCount, frame: diag.firstManualFrame}), diag.manualCount ? diag.firstManualFrame : null);
-        if (!diag.occludedCount && !diag.jumpCount && !diag.manualCount && point.result) {
+        addDiagBadge("is-occluded", t("diagOccShort", {count: diag.occludedCount}), t("diagOccTitle", {count: diag.occludedCount, frame: diag.firstOccludedFrame}), diag.occludedFrames || (diag.occludedCount ? [diag.firstOccludedFrame] : []));
+        addDiagBadge("is-jump", t("diagJumpShort", {count: diag.jumpCount}), t("diagJumpTitle", {count: diag.jumpCount, frame: diag.firstJumpFrame}), diag.jumpFrames || (diag.jumpCount ? [diag.firstJumpFrame] : []));
+        addDiagBadge("is-manual", t("diagManualShort", {count: diag.manualCount}), t("diagManualTitle", {count: diag.manualCount, frame: diag.firstManualFrame}), diag.manualFrameList || (diag.manualCount ? [diag.firstManualFrame] : []));
+        if (!diag.occludedCount && !diag.jumpCount && !diag.manualCount && effectiveResult) {
           diagWrap.appendChild(createElement("span", "diag-ok", t("diagOkShort")));
         }
-        var resultLabel = createElement("span", "member-state", point.result ? t("resultFrames", {
-          count: point.result.tracks[0].positions.length
+        var resultFrameCount = 0;
+        if (point.result && point.result.tracks[0]) {
+          resultFrameCount = point.result.tracks[0].positions.length;
+        } else if (chainGroupResult && chainGroupResult.tracks[0]) {
+          var cTotalStart = Number(chainGroupResult.start_frame) || 0;
+          var cTotalEnd = cTotalStart + chainGroupResult.tracks[0].positions.length;
+          window.AIPT_Multi.chainOwnerIntervals(group, state.points).forEach(function (iv) {
+            if (iv.pointId === point.id) {
+              resultFrameCount += Math.max(0, Math.min(iv.end, cTotalEnd) - Math.max(iv.start, cTotalStart));
+            }
+          });
+          if (!resultFrameCount) resultFrameCount = chainGroupResult.tracks[0].positions.length;
+        }
+        var resultLabel = createElement("span", "member-state", effectiveResult ? t("resultFrames", {
+          count: resultFrameCount
         }) : t("noResultShort"));
         var jumpButton = createActionButton(t("jumpShort"), "member-action", function () {
           state.activeGroupId = group.id;
@@ -897,9 +936,11 @@
           memberRow.appendChild(roleWrap);
         }
         memberRow.appendChild(resultLabel);
-        memberRow.appendChild(jumpButton);
-        memberRow.appendChild(rowAdjustButton);
-        memberRow.appendChild(removeButton);
+        var memberActionsGroup = createElement("span", "member-actions-group");
+        memberActionsGroup.appendChild(jumpButton);
+        memberActionsGroup.appendChild(rowAdjustButton);
+        memberActionsGroup.appendChild(removeButton);
+        memberRow.appendChild(memberActionsGroup);
         membersList.appendChild(memberRow);
       });
       card.appendChild(membersList);
@@ -912,7 +953,7 @@
       }, t("retrackObject"));
       retrack.disabled = busy || !group.enabled || !trackIds.length;
       var groupInAdjust = !!(state.adjustPointId && members.some(function (point) { return point.id === state.adjustPointId; }));
-      var adjust = createActionButton(groupInAdjust ? t("finishAdjust") : t("adjustObject"), "object-action", function () {
+      var adjust = createActionButton(groupInAdjust ? t("finishAdjust") : t("adjustObject"), "object-action" + (groupInAdjust ? " is-finish-adjust" : ""), function () {
         if (groupInAdjust) toggleAdjustMode();
         else toggleAdjustMode(group.id);
       }, t("adjustMode"));
@@ -1055,17 +1096,42 @@
     }
   }
 
+  function firstProblemFrame(map) {
+    var keys = Object.keys(map || {}).map(Number).sort(function (a, b) { return a - b; });
+    return keys.length ? keys[0] : null;
+  }
+
   function updateDiagnosticsUI() {
     if (!elements.problemSummary || !state.context) return;
     var problems = window.AIPT_Multi.collectProblems(state.points, state.groups, state.context.sourceWidth, state.context.sourceHeight);
-    elements.problemSummary.textContent = problems.problemCount || problems.manualCount ? t("problemSummary", {
-      count: problems.problemCount,
-      occluded: problems.occludedCount,
-      jumps: problems.jumpCount,
-      manual: problems.manualCount
-    }) : t("noProblems");
+    var totalCount = problems.problemCount || problems.manualCount || 0;
+    elements.problemSummary.textContent = totalCount ? t("problemSummaryTotal", {count: totalCount}) : t("noProblems");
+    var chips = [
+      {el: elements.legendOccludedButton, count: problems.occludedCount, map: problems.occludedMap, shortKey: "diagOccShort", titleKey: "diagOccTitle"},
+      {el: elements.legendJumpButton, count: problems.jumpCount, map: problems.jumpMap, shortKey: "diagJumpShort", titleKey: "diagJumpTitle"},
+      {el: elements.legendManualButton, count: problems.manualCount, map: problems.manualMap, shortKey: "diagManualShort", titleKey: "diagManualTitle"}
+    ];
+    chips.forEach(function (chip) {
+      if (!chip.el) return;
+      chip.el.textContent = t(chip.shortKey, {count: chip.count});
+      chip.el.disabled = !chip.count || !!state.process;
+      chip.el.title = chip.count ? t(chip.titleKey, {count: chip.count, frame: firstProblemFrame(chip.map)}) : chip.el.textContent;
+    });
     elements.previousProblemButton.disabled = !problems.frames.length || !!state.process;
     elements.nextProblemButton.disabled = !problems.frames.length || !!state.process;
+  }
+
+  function jumpToProblemKind(kind) {
+    if (!state.context || state.process) return;
+    var problems = window.AIPT_Multi.collectProblems(state.points, state.groups, state.context.sourceWidth, state.context.sourceHeight);
+    var map = kind === "occluded" ? problems.occludedMap : (kind === "jump" ? problems.jumpMap : problems.manualMap);
+    var frames = Object.keys(map || {}).map(Number).sort(function (a, b) { return a - b; });
+    if (!frames.length) return;
+    var target = frames[0];
+    for (var i = 0; i < frames.length; i++) {
+      if (frames[i] > state.currentFrame) { target = frames[i]; break; }
+    }
+    setCurrentFrame(clamp(target, minFrame(), maxFrame()), true);
   }
 
   function jumpToProblem(direction) {
@@ -2406,7 +2472,7 @@
         }
         var dir = directions[phaseIdx];
         var intervals = window.AIPT_Multi.planCutIntervals(dir, startAnchor.frame, trimStartAll, trimEndAll, cuts);
-        gs.pinsByFrame[String(startAnchor.frame)] = {frame: startAnchor.frame, x: startAnchor.x, y: startAnchor.y, manual: true};
+        gs.pinsByFrame[String(startAnchor.frame)] = {frame: startAnchor.frame, x: startAnchor.x, y: startAnchor.y, manual: false};
 
         function runInterval(intervalIdx, anchor) {
           if (state.cancelRequested) {
@@ -3478,6 +3544,9 @@
     elements.mergeGroupsButton.addEventListener("click", mergeSelectedGroups);
     elements.previousProblemButton.addEventListener("click", function () { jumpToProblem(-1); });
     elements.nextProblemButton.addEventListener("click", function () { jumpToProblem(1); });
+    if (elements.legendOccludedButton) elements.legendOccludedButton.addEventListener("click", function () { jumpToProblemKind("occluded"); });
+    if (elements.legendJumpButton) elements.legendJumpButton.addEventListener("click", function () { jumpToProblemKind("jump"); });
+    if (elements.legendManualButton) elements.legendManualButton.addEventListener("click", function () { jumpToProblemKind("manual"); });
     elements.showPathsCheckbox.addEventListener("change", function () {
       state.showTrajectories = elements.showPathsCheckbox.checked;
       drawOverlay();
@@ -3522,6 +3591,9 @@
       localStorage.setItem("aipt.patchMinScore", elements.patchMinScore.value);
     });
     if (elements.sceneScanButton) elements.sceneScanButton.addEventListener("click", runSceneScanOnly);
+    if (elements.brandAuthorLink) elements.brandAuthorLink.addEventListener("click", function (event) {
+      openExternalLink("https://t.me/amisarik", event);
+    });
     if (elements.scenePauseContinue) elements.scenePauseContinue.addEventListener("click", function () { resolveScenePause("continue"); });
     if (elements.scenePauseSkip) elements.scenePauseSkip.addEventListener("click", function () { resolveScenePause("skip"); });
     if (elements.scenePauseCancel) elements.scenePauseCancel.addEventListener("click", function () { resolveScenePause("cancel"); });
@@ -3606,6 +3678,54 @@
     });
   }
 
+  function openExternalLink(url, event) {
+    if (event && event.preventDefault) event.preventDefault();
+    /* 1) Most reliable inside CEP: hand URL straight to OS shell via Node child_process. */
+    try {
+      var nodeRequire = window.cep_node && typeof window.cep_node.require === "function" ? window.cep_node.require :
+        (typeof window.require === "function" ? window.require : null);
+      if (nodeRequire) {
+        var cp = nodeRequire("child_process");
+        var proc = typeof process !== "undefined" ? process : null;
+        var platformName = proc && proc.platform ? proc.platform : (navigator.platform || "");
+        if (platformName.indexOf("win") !== -1 || platformName.toLowerCase().indexOf("win") !== -1) {
+          var winChild = cp.spawn("rundll32.exe", ["url.dll,FileProtocolHandler", url], {
+            detached: true, stdio: "ignore", windowsHide: true
+          });
+          if (winChild && typeof winChild.unref === "function") winChild.unref();
+          return true;
+        }
+        var macChild = cp.spawn("open", [url], {detached: true, stdio: "ignore"});
+        if (macChild && typeof macChild.unref === "function") macChild.unref();
+        return true;
+      }
+    } catch (nodeError) {}
+    /* 2) CEP host bridge fallback. */
+    try {
+      if (isCEP && csInterface && typeof csInterface.openURLInDefaultBrowser === "function") {
+        csInterface.openURLInDefaultBrowser(url);
+        return true;
+      }
+    } catch (cepError) {}
+    /* 3) Standard browser fallback. */
+    try {
+      if (typeof window.open === "function") window.open(url, "_blank");
+    } catch (openError) {}
+    return false;
+  }
+
+  function ensureMinimumWindowWidth() {
+    if (!isCEP || !csInterface || typeof csInterface.resizeContent !== "function") return;
+    var minWidth = 380;
+    var currentWidth = window.innerWidth || (document.documentElement && document.documentElement.clientWidth) || 0;
+    if (currentWidth > 0 && currentWidth < minWidth) {
+      try {
+        var targetHeight = Math.max(560, Math.round(window.innerHeight || 760));
+        csInterface.resizeContent(440, targetHeight);
+      } catch (error) {}
+    }
+  }
+
   function init() {
     [
       "refreshButton", "updateButton", "sourceStatus", "layerName", "compName", "sourceMeta",
@@ -3613,6 +3733,7 @@
       "previousButton", "nextButton", "timeLabel", "frameSlider", "frameLabel",
       "pointLabel", "pointList", "pointModeHint", "addPointModeButton", "adjustModeButton", "mergeGroupsButton",
       "showPathsCheckbox", "previousProblemButton", "nextProblemButton", "problemSummary", "applyButtonLabel",
+      "legendOccludedButton", "legendJumpButton", "legendManualButton", "brandAuthorLink",
       "clearPointButton", "trackButton", "trackButtonLabel", "applyButton", "message",
       "progressBar", "progressLabel", "pythonPath", "checkpointPath", "ffmpegPath", "resolution",
       "device", "saveSettingsButton", "versionLabel", "updateButtonLabel", "updateChannelHint",
@@ -3643,6 +3764,8 @@
       openWhatsNew(CURRENT_VERSION, true);
     }
     resizeVideoStage();
+    ensureMinimumWindowWidth();
+    setTimeout(ensureMinimumWindowWidth, 300);
     if (isCEP) {
       state.extensionPath = csInterface.getSystemPath(CSInterface.SystemPath.EXTENSION);
       refreshFootage();

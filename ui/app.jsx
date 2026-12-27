@@ -227,7 +227,7 @@ function App() {
             <div>
               <div className="brand-title-row">
                 <h1>OpenTrack</h1>
-                <span className="brand-author">by anikmua</span>
+                <a href="https://t.me/amisarik" target="_blank" rel="noopener noreferrer" className="brand-author is-link" id="brandAuthorLink" title="Telegram — amisarik">by anikmua</a>
               </div>
               <div className="product-meta">TAPNext++ · AFTER EFFECTS</div>
             </div>
@@ -298,9 +298,9 @@ function App() {
                 <div className="diagnostic-meta">
                   <span id="problemSummary">Проблемных кадров нет</span>
                   <div className="diagnostic-legend">
-                    <span className="legend-occluded" data-i18n="problemLegendOccluded">Оккл.</span>
-                    <span className="legend-jump" data-i18n="problemLegendJump">Скачок</span>
-                    <span className="legend-manual" data-i18n="manualLegend">Правка</span>
+                    <button id="legendOccludedButton" className="legend-chip legend-occluded" type="button" disabled>Оккл 0</button>
+                    <button id="legendJumpButton" className="legend-chip legend-jump" type="button" disabled>Скач 0</button>
+                    <button id="legendManualButton" className="legend-chip legend-manual" type="button" disabled>Прав 0</button>
                   </div>
                 </div>
               </div>
@@ -528,7 +528,7 @@ function App() {
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.12</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.13</span></footer>
       </main>
       <WhatsNewDialog />
     </MotionConfig>

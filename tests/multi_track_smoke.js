@@ -65,8 +65,9 @@ const clickEnd = panel.indexOf("});", clickStart);
 const clickBlock = panel.slice(clickStart, clickEnd);
 assert.ok(clickBlock.includes('"SELECT"') && clickBlock.includes('"OPTION"'), "Card click must ignore native select interactions");
 assert.ok(!clickBlock.includes("renderPointList()"), "Card click must not destroy and recreate select DOM");
-const appendOrder = panel.indexOf("memberRow.appendChild(jumpButton)") < panel.indexOf("memberRow.appendChild(rowAdjustButton)") &&
-  panel.indexOf("memberRow.appendChild(rowAdjustButton)") < panel.indexOf("memberRow.appendChild(removeButton)");
+const appendOrder = panel.indexOf("memberActionsGroup.appendChild(jumpButton)") < panel.indexOf("memberActionsGroup.appendChild(rowAdjustButton)") &&
+  panel.indexOf("memberActionsGroup.appendChild(rowAdjustButton)") < panel.indexOf("memberActionsGroup.appendChild(removeButton)") &&
+  panel.indexOf("memberActionsGroup.appendChild(jumpButton)") >= 0;
 assert.ok(appendOrder, "Row Edit button sits between Frame and Delete");
 
 console.log("Multi-track smoke test: OK (grouping, aligned centroids, visibility, jumps, manual edits, batch UI)");
