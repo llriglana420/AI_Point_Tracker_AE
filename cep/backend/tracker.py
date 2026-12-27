@@ -37,7 +37,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-VERSION = "1.0.13"
+VERSION = "1.0.14"
 LANGUAGE = "ru"
 MESSAGES = {
     "ru": {
@@ -234,6 +234,42 @@ def pass_frame_indices(query: int, trim_start: int, trim_end: int, reverse: bool
     return range(query, trim_end)
 
 
+def smooth_startup_positions(positions, fade_frames: int) -> np.ndarray:
+    """Gently blend the first `fade_frames` of a model pass toward a local quadratic trend.
+
+    `positions` is (M, 2) for one point or (M, P, 2) for P points in pass-visit order
+    (query frame first, then walking away from the query). Index 0 (the query point)
+    and everything past `fade_frames` are left untouched; visibility is untouched.
+    With `fade_frames <= 0` the input is returned unchanged (exact dtype and values).
+    """
+    arr = np.asarray(positions)
+    if fade_frames <= 0 or arr.shape[0] < 4:
+        return arr.copy()
+    was_2d = arr.ndim == 2
+    if was_2d:
+        arr = arr[:, None, :]
+    arr = arr.astype(float, copy=False)
+    out = np.array(arr, dtype=np.asarray(positions).dtype, copy=True)
+    total = arr.shape[0]
+    window = min(total, 12)
+    x = np.arange(window, dtype=float)
+    fade_limit = min(total - 1, int(fade_frames))
+    for point_index in range(arr.shape[1]):
+        series = arr[:window, point_index, :]
+        coeff_x = np.polyfit(x, series[:, 0], 2)
+        coeff_y = np.polyfit(x, series[:, 1], 2)
+        for k in range(1, fade_limit + 1):
+            weight = 0.5 * (1.0 + np.cos(np.pi * k / float(fade_frames)))
+            trend_x = float(np.polyval(coeff_x, k))
+            trend_y = float(np.polyval(coeff_y, k))
+            current_x, current_y = float(arr[k, point_index, 0]), float(arr[k, point_index, 1])
+            out[k, point_index, 0] = current_x + weight * (trend_x - current_x)
+            out[k, point_index, 1] = current_y + weight * (trend_y - current_y)
+    if was_2d:
+        out = out[:, 0, :]
+    return out
+
+
 def draw_points(frame, position, visible, colors) -> None:
     height, width = frame.shape[:2]
     for point_index in range(len(position)):
@@ -377,6 +413,8 @@ def run(args: argparse.Namespace) -> dict:
             input_resolution=args.res,
             half_precision=args.half_precision,
         )
+        if hasattr(model, "warmup"):
+            model.warmup()
         emit(
             "stage",
             stage="tracking",
@@ -392,9 +430,13 @@ def run(args: argparse.Namespace) -> dict:
                 raise RuntimeError(text("output_create_failed", path=output_video))
 
         colors = np.random.default_rng(0).integers(0, 255, (len(points), 3)).tolist()
+        fade_frames = int(getattr(args, "smooth_start", 0) or 0)
         processed = 0
         for direction_name, reverse in passes:
             state = None
+            visit_frames = []
+            visit_positions = []
+            visit_visibles = []
             for frame_index in pass_frame_indices(
                 args.start_frame, trim_start, trim_end, reverse
             ):
@@ -423,8 +465,9 @@ def run(args: argparse.Namespace) -> dict:
                     position, visible, state = model.track_frame(frame, points)
                 else:
                     position, visible, state = model.track_frame(frame, state=state)
-                if frame_index not in records_by_frame:
-                    records_by_frame[frame_index] = (position.copy(), visible.copy())
+                visit_frames.append(frame_index)
+                visit_positions.append(np.array(position, copy=True))
+                visit_visibles.append(np.array(visible, copy=True))
 
                 if writer is not None and not reverse:
                     draw_points(frame, position, visible, colors)
@@ -439,6 +482,16 @@ def run(args: argparse.Namespace) -> dict:
                         frame=frame_index,
                         direction=direction_name,
                         percent=round(processed * 100 / total_steps, 1),
+                    )
+
+            smoothed_positions = smooth_startup_positions(visit_positions, fade_frames)
+            for frame_index, position, visible in zip(
+                visit_frames, smoothed_positions, visit_visibles
+            ):
+                if frame_index not in records_by_frame:
+                    records_by_frame[frame_index] = (
+                        np.array(position, copy=True),
+                        np.array(visible, copy=True),
                     )
     finally:
         if writer is not None:
@@ -513,6 +566,12 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--device", default="auto", choices=("auto", "cuda", "cpu"))
     parser.add_argument("--lang", default="ru", choices=("ru", "en"))
     parser.add_argument("--half-precision", action="store_true")
+    parser.add_argument(
+        "--smooth-start",
+        type=int,
+        default=0,
+        help="Плавно выравнивать первые N кадров каждого прохода после опоры (0 — выключено)",
+    )
     return parser
 
 

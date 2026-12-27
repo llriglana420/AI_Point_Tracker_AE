@@ -22,6 +22,7 @@
 - Preview and tracking restricted to the layer's trimmed `inPoint/outPoint` range.
 - Forward, backward, and bidirectional tracking from the query frame.
 - Chronological merging of bidirectional tracks before applying them to the Null.
+- **Smooth track start** (`Сглаживать старт трека`, on by default in Engine settings): blends the first ~14 frames of each model pass toward a local quadratic trend so the initial motion-memory jitter settles; the query frame stays exact.
 - Clear model-initialization and per-frame progress states; UTF-8 Python messages.
 - CUDA or CPU inference with cancellable Python processing.
 - Null creation with linear Position keyframes in a single Undo group.
@@ -37,7 +38,7 @@
 - Adaptive two-column layout (panel width 900 px and up): preview and settings on the left, objects and tracking buttons on the right; the object list scrolls inside its card. Narrow panels keep the vertical layout.
 - Delete an individual point with a right-click on its marker on the video.
 - Main engine settings stay visible; custom Python, FFmpeg, and checkpoint paths are grouped in a separate submenu.
-- Quick **Quality presets** («Fast · 256» / «Accurate · 512») above tracking direction and **ETA** («Осталось ~…») during frame processing.
+- Model resolution (**512 — accurate** / **256 — faster**) selected in **Engine settings** (persisted automatically) and **ETA** («Осталось ~…») during frame processing.
 - **Smooth track** panel: adjustable smoothing window, Position/Rotation/Scale checkboxes, optional leading-frame smoothing; manual edits and chain anchors never move, and Undo reverts smoothing. Applied live to the preview and written via **Create Nulls**.
 - **When hidden** per object: skip keys (default), hold last visible position, or interpolate across gaps, plus optional per-frame **Opacity keys (100/0)** on the Null for expressions and scripts (child layer opacity itself is unchanged).
 - **Null offset (X/Y)** in composition pixels when creating Nulls.
@@ -50,7 +51,7 @@
 
 ## Automatic installation (Windows)
 
-1. Download and extract `OpenTrack-Setup-v1.0.13.zip`.
+1. Download and extract `OpenTrack-Setup-v1.0.14.zip`.
 2. Close After Effects and run `install.bat`.
 3. Start After Effects and open **Window → Extensions → OpenTrack**.
 
@@ -208,7 +209,8 @@ node tests/multi_tracking_queue_smoke.js
 node tests/overlay_multi_smoke.js
 node tests/ae_render_host_smoke.js
 node tests/block_b_scene_panel_smoke.js
-./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/bootstrap_smoke.py tests/media_smoke.py tests/updater_smoke.py tests/scene_media_smoke.py -v
+node tests/smooth_start_panel_smoke.js
+./venv/Scripts/python.exe -m unittest tests/backend_smoke.py tests/bootstrap_smoke.py tests/media_smoke.py tests/updater_smoke.py tests/scene_media_smoke.py tests/smooth_start_smoke.py -v
 ```
 
 The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed layer, 50% scale, occlusion handling, linear keyframes, and composition-time restoration. Smoke tests complement rather than replace testing inside After Effects.
@@ -216,13 +218,12 @@ The ExtendScript smoke test uses the real `tracks.json` and checks a trimmed lay
 ## Current limitations
 
 - The group checkbox merges selected points into a single object card (Temporal chain or Markers mode); the old shared-centroid mode has been removed.
-- **Known issue — track shake at the start:** the first 1–2 frames of a trajectory can jitter noticeably (model warm-up) before settling. Start smoothing is deferred to a future update.
+- **Track start smoothing:** initial warm-up jitter of TAPNext++ is softened by default via **Smooth track start** in Engine settings (first ~14 frames per pass toward a local trend, anchor frame exact); can be disabled there if raw model output is preferred.
 - **Experimental feature — Rotation / Scale:** the "Markers: Position / Rotation / Scale" mode estimates rotation and scale from the relative positions of 2+ markers. It is sensitive to perspective warping, surface sliding, and marker occlusion; small inter-marker distances can amplify angle and scale jitter. Always inspect curves on the preview before creating Nulls.
 - **Possible UI bugs:** the new adaptive layout was verified locally but has not been tested across all remote workstations and After Effects dock widths. If elements overlap at your panel width, please send a screenshot and the panel width.
 - Time Remap and negative Time Stretch are rejected with a localized message.
 - MP4/M4V use direct CEP preview only for 8-bit H.264 `yuv420p`; other codecs and timed-out frame decoding use the selected FFmpeg build.
 - Numbered image sequences must be consecutive, and every frame must have the same dimensions.
-- **Known issue:** range names with a suffix after the closing bracket, such as `rgba_[00001-00376]_.png`, may not open correctly in After Effects integration. Rename the frames to remove the suffix, for example `rgba_00001.png` / `rgba_[00001-00376].png`.
 - EXR currently uses basic Linear → BT.709 conversion rather than the After Effects OCIO/ACES project settings.
 - The source movie or sequence must remain available at its original path.
 - Update checks require access to GitHub and are performed only when the button is clicked.

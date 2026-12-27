@@ -116,10 +116,6 @@ const M = multiCtx.window.AIPT_Multi;
 
 let capturedCall = "";
 const localStore = {};
-const qualityButtons = [
-  {attrs: {"data-quality": "256"}, classes: {}, getAttribute(k) { return this.attrs[k]; }, setAttribute(k, v) { this.attrs[k] = v; }, classList: {toggle(c, on) { qualityButtons[0].classes[c] = on; }}},
-  {attrs: {"data-quality": "512"}, classes: {}, getAttribute(k) { return this.attrs[k]; }, setAttribute(k, v) { this.attrs[k] = v; }, classList: {toggle(c, on) { qualityButtons[1].classes[c] = on; }}}
-];
 const groupForApply = {
   id: "g1", name: "Obj 1", label: 1, enabled: true, mode: "twoPoint",
   transform: {position: true, rotation: true, scale: false}, whenHidden: "interpolate", writeOpacity: true
@@ -187,19 +183,20 @@ setTimeout(() => {
   assert.strictEqual(payloadItems[0].offsetY, -8);
   deepEq(payloadItems[0].props, {position: true, rotation: true, scale: false, hiddenMode: "interpolate", opacity: true});
 
-  pCtx.setQuality("256");
-  assert.strictEqual(pCtx.elements.resolution.value, "256", "setQuality 256 updates resolution select");
-  assert.strictEqual(localStore["aipt.resolution"], "256", "Quality choice persisted immediately");
+  localStore["aipt.resolution"] = "256";
   pCtx.loadSettings();
-  assert.strictEqual(pCtx.elements.resolution.value, "256", "loadSettings restores 256 preset");
+  assert.strictEqual(pCtx.elements.resolution.value, "256", "loadSettings restores saved model resolution");
 
   const appJsx = fs.readFileSync(path.join(root, "ui", "app.jsx"), "utf8");
   const css = fs.readFileSync(path.join(root, "cep", "css", "panel.css"), "utf8");
-  assert.ok(appJsx.includes('data-quality="256"') && appJsx.includes('data-quality="512"'), "Quality buttons exist in UI");
+  assert.ok(appJsx.includes('id="resolution"') && !appJsx.includes("data-quality="),
+    "Resolution lives only in Engine settings without duplicate preset buttons");
+  assert.ok(!panelSource.includes("function setQuality(") && !panelSource.includes("qualityButtons"),
+    "Legacy quality preset handlers removed");
   assert.ok(appJsx.includes('id="nullOffsetX"') && appJsx.includes('id="nullOffsetY"'), "Offset inputs exist in UI");
   assert.ok(appJsx.includes('id="smoothApplyButton"') && appJsx.includes('id="smoothUndoButton"') && appJsx.includes('id="smoothIncludeStart"'), "Smooth controls exist in UI");
   assert.ok(appJsx.includes('id="etaLabel"'), "ETA label exists in React progress");
-  assert.ok(css.includes(".quality-control") && css.includes(".smooth-panel") && css.includes(".eta-label"), "Block A styles present");
+  assert.ok(!css.includes(".quality-control") && css.includes(".smooth-panel") && css.includes(".eta-label"), "Styles match cleaned UI");
 
-  console.log("Block A host/panel smoke test: OK (Position/Rotation/Opacity keys, Offset, hidden modes, applyToNull payload, Quality presets)");
+  console.log("Block A host/panel smoke test: OK (Position/Rotation/Opacity keys, Offset, hidden modes, applyToNull payload, single resolution setting)");
 }, 30);

@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.13";
+  var CURRENT_VERSION = "1.0.14";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -1207,7 +1207,7 @@
     if (elements.sceneScanButton) {
       elements.sceneScanButton.disabled = running || updating || extraBusy || !ready;
     }
-    (elements.qualityButtons || []).forEach(function (button) { button.disabled = running || updating || extraBusy; });
+    if (elements.resolution) elements.resolution.disabled = running || updating || extraBusy;
     if (elements.nullOffsetX) elements.nullOffsetX.disabled = running || updating || extraBusy;
     if (elements.nullOffsetY) elements.nullOffsetY.disabled = running || updating || extraBusy;
     var directionKeys = {
@@ -2160,6 +2160,9 @@
       if (elements.ffmpegPath.value.trim()) args.push("--ffmpeg", elements.ffmpegPath.value.trim());
     }
     if (elements.checkpointPath.value.trim()) args.push("--checkpoint", elements.checkpointPath.value.trim());
+    if (elements.smoothStartCheckbox) {
+      args.push("--smooth-start", elements.smoothStartCheckbox.checked ? "14" : "0");
+    }
     return args;
   }
 
@@ -3215,23 +3218,6 @@
     return isFinite(value) ? value : 0;
   }
 
-  function syncQualityButtons() {
-    var current = elements.resolution && elements.resolution.value === "256" ? "256" : "512";
-    var buttons = elements.qualityButtons || [];
-    for (var i = 0; i < buttons.length; i++) {
-      var active = buttons[i].getAttribute("data-quality") === current;
-      buttons[i].classList.toggle("is-active", active);
-      buttons[i].setAttribute("aria-pressed", active ? "true" : "false");
-    }
-  }
-
-  function setQuality(value) {
-    value = value === "256" ? "256" : "512";
-    if (elements.resolution) elements.resolution.value = value;
-    localStorage.setItem("aipt.resolution", value);
-    syncQualityButtons();
-  }
-
   function loadSettings() {
     elements.pythonPath.value = localStorage.getItem("aipt.pythonPath") || "";
     elements.checkpointPath.value = localStorage.getItem("aipt.checkpointPath") || "";
@@ -3257,7 +3243,9 @@
       var savedPatchScore = parseFloat(localStorage.getItem("aipt.patchMinScore") || "0.55");
       elements.patchMinScore.value = isFinite(savedPatchScore) ? String(Math.min(0.9, Math.max(0.3, savedPatchScore))) : "0.55";
     }
-    syncQualityButtons();
+    if (elements.smoothStartCheckbox) {
+      elements.smoothStartCheckbox.checked = localStorage.getItem("aipt.smoothStart") !== "0";
+    }
   }
 
   function saveSettings() {
@@ -3276,6 +3264,9 @@
     }
     if (elements.sceneThreshold) localStorage.setItem("aipt.sceneThreshold", elements.sceneThreshold.value);
     if (elements.patchMinScore) localStorage.setItem("aipt.patchMinScore", String(scenePatchMinScore()));
+    if (elements.smoothStartCheckbox) {
+      localStorage.setItem("aipt.smoothStart", elements.smoothStartCheckbox.checked ? "1" : "0");
+    }
     setMessage("settingsSaved", "success");
   }
 
@@ -3562,12 +3553,9 @@
     });
     elements.applyButton.addEventListener("click", applyToNull);
     elements.saveSettingsButton.addEventListener("click", saveSettings);
-    (elements.qualityButtons || []).forEach(function (button) {
-      button.addEventListener("click", function () {
-        if (!state.process && !state.updateProcess) setQuality(button.getAttribute("data-quality"));
-      });
+    if (elements.resolution) elements.resolution.addEventListener("change", function () {
+      localStorage.setItem("aipt.resolution", elements.resolution.value === "256" ? "256" : "512");
     });
-    if (elements.resolution) elements.resolution.addEventListener("change", syncQualityButtons);
     if (elements.smoothApplyButton) elements.smoothApplyButton.addEventListener("click", applySmoothToGroups);
     if (elements.smoothUndoButton) elements.smoothUndoButton.addEventListener("click", undoSmoothForGroups);
     if (elements.smoothRadius) elements.smoothRadius.addEventListener("input", function () {
@@ -3576,6 +3564,9 @@
     if (elements.frameEngine) elements.frameEngine.addEventListener("change", function () {
       state.frameEngine = elements.frameEngine.value === "ae" ? "ae" : "ffmpeg";
       localStorage.setItem("aipt.frameEngine", state.frameEngine);
+    });
+    if (elements.smoothStartCheckbox) elements.smoothStartCheckbox.addEventListener("change", function () {
+      localStorage.setItem("aipt.smoothStart", elements.smoothStartCheckbox.checked ? "1" : "0");
     });
     if (elements.sceneMode) elements.sceneMode.addEventListener("change", function () {
       state.sceneMode = elements.sceneMode.value;
@@ -3742,10 +3733,10 @@
       "nullOffsetX", "nullOffsetY", "smoothRadius", "smoothRadiusLabel", "smoothPosition",
       "smoothRotation", "smoothScale", "smoothIncludeStart", "smoothApplyButton", "smoothUndoButton",
       "frameEngine", "sceneMode", "sceneThreshold", "patchMinScore", "sceneScanButton", "sceneScanSummary",
-      "sceneCutChips", "scenePausePanel", "scenePauseCaption", "scenePauseContinue", "scenePauseSkip", "scenePauseCancel"
+      "sceneCutChips", "scenePausePanel", "scenePauseCaption", "scenePauseContinue", "scenePauseSkip", "scenePauseCancel",
+      "smoothStartCheckbox"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
-    elements.qualityButtons = Array.prototype.slice.call(document.querySelectorAll("[data-quality]"));
     elements.updateChannelButtons = Array.prototype.slice.call(
       document.querySelectorAll("[data-update-channel]")
     );

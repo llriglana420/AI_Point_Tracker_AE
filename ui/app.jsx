@@ -347,7 +347,7 @@ function App() {
                 <details className="settings">
                   <summary><Icon name="settings" /><span data-i18n="engineSettings">Настройки движка</span></summary>
                   <div className="settings-grid">
-                    <label>
+                    <label data-i18n-title="resolutionTitle" title="512 — выше точность на мелких объектах, но медленнее; 256 — быстрее и легче для GPU, подходит для крупных чётких объектов">
                       <span data-i18n="modelResolution">Разрешение модели</span>
                       <select id="resolution" defaultValue="512">
                         <option value="512" data-i18n="resolutionAccurate">512 — точнее</option>
@@ -368,6 +368,10 @@ function App() {
                         <option value="ffmpeg" data-i18n="frameEngineFfmpeg">FFmpeg — быстро</option>
                         <option value="ae" data-i18n="frameEngineAe">After Effects — точный цвет</option>
                       </select>
+                    </label>
+                    <label className="smooth-start-field" data-i18n-title="smoothStartTitle" title="Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения">
+                      <input id="smoothStartCheckbox" type="checkbox" defaultChecked />
+                      <span data-i18n="smoothStart">Сглаживать старт трека</span>
                     </label>
                   </div>
                   <details className="custom-paths">
@@ -431,15 +435,6 @@ function App() {
             </section>
 
             <section className="actions" aria-label="Tracking">
-              <div className="quality-block">
-                <div className="quality-caption" data-i18n="qualityPreset">Качество трека</div>
-                <div className="quality-control" role="group" data-i18n-aria="qualityPreset" aria-label="Качество трека">
-                  <button type="button" data-quality="256" aria-pressed="false" data-i18n-title="qualityFastTitle"
-                    title="Модель 256: быстрее считает и меньше нагружает GPU"><span data-i18n="qualityFast">Быстро · 256</span></button>
-                  <button type="button" data-quality="512" aria-pressed="true" className="is-active" data-i18n-title="qualityAccurateTitle"
-                    title="Модель 512: максимальная точность, дольше считает"><span data-i18n="qualityAccurate">Точно · 512</span></button>
-                </div>
-              </div>
               <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
                 <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
                   <Icon name="backward" /><span data-i18n="backward">Назад</span>
@@ -528,7 +523,7 @@ function App() {
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.13</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.14</span></footer>
       </main>
       <WhatsNewDialog />
     </MotionConfig>

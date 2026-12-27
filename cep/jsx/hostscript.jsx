@@ -19,7 +19,9 @@ var AIPT_MESSAGES = {
         noVisible: "Нет видимых ключей внутри диапазона слоя.",
         noMultiVisible: "Ни у одного объекта нет видимых ключей внутри диапазона слоя.",
         aeRenderBusy: "After Effects уже выполняет рендер. Дождитесь его завершения и повторите трекинг.",
-        aeRenderEmpty: "After Effects не выдал кадры PNG. Проверьте выходной модуль и настройки проекта."
+        aeRenderEmpty: "After Effects не выдал кадры PNG.",
+        aeNoPngTemplate: "Не найден шаблон выходного модуля с форматом PNG. Создайте его: Правка > Шаблоны > Выходной модуль (Format: PNG). Доступные шаблоны: ",
+        aeFrameMismatch: "Отрендерилось не всё количество кадров (получено/ожидалось): "
     },
     en: {
         selectOneVideo: "Select one file-based video layer in the active composition.",
@@ -38,7 +40,9 @@ var AIPT_MESSAGES = {
         noVisible: "No visible keyframes inside the layer range.",
         noMultiVisible: "No object has visible keyframes inside the layer range.",
         aeRenderBusy: "After Effects is already rendering. Wait for it to finish and run tracking again.",
-        aeRenderEmpty: "After Effects produced no PNG frames. Check the Output Module and project settings."
+        aeRenderEmpty: "After Effects produced no PNG frames.",
+        aeNoPngTemplate: "No output-module template with PNG format was found. Create one via Edit > Templates > Output Module (Format: PNG). Available templates: ",
+        aeFrameMismatch: "Rendered frame count does not match expected (got/expected): "
     }
 };
 
@@ -542,6 +546,69 @@ function AIPT_frameNumberAtEnd(filePath) {
     return digits.length ? parseInt(digits, 10) : 0;
 }
 
+/* OutputModule Format/Channels/Depth are read-only in After Effects scripting (measured on 26.3):
+   templates are the only way to pick PNG, and stock template names are localized. So try candidate
+   templates from om.templates and verify the actual Format via getSettings after applying. */
+function AIPT_outputModuleFormat(om) {
+    try {
+        var gsEnum = (typeof GetSettingsFormat !== "undefined" && GetSettingsFormat.STRING) ? GetSettingsFormat.STRING : "STRING";
+        var settings = om.getSettings(gsEnum);
+        if (!settings) return "";
+        var fmt = "";
+        if (settings.Format !== undefined && settings.Format !== null) fmt = String(settings.Format);
+        if (fmt && /png/i.test(fmt)) return fmt;
+        try {
+            var info = settings["Output File Info"];
+            var tpl = info && info["File Template"] ? String(info["File Template"]) : "";
+            if (/\.png$/i.test(tpl)) return fmt || "PNG";
+        } catch (ignoreTpl) {}
+        return fmt;
+    } catch (ignoreGet) {
+        return "";
+    }
+}
+
+function AIPT_applyPngTemplateToModule(om, preferredName) {
+    var candidates = [];
+    function pushCandidate(name) {
+        if (!name) return;
+        name = String(name);
+        for (var c = 0; c < candidates.length; c++) if (candidates[c] === name) return;
+        candidates.push(name);
+    }
+    pushCandidate(preferredName);
+    pushCandidate("PNG Sequence");
+    var names = [];
+    try { names = om.templates || []; } catch (ignoreNames) { names = []; }
+    var i;
+    for (i = 0; i < names.length; i++) {
+        if (String(names[i]).toLowerCase() === "png sequence") pushCandidate(names[i]);
+    }
+    for (i = 0; i < names.length; i++) {
+        if (/png/i.test(String(names[i]))) pushCandidate(names[i]);
+    }
+    /* AE's built-in hidden PNG templates are named "_HIDDEN X-Factor 16" / "... Premul" (X-Factor = PNG exporter).
+       Custom template packs often hide stock names but keep these; names alone are never trusted anyway. */
+    for (i = 0; i < names.length; i++) {
+        if (/x-factor/i.test(String(names[i]))) pushCandidate(names[i]);
+    }
+    /* Last resort: probe every remaining template on our temporary output module and verify actual Format. */
+    for (i = 0; i < names.length; i++) pushCandidate(names[i]);
+    for (i = 0; i < candidates.length; i++) {
+        try { om.applyTemplate(candidates[i]); } catch (applyErr) { continue; }
+        if (/png/i.test(AIPT_outputModuleFormat(om))) return candidates[i];
+    }
+    return "";
+}
+
+function AIPT_listOutputTemplateNames(om, maxCount) {
+    var names = [];
+    try { names = om.templates || []; } catch (ignoreList) { names = []; }
+    var out = [];
+    for (var i = 0; i < names.length && out.length < maxCount; i++) out.push(String(names[i]));
+    return out.join(", ");
+}
+
 /* Renders only the selected layer's source frames (trim range) through AE Render Queue into a PNG
    sequence so any codec supported by AE and project OCIO/ACES color are applied. Cleans up temp items. */
 function AIPT_renderLayerFramesToPng(contextText, optionsText, language) {
@@ -605,11 +672,15 @@ function AIPT_renderLayerFramesToPng(contextText, optionsText, language) {
         rqItem.timeSpanDuration = count / fps;
 
         var om = rqItem.outputModule(1);
-        try { om.applyTemplate("PNG Sequence"); } catch (templateErr) {
-            try { om.format = "PNG Sequence"; } catch (formatErr) {}
+        var chosenTemplate = AIPT_applyPngTemplateToModule(om, options.outputTemplate);
+        if (!chosenTemplate) {
+            throw new Error(AIPT_text("aeNoPngTemplate") + AIPT_listOutputTemplateNames(om, 15));
         }
         var baseName = String(options.fileBase || "opentrack_frame");
-        om.file = new File(folder.fsName + "/" + baseName + ".png");
+        var usedMethod = "renderQueue";
+        om.file = new File(folder.fsName + "/" + baseName + "_[####].png");
+        try { if (typeof PostRenderAction !== "undefined") om.postRenderAction = PostRenderAction.NONE; } catch (ignorePra) {}
+        try { rqItem.skipFrames = 0; } catch (ignoreSkip) {}
 
         /* Mute any other queued items so we never render the user's unrelated render queue jobs. */
         for (var qi = 1; qi <= app.project.renderQueue.numItems; qi++) {
@@ -621,6 +692,9 @@ function AIPT_renderLayerFramesToPng(contextText, optionsText, language) {
 
         renderCalled = true;
         app.project.renderQueue.render();
+        var rqStatus = "";
+        try { rqStatus = String(rqItem.status); } catch (ignoreStatus) {}
+        var omFormatNow = AIPT_outputModuleFormat(om);
 
         /* Restore flags before touching/removing our queue item. */
         for (var ri = 0; ri < touchedItems.length; ri++) {
@@ -645,7 +719,12 @@ function AIPT_renderLayerFramesToPng(contextText, optionsText, language) {
             if (a.num !== b.num) return a.num - b.num;
             return a.path < b.path ? -1 : (a.path > b.path ? 1 : 0);
         });
-        if (!entries.length) throw new Error(AIPT_text("aeRenderEmpty"));
+        if (!entries.length) {
+            throw new Error(AIPT_text("aeRenderEmpty") + " (" + chosenTemplate + " / " + (omFormatNow || "?") + ", status: " + (rqStatus || "?") + ")");
+        }
+        if (entries.length !== count) {
+            throw new Error(AIPT_text("aeFrameMismatch") + entries.length + " / " + count + " (status: " + (rqStatus || "?") + ")");
+        }
 
         var paths = [];
         for (var pi = 0; pi < entries.length; pi++) paths.push(entries[pi].path);
@@ -656,6 +735,7 @@ function AIPT_renderLayerFramesToPng(contextText, optionsText, language) {
             width: width,
             height: height,
             fps: fps,
+            frame_source_method: usedMethod,
             sourceFrameCount: Number(context.sourceFrameCount) || Math.round(Number(context.sourceDuration || 0) * fps)
         };
         var manifestFile = new File(folder.fsName + "/manifest.json");
@@ -669,7 +749,8 @@ function AIPT_renderLayerFramesToPng(contextText, optionsText, language) {
             manifestPath: manifestFile.fsName,
             dir: folder.fsName,
             frameCount: paths.length,
-            startFrame: firstFrame
+            startFrame: firstFrame,
+            method: usedMethod
         });
     } catch (error) {
         if (renderCalled) {

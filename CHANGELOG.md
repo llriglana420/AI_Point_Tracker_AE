@@ -4,6 +4,32 @@
 
 ## Русский
 
+### [1.0.14] — 2026-12-27
+
+Стабильный выпуск **1.0.14** в канал **Main**: сглаживание старта трека («прогрев» модели), уборка дублирующей настройки разрешения и исправление рендера кадров через источник «After Effects» на системах с локализованными или кастомными шаблонами выходного модуля.
+
+#### Новое и улучшенное
+
+- **Сглаживание старта трека (`--smooth-start`):** новая галочка **«Сглаживать старт трека»** в блоке «Настройки движка» (по умолчанию включена, сохраняется в настройках панели, есть перевод и подсказка RU/EN). Панель передаёт в backend `--smooth-start 14` (при выключении — `0`).
+  - Каждый проход модели (forward и backward отдельно, в порядке обхода от опорного кадра) выравнивает первые N кадров к локальному квадратичному тренду (окно `min(len, 12)`) с плавным косинусным затуханием веса. На синтетической пиле скорости джиттер шага падает на 80%+, а среднее смещение позиции остаётся на уровне сотых долей пикселя.
+  - Опорный кадр (индекс 0 прохода) не двигается ни на пиксель, кадры после окна затухания и маски видимости не меняются. При режиме «в обе стороны» сглаживание выполняется до хронологической склейки с прежним приоритетом backward.
+  - После загрузки модели выполняется `model.warmup()` (если метод поддерживается моделью) — на этапе «Инициализация модели», без изменения координат. CLI-значение по умолчанию `--smooth-start 0` сохраняет побитовую совместимость старых вызовов.
+- **Убран дублирующий блок «Профиль модели»:** над кнопками направления трека больше нет переключателей «Быстро · 256 / Точно · 512». Выбор разрешения остаётся в **«Настройки движка → Разрешение модели»**, сохраняется в `localStorage` сразу при смене списка (кнопка «Сохранить настройки» по-прежнему работает), снабжён всплывающей подсказкой о разнице 512 и 256 и блокируется на время активного трека. Удалены неиспользуемые обработчики, CSS и ключи i18n.
+
+#### Исправления
+
+- **Источник кадров «After Effects» — ошибка «не выдал кадры PNG»:**
+  - Причина: в After Effects формат выходного модуля (`Format`) доступен скриптам только для чтения, а код применял шаблон строго по английскому имени `"PNG Sequence"` и пытался писать в несуществующее свойство `om.format`. Если у пользователя русский After Effects или сторонний набор шаблонов (где штатный PNG-шаблон заменён, но есть скрытые встроенные `_HIDDEN X-Factor 16` / `Premul`), рендер шёл с дефолтным Lossless-видео и не писал ни одного PNG.
+  - Решение: скрипт перебирает кандидатов из реального `om.templates` (с `png` в имени, затем `_HIDDEN X-Factor`, затем все остальные) и принимает шаблон только когда после применения `getSettings(GetSettingsFormat.STRING)` подтверждает `Format` = PNG или файл-шаблон с расширением `.png`. Работает на любой локали и при кастомных именах шаблонов.
+- **Корректная секвенция PNG через Render Queue:** выходное имя задаётся как `opentrack_frame_[####].png`, выставляется `skipFrames = 0` и `postRenderAction = NONE` (кадры не добавляются в проект After Effects, ваша очередь рендера отключается и восстанавливается).
+- **Проверка полноты рендера:** после экспорта количество найденных PNG сравнивается с ожидаемым числом кадров диапазона. При неполном рендере панель выдаёт точное число «получено / ожидалось» и не строит сдвинутый трек. Если ни одного PNG-шаблона нет вообще — ошибка перечисляет доступные шаблоны и путь создания (Правка → Шаблоны → Выходной модуль).
+- **Очистка временных файлов:** отрендеренные PNG хранятся только во временной папке `%TEMP%\opentrack-ae-*` и автоматически удаляются после завершения, отмены или ошибки трекинга; временная композиция `OpenTrack Temp Frames` и её пункт в Render Queue удаляются сразу после рендера.
+
+#### Известные ограничения и экспериментальные функции
+
+- **«Маркеры 3+»** остаются экспериментальным режимом; для Position + Rotation + Scale рекомендуется «Две точки (P1 + P2)».
+- **Возможны мелкие баги вёрстки интерфейса** при экстремальных размерах док-окон — присылайте скриншоты с шириной панели.
+
 ### [1.0.13] — 2026-12-27
 
 Стабильный выпуск **1.0.13** в канал **Main** — пачка исправлений интерфейса и поведения по результатам ежедневного использования. Функциональность трекинга Блока B не менялась, исправлены отображение результатов, ручная правка и вёрстка.
@@ -385,6 +411,32 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.14] — 2026-12-27
+
+Stable **1.0.14** on **Main**: smooth track start (model warm-up mitigation), removal of the duplicate resolution preset block, and a fix for the After Effects frame source on localized After Effects installs or custom Output Module template packs.
+
+#### New and improved
+
+- **Smooth track start (`--smooth-start`):** new **Smooth track start** checkbox in Engine settings (enabled by default, persisted, localized RU/EN tooltip). Passes `--smooth-start 14` when enabled (`0` when disabled).
+  - Each model pass (forward and backward separately, in visit order from the anchor) blends its first N frames toward a local quadratic trend (window `min(len, 12)`) with a cosine falloff. On a synthetic speed sawtooth, step jitter drops by over 80% with mean position shift on the order of hundredths of a pixel.
+  - The anchor frame (pass index 0) never moves, frames past the fade and visibility masks are untouched. For bidirectional tracking smoothing runs before chronological merging, keeping the existing backward priority.
+  - Guarded `model.warmup()` after checkpoint load runs during model initialization without changing coordinates. CLI default `--smooth-start 0` keeps legacy calls bit-identical.
+- **Removed duplicate Model profile block:** the Fast 256 / Accurate 512 preset buttons above tracking direction are gone. Model resolution now lives solely in **Engine settings → Model resolution**, saves immediately on change, has a 512-vs-256 hover tooltip, and locks during active tracking. Unused handlers, CSS, and i18n keys were cleaned up.
+
+#### Fixes
+
+- **After Effects frame source — "produced no PNG frames" failure:**
+  - Root cause: in After Effects scripting, OutputModule `Format` is read-only; our code applied `"PNG Sequence"` by English name and fell back to writing a nonexistent `om.format` property. On localized AE or custom template packs (where stock PNG is missing but hidden built-in `_HIDDEN X-Factor 16` / `Premul` exist), rendering used the default Lossless video output and wrote zero PNGs.
+  - Fix: probe candidates from `om.templates` (names containing PNG, then `_HIDDEN X-Factor`, then every remaining template) and accept one only when `getSettings(GetSettingsFormat.STRING)` after applying confirms `Format` = PNG or a `.png` file template. Locale-independent and immune to custom template names.
+- **Valid PNG sequence via Render Queue:** output path uses `opentrack_frame_[####].png`, with `skipFrames = 0` and `postRenderAction = NONE` (frames are never imported into the project; user queue items are muted and restored).
+- **Render completeness check:** compares rendered PNG count against expected frame count after export — incomplete renders report exact `got / expected` instead of producing a shifted track. If no PNG template exists at all, the error lists available templates and the menu path to create one.
+- **Temp file lifecycle:** rendered PNGs live only in a temporary `%TEMP%\opentrack-ae-*` folder and are deleted automatically when tracking finishes, is cancelled, or errors. The temp comp `OpenTrack Temp Frames` and its Render Queue item are removed right after rendering.
+
+#### Known limitations and experimental features
+
+- **Markers 3+** remains experimental; Two points (P1 + P2) is recommended for Position + Rotation + Scale.
+- **Possible minor UI layout bugs** in extreme dock sizes — please share screenshots with panel width.
 
 ### [1.0.13] — 2026-12-27
 

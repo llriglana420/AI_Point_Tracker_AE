@@ -153,6 +153,8 @@
       frameEngineFfmpeg: "FFmpeg — быстро, по умолчанию",
       frameEngineAe: "After Effects — любые форматы и точный цвет",
       frameEngineTitle: "FFmpeg декодирует видео напрямую. After Effects рендерит подрезанный диапазон слоя в PNG через Render Queue (проектный цвет EXR/ACES/OCIO и любые кодеки AE). На время рендера окно After Effects занято очередью рендера.",
+      smoothStart: "Сглаживать старт трека",
+      smoothStartTitle: "Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения",
       aeRenderInProgress: "After Effects рендерит кадры в PNG для трекинга… Окно AE временно занято Render Queue.",
       aeRenderFailed: "After Effects не смог отрендерить кадры: {error}",
       sceneTitle: "Монтажные склейки",
@@ -191,11 +193,7 @@
       sceneAnchorMarker: "Опора",
       nullOffsetLabel: "Смещение Null",
       nullOffsetTitle: "Смещение положения Null относительно точки трека в пикселях композиции (X вправо, Y вниз)",
-      qualityPreset: "Профиль модели",
-      qualityFast: "Быстро · 256",
-      qualityAccurate: "Точно · 512",
-      qualityFastTitle: "Модель 256: заметно быстрее и меньше нагрузка на GPU; подходит для крупных чётких объектов",
-      qualityAccurateTitle: "Модель 512: выше точность на мелких и сложных объектах, но считает дольше",
+      resolutionTitle: "512 — выше точность на мелких и сложных объектах, но считает дольше; 256 — быстрее и легче для GPU, подходит для крупных чётких объектов",
       etaEstimating: "Оценка времени…",
       etaRemaining: "Осталось ~{time}",
       etaUnitMin: "мин",
@@ -431,6 +429,8 @@
       frameEngineFfmpeg: "FFmpeg — fast, default",
       frameEngineAe: "After Effects — any format & exact color",
       frameEngineTitle: "FFmpeg decodes video directly. After Effects renders the trimmed layer range to PNG via Render Queue (project EXR/ACES/OCIO color and any codec AE can open). The After Effects window is busy with Render Queue during the render.",
+      smoothStart: "Smooth track start",
+      smoothStartTitle: "Gently smooths the first frames after the anchor while the model builds motion memory",
       aeRenderInProgress: "After Effects is rendering frames to PNG for tracking… The AE window is temporarily busy with Render Queue.",
       aeRenderFailed: "After Effects could not render frames: {error}",
       sceneTitle: "Scene cuts",
@@ -469,11 +469,7 @@
       sceneAnchorMarker: "Anchor",
       nullOffsetLabel: "Null offset",
       nullOffsetTitle: "Offset of the Null position from the tracked point in composition pixels (X right, Y down)",
-      qualityPreset: "Model profile",
-      qualityFast: "Fast · 256",
-      qualityAccurate: "Accurate · 512",
-      qualityFastTitle: "256 model: noticeably faster and lighter on GPU; good for large, clear objects",
-      qualityAccurateTitle: "512 model: higher accuracy on small or complex objects, but slower",
+      resolutionTitle: "512 — higher accuracy on small and complex objects, but slower; 256 — faster and lighter on GPU, good for large clear objects",
       etaEstimating: "Estimating time…",
       etaRemaining: "ETA ~{time}",
       etaUnitMin: "min",
@@ -561,6 +557,22 @@
   };
 
   var releaseNotes = {
+    "1.0.14": {
+      ru: [
+        "Сглаживание старта трека: в «Настройках движка» добавлена галочка «Сглаживать старт трека» (включена по умолчанию). Она мягко выравнивает первые ~14 кадров каждого прохода модели, пока у TAPNext++ набирается память движения — убирает «пилу» скорости в начале, а опорный кадр остаётся точным. Добавлен и программный прогрев GPU.",
+        "Настройка модели без дублей: дублирующий блок «Профиль модели» над кнопками направления убран. Разрешение модели (512 — точнее / 256 — быстрее) выбирается в одном месте — «Настройки движка → Разрешение модели», сохраняется сразу при смене, имеет подсказку при наведении и блокируется на время просчёта.",
+        "Исправлен источник кадров «After Effects»: раньше рендер падал, если в системе нет шаблона выходного модуля с английским именем «PNG Sequence» (локализованный AE или сторонний набор шаблонов). Теперь панель сама находит любой шаблон с реальным форматом PNG, включая скрытые встроенные шаблоны After Effects «_HIDDEN X-Factor».",
+        "Надёжность рендера кадров через Render Queue: имена файлов секвенции задаются строго с номером кадра, пропуск кадров отключён, а после экспорта проверяется, что отрендерилось ровно столько кадров, сколько ожидалось — трек не сдвинется при неполном рендере. Временная композиция и задачи очереди убираются за собой автоматически.",
+        "Известные ограничения: «Маркеры 3+» остаются экспериментальным режимом; в узких доках возможны мелкие баги вёрстки — присылайте скриншоты."
+      ],
+      en: [
+        "Smooth track start: new checkbox in Engine settings (enabled by default). Gently aligns the first ~14 frames of each model pass while TAPNext++ builds motion memory — removes startup speed sawtooth while keeping the anchor frame exact, plus a GPU warmup pass.",
+        "Single model resolution setting: the duplicate «Model profile» preset block above tracking direction is removed. Resolution (512 — accurate / 256 — fast) now lives only in Engine settings → Model resolution, saves immediately on change, has a hover tooltip, and locks during tracking.",
+        "Fixed After Effects frame source: rendering failed when no output-module template named «PNG Sequence» existed (localized AE or custom template packs). The panel now finds any template whose actual Format is PNG — including After Effects' hidden built-in «_HIDDEN X-Factor» PNG templates.",
+        "Render Queue reliability: strict numbered sequence filenames, no frame skipping, and an exact rendered-frame count check after export so an incomplete render never shifts the track. Temp comps and queue items are cleaned up automatically.",
+        "Known limits: Markers 3+ stays experimental; minor layout quirks may appear in narrow docks — please share screenshots."
+      ]
+    },
     "1.0.13": {
       ru: [
         "Интерфейс точек и диагностики: после трека через склейки в карточке больше не пишется «Нет трека», показано верное число кадров, а бейджи «Оккл / Скач / Прав» работают и в строке точки. Клик по бейджу в карточке и по нижнему чипу листает кадры выбранного типа.",
@@ -792,6 +804,7 @@
   };
 
   var releaseDates = {
+    "1.0.14": "2026-12-27",
     "1.0.13": "2026-12-27",
     "1.0.12": "2026-12-26",
     "1.0.12a": "2026-12-26",
