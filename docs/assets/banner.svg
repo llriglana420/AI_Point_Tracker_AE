@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="480" viewBox="0 0 1200 480">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0E1524"/>
+      <stop offset="55%" stop-color="#111B30"/>
+      <stop offset="100%" stop-color="#17294D"/>
+    </linearGradient>
+    <linearGradient id="trajGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#4E8CFF" stop-opacity="0.25"/>
+      <stop offset="50%" stop-color="#4E8CFF" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#34C759"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.72" cy="0.46" r="0.45">
+      <stop offset="0%" stop-color="#1D62DB" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#1D62DB" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1E2C48" stroke-width="1" opacity="0.55"/>
+    </pattern>
+  </defs>
+
+  <rect width="1200" height="480" rx="32" fill="url(#bgGrad)"/>
+  <rect width="1200" height="480" rx="32" fill="url(#grid)"/>
+  <rect width="1200" height="480" rx="32" fill="url(#glow)"/>
+  <rect x="1.5" y="1.5" width="1197" height="477" rx="30.5" fill="none" stroke="#263B66" stroke-width="3"/>
+
+  <!-- Left typography block -->
+  <g font-family="Segoe UI, Inter, Arial, sans-serif">
+    <rect x="76" y="76" width="196" height="36" rx="18" fill="#1D62DB" fill-opacity="0.22" stroke="#4E8CFF" stroke-opacity="0.55"/>
+    <circle cx="98" cy="94" r="5" fill="#34C759"/>
+    <text x="112" y="100" fill="#BFD4FF" font-size="15" font-weight="600" letter-spacing="1.5">CEP PANEL FOR AE</text>
+
+    <text x="72" y="206" fill="#FFFFFF" font-size="86" font-weight="800" letter-spacing="-2">OpenTrack</text>
+    <text x="76" y="262" fill="#C9D6EE" font-size="29" font-weight="500">AI point tracking with real repair tools</text>
+
+    <g font-size="17" font-weight="600">
+      <rect x="76" y="312" width="156" height="40" rx="10" fill="#1B2944" stroke="#314A78"/>
+      <text x="98" y="338" fill="#8FB8FF">Repair &amp; Retrack</text>
+
+      <rect x="246" y="312" width="136" height="40" rx="10" fill="#1B2944" stroke="#314A78"/>
+      <text x="266" y="338" fill="#8FB8FF">Scene Cuts</text>
+
+      <rect x="396" y="312" width="146" height="40" rx="10" fill="#1B2944" stroke="#314A78"/>
+      <text x="414" y="338" fill="#8FB8FF">P1 + P2 → R/S</text>
+
+      <rect x="556" y="312" width="106" height="40" rx="10" fill="#173B26" stroke="#2E7D4C"/>
+      <text x="578" y="338" fill="#7CE69A">MIT Code</text>
+    </g>
+
+    <text x="76" y="418" fill="#8FA2C6" font-size="21" font-weight="500">Free · Open source · Commercial-friendly (Apache-2.0 model)</text>
+    <text x="76" y="448" fill="#6EA0FF" font-size="18" font-weight="600">by anikmua  ·  github.com/llriglana420/AI_Point_Tracker_AE</text>
+  </g>
+
+  <!-- Right tracking visual: trajectory, crosshair, anchor, edit point -->
+  <g>
+    <path d="M 700 392 C 760 392, 788 344, 836 332 C 884 320, 902 228, 956 214 C 1010 200, 1038 134, 1118 98"
+          fill="none" stroke="url(#trajGrad)" stroke-width="7" stroke-linecap="round"/>
+    <path d="M 836 332 C 884 320, 902 228, 956 214"
+          fill="none" stroke="#FFD166" stroke-width="7" stroke-linecap="round" stroke-dasharray="10 12" opacity="0.85"/>
+
+    <circle cx="700" cy="392" r="9" fill="#4E8CFF"/>
+
+    <!-- Anchor crosshair -->
+    <circle cx="836" cy="332" r="34" fill="#122B58" fill-opacity="0.6" stroke="#4E8CFF" stroke-width="3"/>
+    <line x1="836" y1="286" x2="836" y2="312" stroke="#8FB8FF" stroke-width="3" stroke-linecap="round"/>
+    <line x1="836" y1="352" x2="836" y2="378" stroke="#8FB8FF" stroke-width="3" stroke-linecap="round"/>
+    <line x1="790" y1="332" x2="816" y2="332" stroke="#8FB8FF" stroke-width="3" stroke-linecap="round"/>
+    <line x1="856" y1="332" x2="882" y2="332" stroke="#8FB8FF" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="836" cy="332" r="7" fill="#FFFFFF"/>
+
+    <!-- Gold manual edit node -->
+    <circle cx="956" cy="214" r="20" fill="#FFD166" fill-opacity="0.18"/>
+    <circle cx="956" cy="214" r="11" fill="#FFD166" stroke="#FFFFFF" stroke-width="3"/>
+    <rect x="978" y="188" width="86" height="30" rx="15" fill="#3B2E0B" stroke="#FFD166" stroke-opacity="0.6"/>
+    <text x="993" y="209" fill="#FFD166" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="700">EDIT</text>
+
+    <!-- Big crosshair focus -->
+    <circle cx="1062" cy="156" r="56" fill="#1D62DB" fill-opacity="0.12" stroke="#6EA0FF" stroke-width="3"/>
+    <circle cx="1062" cy="156" r="32" fill="none" stroke="#8FB8FF" stroke-width="2" stroke-dasharray="10 8"/>
+    <line x1="1062" y1="88" x2="1062" y2="122" stroke="#8FB8FF" stroke-width="4" stroke-linecap="round"/>
+    <line x1="1062" y1="190" x2="1062" y2="224" stroke="#8FB8FF" stroke-width="4" stroke-linecap="round"/>
+    <line x1="994" y1="156" x2="1028" y2="156" stroke="#8FB8FF" stroke-width="4" stroke-linecap="round"/>
+    <line x1="1096" y1="156" x2="1130" y2="156" stroke="#8FB8FF" stroke-width="4" stroke-linecap="round"/>
+    <circle cx="1062" cy="156" r="10" fill="#34C759" stroke="#FFFFFF" stroke-width="3"/>
+  </g>
+</svg>
