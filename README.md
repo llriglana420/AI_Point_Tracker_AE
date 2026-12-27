@@ -32,10 +32,10 @@
 </p>
 
 <p align="center">
-  <b>Real example: simultaneous tracking of multiple objects with colored trajectories, ready for clean keyframes.</b>
+  <b>OpenTrack in 15 seconds: multi-object tracking, occlusion repair, and scene cuts.</b>
 </p>
 
-https://github.com/user-attachments/assets/40d597aa-41f1-4ee5-a16b-b29476ab1476
+https://github.com/user-attachments/assets/95ef822a-0ca3-47cd-ab54-727953d47101
 
 ---
 
@@ -114,6 +114,10 @@ https://github.com/user-attachments/assets/d2055aeb-c392-4054-bf50-be6c2023d34a
 Track several objects at once: points sharing a query frame run together in **one model batch**, different query frames run sequentially without overwriting unrelated results. Color-code points with the color picker and the trajectory on the preview updates instantly. Link related objects with **In group** and **Merge**.
 
 In **Engine settings** you pick model resolution (**512 — accurate / 256 — fast**), device (**Auto / CUDA / CPU**), and **Smooth track start** is enabled by default — soft alignment of the first ~14 frames while the model builds motion memory, without shifting your anchor.
+
+**Multiple objects at once — colored trajectories and clean keyframes per object:**
+
+https://github.com/user-attachments/assets/40d597aa-41f1-4ee5-a16b-b29476ab1476
 
 ## Panel tour
 
