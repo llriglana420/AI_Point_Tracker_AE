@@ -10,7 +10,7 @@
 -->
 
 <p align="center">
-  <img src="docs/assets/banner.png" alt="OpenTrack — AI трекинг точек внутри After Effects" width="100%">
+  <img src="docs/assets/banner.png?v=2" alt="OpenTrack — AI трекинг точек внутри After Effects" width="100%">
 </p>
 
 <p align="center">
