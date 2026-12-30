@@ -4,6 +4,10 @@
 
 ## Русский
 
+### [1.0.17b] — 2026-12-30 (Beta, проверка автообновления и плашки)
+
+Тестовая сборка **1.0.17b** в канале **Beta** для проверки перехода `1.0.17a → 1.0.17b` автоматической фоновой проверкой с плашкой «Доступно обновление». Состав правок идентичен `1.0.17a`; стабильный **1.0.16** и канал **Main** не меняются.
+
 ### [1.0.17a] — 2026-12-30 (Beta, автопроверка обновлений и фикс SSL)
 
 Предварительная сборка **1.0.17a** для канала **Beta**. Стабильный **1.0.16** и канал **Main** не меняются.
@@ -455,6 +459,10 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.17b] — 2026-12-30 (Beta, auto-update & badge verification)
+
+Test build **1.0.17b** on the **Beta** channel to verify the `1.0.17a → 1.0.17b` background auto-update flow with the "Update available" header pill. Same code changes as `1.0.17a`; stable **1.0.16** and **Main** remain unchanged.
 
 ### [1.0.17a] — 2026-12-30 (Beta, startup update check & SSL fix)
 

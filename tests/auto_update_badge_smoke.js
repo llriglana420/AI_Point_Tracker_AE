@@ -64,7 +64,7 @@ function createHarness() {
   const ctx = {
     console, JSON, String, Array, Date,
     UPDATE_REPO: "llriglana420/Open_tracker_AE",
-    CURRENT_VERSION: "1.0.17a",
+    CURRENT_VERSION: "1.0.17b",
     state,
     getNode: () => api,
     resolveBackend: () => ({ root: "/ext", scriptPath: "/ext/backend/tracker.py" }),

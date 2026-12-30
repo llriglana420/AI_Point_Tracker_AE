@@ -685,6 +685,20 @@
   };
 
   var releaseNotes = {
+    "1.0.17b": {
+      ru: [
+        "Тестовая бета 1.0.17b для проверки механизма обновлений (канал Beta): у панелей на 1.0.17a при открытии или перезагрузке (Ctrl+R) через ~2,5 секунды должна появиться зелёная плашка «Доступно обновление» рядом с шестерёнкой без ручной проверки.",
+        "Все правки из 1.0.17a сохранены без изменений: фикс SSL certificate has expired в проверке и скачивании обновлений, автоповторы сети, статус и кнопка «Повторить» внутри окна настроек, галочка сглаживания старта рядом с 2-м проходом.",
+        "Напоминание: стабильная версия и канал Main по-прежнему остаются на 1.0.16 — эта сборка доступна только на канале Beta.",
+        "После установки 1.0.17b проверьте футер панели (должно быть v1.0.17b), отсутствие плашки при повторном открытии и откат обратно на стабильную 1.0.16 через канал Main."
+      ],
+      en: [
+        "Test beta 1.0.17b to verify the update mechanism (Beta channel): panels on 1.0.17a should show the green Update available pill next to the gear icon ~2.5 seconds after opening or reloading (Ctrl+R) the panel, without clicking Check for updates.",
+        "Includes all 1.0.17a fixes unchanged: SSL certificate has expired fix for update checks and downloads, network retries, inline update status with Retry in Settings, and smooth-start checkbox next to the 2nd pass option.",
+        "Reminder: the stable release and Main channel remain on 1.0.16 — this build is only offered on the Beta channel.",
+        "After installing 1.0.17b, check the footer version (should read v1.0.17b), confirm the pill disappears when reopening the panel, and test switching back to stable 1.0.16 via the Main channel."
+      ]
+    },
     "1.0.17a": {
       ru: [
         "Локальная сборка 1.0.17a для теста (на GitHub не публикуется). Автопроверка обновлений при открытии панели: примерно через 2,5 секунды после старта панель сама проверяет канал обновлений в фоне, не перекрывая статус видео и не показывая лишних ошибок при нестабильной сети.",
@@ -1016,6 +1030,7 @@
   };
 
   var releaseDates = {
+    "1.0.17b": "2026-12-30",
     "1.0.17a": "2026-12-30",
     "1.0.16a": "2026-12-30",
     "1.0.16": "2026-12-30",
