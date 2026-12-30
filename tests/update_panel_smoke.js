@@ -15,19 +15,19 @@ const versionPattern = "\\d+\\.\\d+\\.\\d+[a-z]?";
 const currentVersion = panel.match(new RegExp(`var CURRENT_VERSION = "(${versionPattern})"`))[1];
 const footerVersion = app.match(new RegExp(`id="versionLabel">v(${versionPattern})<`))[1];
 const bundleVersion = manifest.match(new RegExp(`ExtensionBundleVersion="(${versionPattern})"`))[1];
-const extensionVersion = manifest.match(new RegExp(`Extension Id="com\\.aipointtracker\\.panel\\.ui" Version="(${versionPattern})"`))[1];
+const extensionVersion = manifest.match(new RegExp(`Extension Id="com\\.opentrack\\.panel\\.ui" Version="(${versionPattern})"`))[1];
 const backendVersion = backend.match(new RegExp(`^VERSION = "(${versionPattern})"`, "m"))[1];
 for (const version of [footerVersion, bundleVersion, extensionVersion, backendVersion]) {
   assert.strictEqual(version, currentVersion, "All displayed and package versions must match");
 }
-assert.strictEqual(currentVersion, "1.0.14");
+assert.strictEqual(currentVersion, "1.0.16");
 assert.ok(panel.includes("setTimeout(restartPanelAfterUpdate, 900)"));
 assert.ok(panel.includes("csInterface.closeExtension()") && panel.includes("window.location.replace(cleanHref"));
 assert.ok(!panel.includes("window.location.reload(); }, 900)"), "Must close/reopen the CEP instance, not only reload the URL");
-assert.ok(panel.includes('var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE"'));
+assert.ok(panel.includes('var UPDATE_REPO = "llriglana420/Open_tracker_AE"'));
 assert.ok(manifest.includes('<Menu>OpenTrack</Menu>') && manifest.includes('ExtensionBundleName="OpenTrack"'));
-assert.ok(manifest.includes('ExtensionBundleId="com.aipointtracker.panel"'), "ExtensionBundleId must stay unchanged for update continuity");
-assert.ok(manifest.includes('<Extension Id="com.aipointtracker.panel.ui"'), "Extension Id must stay unchanged");
+assert.ok(manifest.includes('ExtensionBundleId="com.opentrack.panel"'), "ExtensionBundleId uses clean OpenTrack ID since 1.0.16");
+assert.ok(manifest.includes('<Extension Id="com.opentrack.panel.ui"'), "Extension Id uses clean OpenTrack ID since 1.0.16");
 assert.ok(app.includes('<h1>OpenTrack</h1>'));
 assert.ok(app.includes('id="brandAuthorLink"') && app.includes('by anikmua</a>') && app.includes('href="https://t.me/amisarik"') && css.includes('.brand-author'));
 assert.ok(panel.includes('openExternalLink("https://t.me/amisarik", event)') && panel.includes('"url.dll,FileProtocolHandler", url'), "Brand author opens Telegram link in default browser via OS handler");
@@ -88,7 +88,7 @@ const restartContext = {
 vm.createContext(restartContext);
 vm.runInContext(panel.slice(rStart, rEnd), restartContext);
 restartContext.restartPanelAfterUpdate();
-assert.ok(evalHostCall.includes("app.scheduleTask(") && evalHostCall.includes('findMenuCommandId(\\"OpenTrack\\")') && evalHostCall.includes('findMenuCommandId(\\"AI Point Tracker\\")'));
+assert.ok(evalHostCall.includes("app.scheduleTask(") && evalHostCall.includes('findMenuCommandId(\\"OpenTrack\\")') && !evalHostCall.includes("AI Point Tracker"));
 timers.filter((t) => t.ms === 250).forEach((t) => t.fn());
 assert.strictEqual(closedCalls.length, 1, "Panel must close itself after reopen task is scheduled");
 const hostEvalVm = {app: {findMenuCommandId: () => 321, executeCommand() {}, scheduleTask: (code) => { vm.runInNewContext(code, {app: {findMenuCommandId: () => 321, executeCommand: (id) => { hostEvalVm.reopened = id; }}}); return 1; }}};
@@ -103,8 +103,9 @@ const legacyHostVm = {
   }
 };
 vm.createContext(legacyHostVm);
-vm.runInContext(evalHostCall, legacyHostVm);
-assert.strictEqual(legacyHostVm.app.reopened, 654, "Inline host script falls back to old menu label before AE restart");
+const legacyResponse = vm.runInContext(evalHostCall, legacyHostVm);
+assert.notStrictEqual(legacyResponse, "scheduled", "Inline host script must not schedule reopen when OpenTrack menu is missing");
+assert.strictEqual(legacyHostVm.app.reopened, undefined, "Inline host script must never execute old AI Point Tracker menu label");
 timers.filter((t) => t.ms === 6500).forEach((t) => t.fn());
 assert.ok(restartContext.window && replacedUrl.startsWith("file:///C:/ext/index.html?aiptReload="), "Safety fallback uses cache-busted replace");
 

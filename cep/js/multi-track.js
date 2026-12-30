@@ -24,6 +24,7 @@
     if (!positions || index <= 0 || index >= positions.length) return false;
     var occluded = track.occluded || [];
     if (occluded[index] || occluded[index - 1]) return false;
+    if (track.drift && track.drift[index]) return true;
     var current = positions[index];
     var previous = positions[index - 1];
     if (!current || !previous) return false;
@@ -105,6 +106,7 @@
     var start = Number(result.start_frame) || 0;
     var groupManual = group.manualPositions || {};
     var manualArr = track.manual ? track.manual.slice() : track.positions.map(function () { return false; });
+    var driftArr = track.drift ? track.drift.slice() : null;
     for (var manualKey in groupManual) {
       if (!Object.prototype.hasOwnProperty.call(groupManual, manualKey) || !groupManual[manualKey]) continue;
       var mOff = Math.round(Number(manualKey)) - start;
@@ -112,9 +114,11 @@
         track.positions[mOff] = [Number(groupManual[manualKey][0]), Number(groupManual[manualKey][1])];
         track.occluded[mOff] = false;
         manualArr[mOff] = true;
+        if (driftArr) driftArr[mOff] = false;
       }
     }
     track.manual = manualArr;
+    if (driftArr) track.drift = driftArr;
     return result;
   }
 
@@ -128,7 +132,8 @@
         point: 0,
         positions: group.customTrack.tracks[0].positions.map(function (p) { return p ? [p[0], p[1]] : p; }),
         occluded: group.customTrack.tracks[0].occluded.slice(),
-        manual: group.customTrack.tracks[0].manual ? group.customTrack.tracks[0].manual.slice() : group.customTrack.tracks[0].positions.map(function () { return false; })
+        manual: group.customTrack.tracks[0].manual ? group.customTrack.tracks[0].manual.slice() : group.customTrack.tracks[0].positions.map(function () { return false; }),
+        drift: group.customTrack.tracks[0].drift ? group.customTrack.tracks[0].drift.slice() : null
       }];
       return applyGroupManualOverrides(group, copy);
     }
@@ -156,9 +161,11 @@
     var positions = new Array(length);
     var occluded = new Array(length);
     var manual = new Array(length);
+    var drift = new Array(length);
     for (var off = 0; off < length; off++) {
       var abs = start + off;
       var pinned = anchorMap[abs];
+      drift[off] = false;
       if (pinned) {
         positions[off] = anchorPosition(pinned);
         occluded[off] = false;
@@ -175,7 +182,7 @@
         var oIdx = positionIndex(owner.result, abs);
         var oTrack = owner.result.tracks[0];
         if (oIdx >= 0 && oTrack.positions[oIdx]) {
-          chosen = {pos: oTrack.positions[oIdx], occ: !!oTrack.occluded[oIdx], man: !!(owner.manualFrames && owner.manualFrames[abs])};
+          chosen = {pos: oTrack.positions[oIdx], occ: !!oTrack.occluded[oIdx], man: !!(owner.manualFrames && owner.manualFrames[abs]), drf: !!(oTrack.drift && oTrack.drift[oIdx])};
         }
       }
       if (!chosen) {
@@ -183,7 +190,7 @@
           var mIdx = positionIndex(members[i].result, abs);
           var mTrack = members[i].result.tracks[0];
           if (mIdx >= 0 && mTrack.positions[mIdx] && !mTrack.occluded[mIdx]) {
-            chosen = {pos: mTrack.positions[mIdx], occ: false, man: !!(members[i].manualFrames && members[i].manualFrames[abs])};
+            chosen = {pos: mTrack.positions[mIdx], occ: false, man: !!(members[i].manualFrames && members[i].manualFrames[abs]), drf: !!(mTrack.drift && mTrack.drift[mIdx])};
             break;
           }
         }
@@ -192,6 +199,7 @@
         positions[off] = [Number(chosen.pos[0]), Number(chosen.pos[1])];
         occluded[off] = chosen.occ;
         manual[off] = chosen.man;
+        drift[off] = !!chosen.drf;
       } else {
         positions[off] = [0, 0];
         occluded[off] = true;
@@ -205,7 +213,7 @@
     }
     result.start_frame = start;
     result.frame_count = length;
-    result.tracks = [{point: 0, positions: positions, occluded: occluded, manual: manual}];
+    result.tracks = [{point: 0, positions: positions, occluded: occluded, manual: manual, drift: drift}];
     return applyGroupManualOverrides(group, result);
   }
 
@@ -642,11 +650,11 @@
     return result;
   }
 
-  /* Hidden/occluded frame filling: "skip" (unchanged flags), "hold" (last visible), "interpolate" (linear gap fill).
-     Occlusion flags are preserved so diagnostics and Opacity keys still know which frames were hidden. */
+  /* Hidden/occluded frame filling: "skip" (unchanged flags), "hold" (last visible), "interpolate" (Lagrange curve gap fill),
+     "model" (keep raw model positions). Occlusion flags are preserved so diagnostics and Opacity keys still know hidden frames. */
   function applyWhenHidden(result, mode) {
     if (!result) return result;
-    if (mode !== "hold" && mode !== "interpolate") return result;
+    if (mode !== "interpolate") return result;
     var copy = cloneGroupResult(result);
     var positions = copy.tracks[0].positions;
     var occluded = copy.tracks[0].occluded;
@@ -657,21 +665,30 @@
 
     for (i = 0; i < n; i++) {
       if (!occluded[i] && positions[i]) continue;
-      var before = -1, after = -1;
+      var before = -1, after = -1, vBefore = -1, vAfter = -1;
       for (var v = 0; v < visible.length; v++) {
-        if (visible[v] < i) before = visible[v];
-        if (visible[v] > i) { after = visible[v]; break; }
+        if (visible[v] < i) { before = visible[v]; vBefore = v; }
+        if (visible[v] > i) { after = visible[v]; vAfter = v; break; }
       }
-      if (mode === "hold") {
-        var refIdx = before >= 0 ? before : visible[0];
-        positions[i] = [positions[refIdx][0], positions[refIdx][1]];
-      } else {
+      {
         if (before >= 0 && after >= 0) {
-          var t = (i - before) / (after - before);
-          positions[i] = [
-            positions[before][0] + (positions[after][0] - positions[before][0]) * t,
-            positions[before][1] + (positions[after][1] - positions[before][1]) * t
-          ];
+          var candIdx = [vBefore > 0 ? visible[vBefore - 1] : -1, before, after, vAfter < visible.length - 1 ? visible[vAfter + 1] : -1];
+          var ax = [];
+          for (var q = 0; q < candIdx.length; q++) if (candIdx[q] >= 0 && ax.indexOf(candIdx[q]) === -1) ax.push(candIdx[q]);
+          var m = ax.length;
+          var px = 0, py = 0;
+          for (var a = 0; a < m; a++) {
+            var w = 1, ap = positions[ax[a]];
+            for (var b = 0; b < m; b++) if (b !== a) w *= (i - ax[b]) / (ax[a] - ax[b]);
+            px += w * ap[0]; py += w * ap[1];
+          }
+          var lt = (i - before) / (after - before);
+          var pA = positions[before], pB = positions[after];
+          var linx = pA[0] + (pB[0] - pA[0]) * lt, liny = pA[1] + (pB[1] - pA[1]) * lt;
+          var chord = Math.sqrt((pB[0] - pA[0]) * (pB[0] - pA[0]) + (pB[1] - pA[1]) * (pB[1] - pA[1]));
+          var ddx = px - linx, ddy = py - liny, ddist = Math.sqrt(ddx * ddx + ddy * ddy);
+          if (ddist > chord && ddist > 1e-6) { px = linx + ddx / ddist * chord; py = liny + ddy / ddist * chord; }
+          positions[i] = [px, py];
         } else {
           var fallbackIdx = before >= 0 ? before : after;
           positions[i] = [positions[fallbackIdx][0], positions[fallbackIdx][1]];
@@ -714,8 +731,8 @@
         }
       }
     }
-    fillChannel(copy.rotation, mode === "interpolate", false);
-    fillChannel(copy.scale, mode === "interpolate", true);
+    fillChannel(copy.rotation, true, false);
+    fillChannel(copy.scale, true, true);
     return copy;
   }
 
@@ -854,7 +871,7 @@
     var result = group.smoothedResult ? cloneGroupResult(group.smoothedResult) : buildBaseGroupResult(group, allPoints);
     if (!result) return null;
     result = applyGroupManualOverrides(group, result);
-    result = applyWhenHidden(result, group.whenHidden || "skip");
+    result = applyWhenHidden(result, group.whenHidden || "model");
     return result;
   }
 
@@ -957,16 +974,21 @@
     var length = end - start;
     var positions = new Array(length);
     var occluded = new Array(length);
+    var oldDrift = oldTrack && oldTrack.drift ? oldTrack.drift : [];
+    var newDrift = newTrack.drift || [];
+    var driftArr = new Array(length);
     var i, abs;
     for (i = 0; i < length; i++) {
       positions[i] = [0, 0];
       occluded[i] = true;
+      driftArr[i] = false;
     }
 
     for (i = 0; i < oldPositions.length; i++) {
       abs = oldStart + i - start;
       if (oldPositions[i]) positions[abs] = [Number(oldPositions[i][0]) || 0, Number(oldPositions[i][1]) || 0];
       occluded[abs] = !!oldOccluded[i] || !oldPositions[i];
+      driftArr[abs] = !!oldDrift[i];
     }
 
     for (i = 0; i < newPositions.length; i++) {
@@ -977,6 +999,7 @@
       if (!newPositions[i]) continue;
       positions[abs - start] = [Number(newPositions[i][0]) || 0, Number(newPositions[i][1]) || 0];
       occluded[abs - start] = !!newOccluded[i];
+      driftArr[abs - start] = !!newDrift[i];
     }
 
     var oldAnchorIndex = anchorFrame - oldStart;
@@ -999,7 +1022,9 @@
     for (var mIdx = 0; mIdx < length; mIdx++) manualArray[mIdx] = !!manual[start + mIdx];
     result.start_frame = start;
     result.frame_count = length;
-    result.tracks = [{point: 0, positions: positions, occluded: occluded, manual: manualArray}];
+    for (var aIdx = 0; aIdx < length; aIdx++) if (manual[start + aIdx]) driftArr[aIdx] = false;
+    driftArr[anchorFrame - start] = false;
+    result.tracks = [{point: 0, positions: positions, occluded: occluded, manual: manualArray, drift: driftArr}];
     return {result: result, manualFrames: manual};
   }
 

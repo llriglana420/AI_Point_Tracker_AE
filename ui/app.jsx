@@ -19,7 +19,9 @@ const icons = {
   check: "M5 12l4 4L19 6",
   error: "M12 8v5M12 17h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
   info: "M12 11v6M12 7h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
-  close: "M6 6l12 12M18 6L6 18"
+  close: "M6 6l12 12M18 6L6 18",
+  gear: "M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.03H3v-4h.05A1.7 1.7 0 0 0 4.6 8.95a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 8.97 4.6a1.7 1.7 0 0 0 1.03-1.55V3h4v.05a1.7 1.7 0 0 0 1.03 1.55 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.55 1.03H21v4h-.05A1.7 1.7 0 0 0 19.4 15z",
+  heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"
 };
 
 function Icon({ name, className = "" }) {
@@ -34,7 +36,7 @@ function Icon({ name, className = "" }) {
 function createUIStore() {
   let state = {
     message: { text: "", type: "", revision: 0 },
-    progress: { percent: 0, visible: false, indeterminate: false, eta: "", revision: 0 },
+    progress: { percent: 0, visible: false, indeterminate: false, eta: "", overlay: false, title: "", detail: "", cancelLabel: "", revision: 0 },
     whatsNew: { visible: false, version: "", title: "", subtitle: "", closeLabel: "", doneLabel: "", items: [], history: [], historyTitle: "", currentLabel: "", revision: 0 }
   };
   const listeners = new Set();
@@ -48,11 +50,16 @@ function createUIStore() {
       }};
       notify();
     },
-    setProgress(percent, visible, indeterminate, etaText) {
+    setProgress(percent, visible, indeterminate, etaText, extra) {
       const value = Math.max(0, Math.min(100, Number(percent) || 0));
+      const show = visible !== false;
       state = { ...state, progress: {
-        percent: value, visible: visible !== false, indeterminate: !!indeterminate,
-        eta: visible !== false && typeof etaText === "string" ? etaText : "",
+        percent: value, visible: show, indeterminate: !!indeterminate,
+        eta: show && typeof etaText === "string" ? etaText : "",
+        overlay: show && !!(extra && extra.overlay !== false),
+        title: show && extra && typeof extra.title === "string" ? extra.title : "",
+        detail: show && extra && typeof extra.detail === "string" ? extra.detail : "",
+        cancelLabel: show && extra && typeof extra.cancelLabel === "string" ? extra.cancelLabel : "",
         revision: state.progress.revision + 1
       }};
       notify();
@@ -115,6 +122,42 @@ function TrackingProgress() {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+function requestTrackingCancel() {
+  try {
+    window.dispatchEvent(new Event("aipt:cancel-tracking"));
+  } catch (error) {
+    const button = document.getElementById("trackButton");
+    if (button && !button.disabled) button.click();
+  }
+}
+
+function TrackingOverlay() {
+  const { progress } = useUIState();
+  const show = progress.visible && progress.overlay && (progress.indeterminate || progress.percent < 100);
+  if (!show) return null;
+  return (
+    <div id="trackingOverlay" className="tracking-overlay" role="status" aria-live="assertive">
+      <div className="tracking-overlay-card">
+        <div className="tracking-overlay-spinner" aria-hidden="true"></div>
+        <div className="tracking-overlay-title">{progress.title || "…"}</div>
+        <div className="tracking-overlay-percent">{progress.indeterminate ? "…" : `${Math.round(progress.percent)}%`}</div>
+        <div className="tracking-overlay-track" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+          aria-valuenow={progress.indeterminate ? undefined : Math.round(progress.percent)}>
+          <div className={`tracking-overlay-bar${progress.indeterminate ? " is-indeterminate" : ""}`}
+            style={progress.indeterminate ? undefined : { transform: `scaleX(${Math.max(0, Math.min(1, progress.percent / 100))})` }}></div>
+        </div>
+        {progress.detail ? <div className="tracking-overlay-detail">{progress.detail}</div> : null}
+        {progress.eta ? <div className="tracking-overlay-eta">{progress.eta}</div> : null}
+        {progress.cancelLabel ? (
+          <button id="overlayCancelButton" type="button" className="tracking-overlay-cancel" onClick={requestTrackingCancel}>
+            {progress.cancelLabel}
+          </button>
+        ) : null}
+      </div>
+    </div>
   );
 }
 
@@ -217,6 +260,133 @@ function WhatsNewDialog() {
   );
 }
 
+function SettingsModal() {
+  return (
+    <div id="settingsModal" className="modal-backdrop settings-modal-backdrop">
+      <div className="modal-dialog settings-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+        <div className="modal-header">
+          <h2 id="settingsModalTitle" data-i18n="settingsModalTitle">Настройки</h2>
+          <button id="settingsModalClose" className="modal-close" type="button"
+            data-i18n-title="settingsModalClose" data-i18n-aria="settingsModalClose" title="Закрыть настройки" aria-label="Закрыть настройки">
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="modal-body">
+          <div className="service-area">
+            <div className="service-right">
+              <details className="settings" open={true}>
+                <summary data-i18n="engineSettings">Настройки движка</summary>
+      <div className="settings-grid">
+                          <label data-i18n-title="resolutionTitle" title="512 — выше точность на мелких объектах, но медленнее; 256 — быстрее и легче для GPU, подходит для крупных чётких объектов">
+                            <span data-i18n="modelResolution">Разрешение модели</span>
+                            <select id="resolution" defaultValue="512">
+                              <option value="512" data-i18n="resolutionAccurate">512 — точнее</option>
+                              <option value="256" data-i18n="resolutionFast">256 — быстрее</option>
+                            </select>
+                          </label>
+                          <label>
+                            <span data-i18n="device">Устройство</span>
+                            <select id="device" defaultValue="auto">
+                              <option value="auto" data-i18n="auto">Авто</option>
+                              <option value="cuda">CUDA</option>
+                              <option value="cpu">CPU</option>
+                            </select>
+                          </label>
+                          <label className="frame-engine-field" data-i18n-title="frameEngineTitle" title="Источник кадров для модели: FFmpeg быстро читает видео, After Effects рендерит кадры в PNG с проектным цветом EXR и любыми кодеками AE">
+                            <span data-i18n="frameEngine">Источник кадров</span>
+                            <select id="frameEngine" defaultValue="ffmpeg">
+                              <option value="ffmpeg" data-i18n="frameEngineFfmpeg">FFmpeg — быстро</option>
+                              <option value="ae" data-i18n="frameEngineAe">After Effects — точный цвет</option>
+                            </select>
+                          </label>
+                          <label className="smooth-start-field" data-i18n-title="smoothStartTitle" title="Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения">
+                            <input id="smoothStartCheckbox" type="checkbox" defaultChecked />
+                            <span data-i18n="smoothStart">Сглаживать старт трека</span>
+                          </label>
+                        </div>
+                        <details className="custom-paths">
+                          <summary data-i18n="customPaths">Кастомные пути</summary>
+                          <label>
+                            <span data-i18n="pythonAuto">Python (пусто — автоматически)</span>
+                            <input id="pythonPath" type="text" spellCheck="false" placeholder="...\venv\Scripts\python.exe" />
+                          </label>
+                          <label>
+                            <span data-i18n="checkpointAuto">Чекпоинт (пусто — автоматически)</span>
+                            <input id="checkpointPath" type="text" spellCheck="false" placeholder="...\tapnextpp_512.ckpt" />
+                          </label>
+                          <label>
+                            <span data-i18n="ffmpegAuto">FFmpeg (пусто — автоматически)</span>
+                            <input id="ffmpegPath" type="text" spellCheck="false" placeholder="...\ffmpeg.exe" />
+                          </label>
+                        </details>
+                        <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
+              </details>
+            </div>
+            <div className="service-left">
+              <section className="update-section" aria-label="Updates">
+                                <div className="update-heading">
+                                  <div className="update-title-group">
+                                    <span className="section-label" data-i18n="updates">Обновления</span>
+                                    <motion.button whileTap={{ scale: 0.96 }} id="whatsNewButton" className="whats-new-button" type="button"
+                                      data-i18n="whatsNew">Что нового</motion.button>
+                                  </div>
+                                </div>
+                                <div id="updateChannelHint" className="channel-hint" data-i18n="mainChannelHint">Только стабильные номерные версии</div>
+                                <div className="update-controls-row">
+                                  <motion.button whileTap={{ scale: 0.99 }} id="updateButton" className="update-button" type="button">
+                                    <Icon name="update" /><span id="updateButtonLabel" data-i18n="updateCheck">Проверить обновление</span>
+                                  </motion.button>
+                                  <div className="channel-switch" role="group" data-i18n-aria="updateChannel" aria-label="Канал обновлений">
+                                    <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="main" className="is-active" aria-pressed="true">Main</motion.button>
+                                    <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="beta" aria-pressed="false">Beta</motion.button>
+                                  </div>
+                                </div>
+                              </section>
+              <details id="rollbackDetails" className="rollback-panel">
+                                <summary data-i18n="rollbackTitle">Откатить версию</summary>
+                                <div className="rollback-content">
+                                  <label>
+                                    <span data-i18n="rollbackVersion">Доступные предыдущие версии</span>
+                                    <select id="rollbackVersion" disabled>
+                                      <option data-i18n="rollbackEmpty">Сначала проверьте обновления</option>
+                                    </select>
+                                  </label>
+                                  <button id="rollbackButton" className="rollback-button" type="button" data-i18n="rollbackInstall" disabled>
+                                    Установить выбранную версию
+                                  </button>
+                                </div>
+                              </details>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CreditsModal() {
+  return (
+    <div id="creditsModal" className="modal-backdrop credits-modal-backdrop">
+      <div className="modal-dialog credits-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="creditsModalTitle">
+        <div className="modal-header credits-modal-header">
+          <span className="credits-badge"><Icon name="heart" /></span>
+          <div className="credits-title-group">
+            <h2 id="creditsModalTitle" data-i18n="creditsModalTitle">Благодарности</h2>
+            <p data-i18n="creditsModalSubtitle">Спасибо всем, кто помогает делать OpenTrack лучше. Имена указаны в алфавитном порядке (А–Я)</p>
+          </div>
+          <button id="creditsModalClose" className="modal-close" type="button"
+            data-i18n-title="creditsModalClose" data-i18n-aria="creditsModalClose" title="Закрыть благодарности" aria-label="Закрыть благодарности">
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="modal-body">
+          <div id="creditsList" className="credits-list"></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   return (
     <MotionConfig reducedMotion="user">
@@ -233,6 +403,16 @@ function App() {
             </div>
           </div>
           <div className="header-actions">
+            <button id="settingsGearButton" className="header-icon-button" type="button"
+              data-i18n-title="gearPanelTitle" title="Настройки движка, обновления и откат версии"
+              data-i18n-aria="gearPanelTitle" aria-label="Настройки">
+              <Icon name="gear" /><span id="gearUpdateDot" className="gear-update-dot" hidden></span>
+            </button>
+            <button id="creditsButton" className="header-icon-button credits-button" type="button"
+              data-i18n-title="creditsButtonTitle" title="Благодарности тестерам"
+              data-i18n-aria="creditsButtonTitle" aria-label="Благодарности тестерам">
+              <Icon name="heart" />
+            </button>
             <div className="language-switch" role="group" aria-label="Language / Язык">
               <motion.button whileTap={{ scale: 0.92 }} type="button" data-language="ru" className="is-active">RU</motion.button>
               <motion.button whileTap={{ scale: 0.92 }} type="button" data-language="en">EN</motion.button>
@@ -243,7 +423,7 @@ function App() {
         <div className="workspace-grid">
           <div className="layout-col layout-col-left">
             <section className="source-card" aria-label="Source">
-              <div className="source-heading">
+              <div className="source-heading" data-i18n-title="navigationHint" title="Колесико — zoom · средняя кнопка — сдвиг · клик — точка">
                 <span id="sourceStatus" className="status-dot" aria-hidden="true"></span>
                 <div className="source-text">
                   <strong id="layerName" data-i18n="noLayer">Видеослой не выбран</strong>
@@ -264,6 +444,7 @@ function App() {
                   <span className="empty-icon"><Icon name="target" /></span>
                   <span data-i18n-html="emptyPrompt">Откройте композицию<br />и выделите видеослой</span>
                 </div>
+                <TrackingOverlay />
               </div>
               <div className="transport-and-refresh">
                 <motion.button whileTap={{ scale: 0.985 }} id="refreshButton" className="refresh-footage-button" type="button"
@@ -282,11 +463,25 @@ function App() {
                   <span id="timeLabel" className="time-label">00:00:00</span>
                 </div>
               </div>
+              <div className="track-range-bar" data-i18n-title="trackRangeBarTitle" title="Локальная подрезка диапазона трека без перезагрузки видео">
+                <span className="track-range-caption" data-i18n="trackRangeLabel">Трек</span>
+                <label className="track-range-field" data-i18n-title="trackRangeInTitle" title="Начало диапазона (0 — первый кадр подрезанного слоя)">
+                  <span>I</span><input id="trackRangeIn" type="number" min="0" step="1" defaultValue="0" />
+                </label>
+                <label className="track-range-field" data-i18n-title="trackRangeOutTitle" title="Конец диапазона включительно (отсчёт от начала подрезанного слоя)">
+                  <span>O</span><input id="trackRangeOut" type="number" min="0" step="1" defaultValue="0" />
+                </label>
+                <button id="setRangeInButton" className="range-step-button" type="button" data-i18n-title="setRangeInTitle" title="Начало диапазона = текущий кадр на превью">I←</button>
+                <button id="setRangeOutButton" className="range-step-button" type="button" data-i18n-title="setRangeOutTitle" title="Конец диапазона = текущий кадр на превью">O←</button>
+                <button id="resetRangeButton" className="range-reset-button" type="button" data-i18n-title="trackRangeResetTitle" title="Вернуть полный диапазон подрезанного слоя">↺</button>
+                <span id="trackRangeCount" className="track-range-count"></span>
+              </div>
               <input id="frameSlider" className="frame-slider" type="range" min="0" max="0" defaultValue="0" step="1" disabled
                 data-i18n-aria="frameTimeline" aria-label="Кадры видео" />
               <div className="frame-row">
                 <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
               </div>
+
               <div className="viewer-diagnostics">
                 <div className="preview-diagnostics">
                   <label className="path-toggle"><input id="showPathsCheckbox" type="checkbox" defaultChecked /><span data-i18n="showTrajectories">Траектории</span></label>
@@ -294,6 +489,18 @@ function App() {
                     <button id="previousProblemButton" type="button" data-i18n="prevProblem" disabled>Предыдущая</button>
                     <button id="nextProblemButton" type="button" data-i18n="nextProblem" disabled>Следующая</button>
                   </div>
+                </div>
+                <div className="overlay-style-row">
+                  <label className="overlay-style-control" data-i18n-title="overlayOpacityTitle" title="Прозрачность линий траекторий, точек и маркеров на превью">
+                    <span data-i18n="overlayOpacityLabel">Прозрачность</span>
+                    <input id="overlayOpacitySlider" type="range" min="15" max="100" step="5" defaultValue="100" />
+                    <span id="overlayOpacityValue" className="overlay-style-value">100%</span>
+                  </label>
+                  <label className="overlay-style-control" data-i18n-title="overlayThicknessTitle" title="Толщина линий траектории и размер маркеров точек">
+                    <span data-i18n="overlayThicknessLabel">Толщина</span>
+                    <input id="overlayThicknessSlider" type="range" min="0" max="100" step="1" defaultValue="50" />
+                    <span id="overlayThicknessValue" className="overlay-style-value">1×</span>
+                  </label>
                 </div>
                 <div className="diagnostic-meta">
                   <span id="problemSummary">Проблемных кадров нет</span>
@@ -304,95 +511,50 @@ function App() {
                   </div>
                 </div>
               </div>
+              <section className="actions" aria-label="Tracking">
+                <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
+                  <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
+                    <Icon name="backward" /><span data-i18n="backward">Назад</span>
+                  </motion.button>
+                  <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="both" className="is-active" aria-pressed="true">
+                    <Icon name="both" /><span data-i18n="both">В обе стороны</span>
+                  </motion.button>
+                  <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="forward" aria-pressed="false">
+                    <Icon name="forward" /><span data-i18n="forward">Вперёд</span>
+                  </motion.button>
+                </div>
+                <motion.button whileTap={{ scale: 0.99 }} id="trackButton" className="primary-button" type="button" disabled>
+                  <Icon name="track" /><span id="trackButtonLabel">Отследить в обе стороны</span>
+                </motion.button>
+                <TrackingProgress />
+                <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" disabled>
+                  <span id="applyButtonLabel">Создать Null</span>
+                </motion.button>
+                <div className="null-offset-row" data-i18n-title="nullOffsetTitle" title="Смещение точки крепления Null в пикселях композиции">
+                  <span className="null-offset-caption" data-i18n="nullOffsetLabel">Смещение Null</span>
+                  <label className="null-offset-field"><span>X</span>
+                    <input id="nullOffsetX" type="number" step="1" defaultValue="0" />
+                  </label>
+                  <label className="null-offset-field"><span>Y</span>
+                    <input id="nullOffsetY" type="number" step="1" defaultValue="0" />
+                  </label>
+                </div>
+                <label className="drift-control-row" data-i18n-title="driftSensitivityTitle" title="Ищет плавное сползание точки с объекта по совпадению патча и подсвечивает такие кадры в существующих «Скачках»">
+                  <span className="drift-control-caption" data-i18n="driftSensitivityLabel">Контроль сползания</span>
+                  <select id="driftSensitivity" defaultValue="medium">
+                    <option value="off" data-i18n="driftOff">Выключен</option>
+                    <option value="low" data-i18n="driftLow">Низкая чувствительность</option>
+                    <option value="medium" data-i18n="driftMedium">Средняя</option>
+                    <option value="high" data-i18n="driftHigh">Высокая</option>
+                  </select>
+                </label>
+                <label className="crop-refine-row" data-i18n-title="cropRefineTitle" title="Второй проход модели по кропам вокруг точки в полном разрешении: точнее на мелких объектах, но примерно в 2 раза дольше">
+                  <input id="cropRefineCheckbox" type="checkbox" />
+                  <span data-i18n="cropRefineLabel">Уточнение кропом (2-й проход)</span>
+                </label>
+              </section>
             </section>
 
-            <div className="service-area">
-              <div className="service-left">
-                <section className="update-section" aria-label="Updates">
-                  <div className="update-heading">
-                    <div className="update-title-group">
-                      <span className="section-label" data-i18n="updates">Обновления</span>
-                      <motion.button whileTap={{ scale: 0.96 }} id="whatsNewButton" className="whats-new-button" type="button"
-                        data-i18n="whatsNew">Что нового</motion.button>
-                    </div>
-                  </div>
-                  <div id="updateChannelHint" className="channel-hint" data-i18n="mainChannelHint">Только стабильные номерные версии</div>
-                  <div className="update-controls-row">
-                    <motion.button whileTap={{ scale: 0.99 }} id="updateButton" className="update-button" type="button">
-                      <Icon name="update" /><span id="updateButtonLabel" data-i18n="updateCheck">Проверить обновление</span>
-                    </motion.button>
-                    <div className="channel-switch" role="group" data-i18n-aria="updateChannel" aria-label="Канал обновлений">
-                      <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="main" className="is-active" aria-pressed="true">Main</motion.button>
-                      <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="beta" aria-pressed="false">Beta</motion.button>
-                    </div>
-                  </div>
-                </section>
-              </div>
-              <div className="service-right">
-                <details id="rollbackDetails" className="rollback-panel">
-                  <summary data-i18n="rollbackTitle">Откатить версию</summary>
-                  <div className="rollback-content">
-                    <label>
-                      <span data-i18n="rollbackVersion">Доступные предыдущие версии</span>
-                      <select id="rollbackVersion" disabled>
-                        <option data-i18n="rollbackEmpty">Сначала проверьте обновления</option>
-                      </select>
-                    </label>
-                    <button id="rollbackButton" className="rollback-button" type="button" data-i18n="rollbackInstall" disabled>
-                      Установить выбранную версию
-                    </button>
-                  </div>
-                </details>
-
-                <details className="settings">
-                  <summary><Icon name="settings" /><span data-i18n="engineSettings">Настройки движка</span></summary>
-                  <div className="settings-grid">
-                    <label data-i18n-title="resolutionTitle" title="512 — выше точность на мелких объектах, но медленнее; 256 — быстрее и легче для GPU, подходит для крупных чётких объектов">
-                      <span data-i18n="modelResolution">Разрешение модели</span>
-                      <select id="resolution" defaultValue="512">
-                        <option value="512" data-i18n="resolutionAccurate">512 — точнее</option>
-                        <option value="256" data-i18n="resolutionFast">256 — быстрее</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span data-i18n="device">Устройство</span>
-                      <select id="device" defaultValue="auto">
-                        <option value="auto" data-i18n="auto">Авто</option>
-                        <option value="cuda">CUDA</option>
-                        <option value="cpu">CPU</option>
-                      </select>
-                    </label>
-                    <label className="frame-engine-field" data-i18n-title="frameEngineTitle" title="Источник кадров для модели: FFmpeg быстро читает видео, After Effects рендерит кадры в PNG с проектным цветом EXR и любыми кодеками AE">
-                      <span data-i18n="frameEngine">Источник кадров</span>
-                      <select id="frameEngine" defaultValue="ffmpeg">
-                        <option value="ffmpeg" data-i18n="frameEngineFfmpeg">FFmpeg — быстро</option>
-                        <option value="ae" data-i18n="frameEngineAe">After Effects — точный цвет</option>
-                      </select>
-                    </label>
-                    <label className="smooth-start-field" data-i18n-title="smoothStartTitle" title="Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения">
-                      <input id="smoothStartCheckbox" type="checkbox" defaultChecked />
-                      <span data-i18n="smoothStart">Сглаживать старт трека</span>
-                    </label>
-                  </div>
-                  <details className="custom-paths">
-                    <summary data-i18n="customPaths">Кастомные пути</summary>
-                    <label>
-                      <span data-i18n="pythonAuto">Python (пусто — автоматически)</span>
-                      <input id="pythonPath" type="text" spellCheck="false" placeholder="...\venv\Scripts\python.exe" />
-                    </label>
-                    <label>
-                      <span data-i18n="checkpointAuto">Чекпоинт (пусто — автоматически)</span>
-                      <input id="checkpointPath" type="text" spellCheck="false" placeholder="...\tapnextpp_512.ckpt" />
-                    </label>
-                    <label>
-                      <span data-i18n="ffmpegAuto">FFmpeg (пусто — автоматически)</span>
-                      <input id="ffmpegPath" type="text" spellCheck="false" placeholder="...\ffmpeg.exe" />
-                    </label>
-                  </details>
-                  <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
-                </details>
-              </div>
-            </div>
           </div>
 
           <div className="layout-col layout-col-right">
@@ -400,7 +562,9 @@ function App() {
               <div className="points-header">
                 <div className="point-icon"><Icon name="target" /></div>
                 <div className="point-data">
-                  <span className="field-caption" data-i18n="objectsTitle">Объекты и точки</span>
+                  <span className="field-caption"><span data-i18n="objectsTitle">Объекты и точки</span>{" "}
+                    <span className="info-badge" data-i18n-title="objectsInfoTip" title="Один клик по строке раскрывает настройки. Режимы и пояснения — в подсказках при наведении.">i</span>
+                  </span>
                   <strong id="pointLabel" data-i18n="noPointsYet">Добавьте точки на видео</strong>
                 </div>
                 <button id="clearPointButton" className="text-button" type="button" data-i18n="deleteObject" disabled>Удалить объект</button>
@@ -420,6 +584,7 @@ function App() {
               </div>
               <div id="scenePausePanel" className="scene-pause-panel" hidden>
                 <div id="scenePauseCaption" className="scene-pause-caption"></div>
+                <div id="scenePauseReason" className="scene-pause-reason" hidden></div>
                 <p className="scene-pause-hint" data-i18n="scenePauseHint">Кликните по объекту на новом плане, чтобы задать опору (или продолжите без клика).</p>
                 <div className="scene-pause-actions">
                   <button id="scenePauseContinue" className="scene-pause-button is-continue" type="button" data-i18n="scenePauseContinue">Продолжить</button>
@@ -427,41 +592,31 @@ function App() {
                   <button id="scenePauseCancel" className="scene-pause-button is-cancel" type="button" data-i18n="scenePauseCancel">Отменить</button>
                 </div>
               </div>
+              <div className="point-view-tabs" role="tablist" data-i18n-aria="pointViewTabsLabel" aria-label="Точки или график">
+                <button id="tabPointsButton" type="button" role="tab" aria-selected="true" className="is-active" data-i18n="tabPoints">Точки</button>
+                <button id="tabGraphButton" type="button" role="tab" aria-selected="false" data-i18n="tabGraph">График</button>
+              </div>
               <div id="pointList" className="point-list"></div>
+              <div id="trajectoryGraphPanel" className="trajectory-graph-panel" hidden>
+                <div className="graph-toolbar">
+                  <div id="graphPointChips" className="graph-point-chips"></div>
+                  <button id="graphEditButton" className="graph-edit-button" type="button" data-i18n="graphEditPoint" disabled>Правка точки</button>
+                </div>
+                <canvas id="trajectoryCanvas" className="trajectory-canvas" width="640" height="210"></canvas>
+                <div className="graph-legend">
+                  <span><i className="legend-swatch swatch-x"></i>X</span>
+                  <span><i className="legend-swatch swatch-y"></i>Y</span>
+                  <span><i className="legend-swatch swatch-occ"></i><span data-i18n="graphLegendOcc">Оккл.</span></span>
+                  <span><i className="legend-swatch swatch-jump"></i><span data-i18n="graphLegendJump">Скачок</span></span>
+                  <span><i className="legend-swatch swatch-manual"></i><span data-i18n="graphLegendManual">Правка</span></span>
+                  <span><i className="legend-swatch swatch-cut"></i><span data-i18n="graphLegendCut">Склейка</span></span>
+                </div>
+                <div className="graph-hint" data-i18n="graphHint">Клик по графику — перейти к кадру. Двойной клик — править выбранную точку на этом кадре.</div>
+              </div>
               <div className="merge-row">
                 <button id="mergeGroupsButton" className="merge-button" type="button" data-i18n="mergeObjects" disabled>Объединить</button>
                 <span data-i18n="mergeHint">Отметьте объекты для объединения</span>
               </div>
-            </section>
-
-            <section className="actions" aria-label="Tracking">
-              <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
-                <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
-                  <Icon name="backward" /><span data-i18n="backward">Назад</span>
-                </motion.button>
-                <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="both" className="is-active" aria-pressed="true">
-                  <Icon name="both" /><span data-i18n="both">В обе стороны</span>
-                </motion.button>
-                <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="forward" aria-pressed="false">
-                  <Icon name="forward" /><span data-i18n="forward">Вперёд</span>
-                </motion.button>
-              </div>
-              <motion.button whileTap={{ scale: 0.99 }} id="trackButton" className="primary-button" type="button" disabled>
-                <Icon name="track" /><span id="trackButtonLabel">Отследить в обе стороны</span>
-              </motion.button>
-              <TrackingProgress />
-              <div className="null-offset-row" data-i18n-title="nullOffsetTitle" title="Смещение точки крепления Null в пикселях композиции">
-                <span className="null-offset-caption" data-i18n="nullOffsetLabel">Смещение Null</span>
-                <label className="null-offset-field"><span>X</span>
-                  <input id="nullOffsetX" type="number" step="1" defaultValue="0" />
-                </label>
-                <label className="null-offset-field"><span>Y</span>
-                  <input id="nullOffsetY" type="number" step="1" defaultValue="0" />
-                </label>
-              </div>
-              <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" disabled>
-                <span id="applyButtonLabel">Создать Null</span>
-              </motion.button>
               <details className="smooth-panel" id="smoothPanel">
                 <summary data-i18n="smoothTitle">Сгладить трек</summary>
                 <div className="smooth-content">
@@ -506,8 +661,8 @@ function App() {
                     </select>
                   </label>
                   <label className="scene-field scene-score-field">
-                    <span data-i18n="patchScoreLabel">Мин. совпадение патча (0.2–0.9)</span>
-                    <input id="patchMinScore" type="number" min="0.3" max="0.9" step="0.05" defaultValue="0.55" />
+                    <span data-i18n="patchScoreLabel">Мин. совпадение патча (0.2–0.95)</span>
+                    <input id="patchMinScore" type="number" min="0.2" max="0.95" step="0.01" defaultValue="0.85" />
                   </label>
                   <div className="scene-scan-row">
                     <button id="sceneScanButton" className="scene-scan-button" type="button" data-i18n="sceneScanOnly" disabled>Найти склейки</button>
@@ -523,9 +678,11 @@ function App() {
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.14</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.16</span></footer>
       </main>
       <WhatsNewDialog />
+      <SettingsModal />
+      <CreditsModal />
     </MotionConfig>
   );
 }

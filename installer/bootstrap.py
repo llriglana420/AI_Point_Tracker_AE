@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Create and verify the dedicated OpenTrack runtime using only stdlib.
 
-Technical runtime directory (AI_Point_Tracker) and CEP extension ID
-(com.aipointtracker.panel) are intentionally kept unchanged so existing
-installations and online updates continue to work after the brand rename.
+OpenTrack 1.0.16+ uses clean bundle ID com.opentrack.panel, CEP folder
+com.opentrack.panel and runtime directory %LOCALAPPDATA%\OpenTrack. On install it
+moves our legacy com.aipointtracker.panel folder out of CEP extensions into a
+backup folder so users never see duplicate entries in Window > Extensions.
 """
 
 from __future__ import annotations
@@ -19,8 +20,9 @@ from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-APP_DIR_NAME = "AI_Point_Tracker"
-EXTENSION_ID = "com.aipointtracker.panel"
+APP_DIR_NAME = "OpenTrack"
+EXTENSION_ID = "com.opentrack.panel"
+LEGACY_EXTENSION_ID = "com.aipointtracker.panel"
 REQUIREMENTS = ROOT / "requirements.txt"
 CEP_SOURCE = ROOT / "cep"
 CPU_TORCH_INDEX = "https://download.pytorch.org/whl/cpu"
@@ -288,6 +290,43 @@ def ensure_runtime(args: argparse.Namespace) -> tuple[Path, dict]:
     return python_path, result
 
 
+def archive_legacy_panel(extension_dir: Path, backup_base: Path | None = None) -> Path | None:
+    """Move our previous com.aipointtracker.panel folder out of CEP extensions into backup.
+
+    Safety: never touches any folder whose manifest does not explicitly declare
+    ExtensionBundleId="com.aipointtracker.panel". Nothing is permanently deleted.
+    """
+    extension_dir = extension_dir.expanduser().resolve()
+    legacy_dir = extension_dir.parent / LEGACY_EXTENSION_ID
+    if not legacy_dir.is_dir():
+        return None
+    manifest_path = legacy_dir / "CSXS" / "manifest.xml"
+    if not manifest_path.is_file():
+        return None
+    try:
+        manifest_text = manifest_path.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return None
+    marker = 'ExtensionBundleId="' + LEGACY_EXTENSION_ID + '"'
+    if marker not in manifest_text:
+        return None
+    if backup_base is None:
+        backup_base = default_runtime_dir() / "legacy-panel-backup"
+    backup_base = backup_base.expanduser().resolve()
+    backup_base.mkdir(parents=True, exist_ok=True)
+    destination = backup_base / LEGACY_EXTENSION_ID
+    if destination.exists():
+        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+        destination = backup_base / f"{LEGACY_EXTENSION_ID}-{stamp}"
+    suffix = 1
+    candidate = destination
+    while candidate.exists():
+        candidate = backup_base / f"{destination.name}-{suffix}"
+        suffix += 1
+    shutil.move(str(legacy_dir), str(candidate))
+    return candidate
+
+
 def install_panel(extension_dir: Path, enable_debug: bool = True) -> None:
     if not CEP_SOURCE.is_dir() or not (CEP_SOURCE / "CSXS" / "manifest.xml").is_file():
         raise InstallError("The cep folder or its manifest is missing")
@@ -339,6 +378,11 @@ def run_installer(args: argparse.Namespace) -> int:
         python_path, verification = ensure_runtime(args)
         if not args.verify_only:
             install_panel(extension_dir)
+            archived_legacy = archive_legacy_panel(
+                extension_dir, args.runtime_dir.expanduser().resolve() / "legacy-panel-backup"
+            )
+            if archived_legacy is not None:
+                print(f"Legacy AI Point Tracker panel moved out of CEP extensions to backup: {archived_legacy}")
             verification["installedPanel"] = str(extension_dir.expanduser().resolve())
             args.runtime_dir.mkdir(parents=True, exist_ok=True)
             (args.runtime_dir / "runtime.json").write_text(

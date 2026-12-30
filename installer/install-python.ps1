@@ -1,5 +1,5 @@
 param(
-    [string]$RootDir = (Join-Path $env:LOCALAPPDATA "AI_Point_Tracker")
+    [string]$RootDir = (Join-Path $env:LOCALAPPDATA "OpenTrack")
 )
 
 $ErrorActionPreference = "Stop"

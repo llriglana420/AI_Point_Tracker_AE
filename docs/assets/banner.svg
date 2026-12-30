@@ -22,7 +22,7 @@
     <rect x="565.5" y="312" width="117.0" height="42" rx="11" fill="#173B26" stroke="#2E7D4C"/>
     <text x="624.0" y="338.5" text-anchor="middle" fill="#7CE69A" font-size="16" font-weight="600">MIT Code</text>
     <text x="76" y="417" fill="#8FA2C6" font-size="20" font-weight="400">Free · Open source · Commercial-friendly (Apache-2.0 model)</text>
-    <text x="76" y="449" fill="#6EA0FF" font-size="18" font-weight="600">by anikmua  ·  github.com/llriglana420/AI_Point_Tracker_AE</text>
+    <text x="76" y="449" fill="#6EA0FF" font-size="18" font-weight="600">by anikmua  ·  github.com/llriglana420/Open_tracker_AE</text>
   </g>
   <path d="M 700 392 C 760 392, 788 344, 836 332 C 884 320, 902 228, 956 214 C 1010 200, 1038 134, 1118 98" fill="none" stroke="url(#trajGrad)" stroke-width="7" stroke-linecap="round"/>
   <path d="M 836 332 C 884 320, 902 228, 956 214" fill="none" stroke="#FFD166" stroke-width="7" stroke-linecap="round" stroke-dasharray="10 12" opacity="0.85"/>

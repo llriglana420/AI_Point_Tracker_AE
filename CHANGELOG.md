@@ -4,6 +4,39 @@
 
 ## Русский
 
+### [1.0.16] — 2026-12-30 (Stable, переезд на чистое имя OpenTrack)
+
+Стабильный выпуск **1.0.16** в канал **Main** — полный переезд на чистые идентификаторы `OpenTrack` (пункт 5 из фидбека Никиты) + все улучшения, проверенные в бете `1.0.15b`.
+
+- **Новые технические идентификаторы:** `ExtensionBundleId` = `com.opentrack.panel`, `Extension Id` = `com.opentrack.panel.ui`, папка панели `%APPDATA%\Adobe\CEP\extensions\com.opentrack.panel`, папка движка `%LOCALAPPDATA%\OpenTrack`, репозиторий GitHub `llriglana420/Open_tracker_AE`.
+- **Безопасная миграция без дублей в меню:**
+  - В Inno Setup `AppId` GUID сохранён прежним (одна запись в «Установка и удаление программ»), добавлено `UsePreviousAppDir=no` и перенос старой папки `com.aipointtracker.panel` в `%LOCALAPPDATA%\OpenTrack\legacy-panel-backup\` на этапе `ssInstall` (только после проверки `ExtensionBundleId` в её манифесте).
+  - В `bootstrap.py` добавлена функция `archive_legacy_panel` с тем же переносом в бэкап после копирования новой панели.
+- **Бесшовный переход Python-движка:** `panel.js` сначала ищет venv в `%LOCALAPPDATA%\OpenTrack\venv`, а на переходный период поддерживает fallback на рабочий venv в старом `%LOCALAPPDATA%\AI_Point_Tracker\venv` (с проверкой всех Python-пакетов через `pythonHasRuntime`). Веса модели остаются в общем кэше `~/.cache/tapnextpp` и не перекачиваются.
+- **Обновления и переходный период:** `UPDATE_REPO` указывает на `llriglana420/Open_tracker_AE`; `updater.validate_archive_url` принимает `zipball` URL нового репозитория и старого имени (`AI_Point_Tracker_AE`) строго для владельца `llriglana420` и только с доверенных хостов GitHub. `updater.EXTENSION_ID` обновлён на `com.opentrack.panel` — старые установки переходят на `1.0.16` запуском нового установщика.
+
+### [1.0.15b] — 2026-12-30 (Beta)
+
+Бета-версия в канале **Beta** (флаг Pre-release). Канал **Main**, ветка `main` и стабильный релиз **1.0.14** не изменяются.
+
+- **Единый UI вместо «Простой / Расширенный»:** карточки объектов раскрываются стрелкой и показывают подсказки по режимам; подсказки навигации и режимов точек больше не скрываются.
+- **Модальные окна настроек и благодарностей:** настройки движка, обновления и откат открываются поверх панели по шестерёнке; окно «Благодарности» (красное сердечко между шестерёнкой и языком) содержит первых тестеров и ссылки на их Telegram (список в алфавитном порядке). Закрытие по Escape, фону и крестику.
+- **«Контроль сползания» и «Уточнение кропом (2-й проход)» вынесены в блок трека** рядом со смещением Null, сразу под кнопками «Отследить» / «Создать Null».
+- **Склейки:** кластерный анализ переходов и проверка сохранения изменения устраняют ложные срабатывания на брошенные листья, движение и вспышки света; выбор режима склеек «Выключено» отменяет сканирование и сбрасывает чипы склеек.
+- **«Если скрыта»:** 3 режима (`skip`, `interpolate` с интерполяцией Лагранжа по 4 опорам, `model` — новый дефолт «По модели (авто)»); `hold` убран. В `hostscript.jsx` кадры пропускаются только для `skip`.
+- **Превью траекторий:** окклюдированные сегменты рисуются коралловым пунктиром, маркер текущего кадра виден всегда, опорное кольцо — только на кадре опоры; добавлены ползунки прозрачности (15–100%) и толщины (0.5–3×, отметка 1× посередине).
+- **Раскладка и цвета Null:** в широком режиме подрезка `I/O`, таймлайн и диагностика стоят сразу под превью, кнопки трека — ниже; в узком режиме убран sticky-оверлей кнопок поверх карточек. Индексы лейблов Null пересчитаны по реальной палитре AE (8 Blue, 9 Green, 11 Orange, 13 Fuchsia, 14 Cyan, 1 Red, 2 Yellow) и берутся из актуального цвета группы.
+
+### [1.0.15a] — 2026-12-30 (Beta)
+
+Бета-версия в канале **Beta** (флаг Pre-release). Канал **Main** и стабильная версия **1.0.14** не затрагиваются.
+
+- **Простой / Расширенный интерфейс** с шестерёнкой настроек движка и вкладкой «График» траектории.
+- **Контроль сползания** (NCC) и **уточнение кропом (2-й проход)** в полном разрешении для мелких объектов.
+- **Локальный диапазон трека `I / O`** без перезагрузки футажа и понятное предупреждение при выборе одного кадра.
+- **Исправлены ложные склейки** от вспышек света и изменения освещения.
+- **Адаптивная компоновка** для широких и вертикальных узких доков AE, прогресс подготовки с МБ/скоростью и кнопкой отмены.
+- **Инсталлятор:** исправлен конфликт доступа к файлу лога при параллельной записи (`install-engine.ps1`).
 ### [1.0.14] — 2026-12-27
 
 Стабильный выпуск **1.0.14** в канал **Main**: сглаживание старта трека («прогрев» модели), уборка дублирующей настройки разрешения и исправление рендера кадров через источник «After Effects» на системах с локализованными или кастомными шаблонами выходного модуля.
@@ -412,6 +445,37 @@ Beta с автоматическим перезапуском CEP-панели �
 
 ## English
 
+### [1.0.16] — 2026-12-30 (Stable, clean OpenTrack migration)
+
+Stable **1.0.16** on **Main** — full migration to clean `OpenTrack` identifiers (feedback item #5) including all features verified in beta `1.0.15b`.
+
+- **Clean identifiers:** `ExtensionBundleId` = `com.opentrack.panel`, `Extension Id` = `com.opentrack.panel.ui`, panel folder `%APPDATA%\Adobe\CEP\extensions\com.opentrack.panel`, runtime folder `%LOCALAPPDATA%\OpenTrack`, GitHub repository `llriglana420/Open_tracker_AE`.
+- **Duplicate-free migration:** previous Inno `AppId` GUID kept (single entry in Apps & Features), `UsePreviousAppDir=no` added, legacy `com.aipointtracker.panel` folder moved into `%LOCALAPPDATA%\OpenTrack\legacy-panel-backup\` only after verifying its manifest bundle ID (implemented in both Inno `[Code]` and `bootstrap.py`).
+- **Seamless engine transition:** `panel.js` prefers `%LOCALAPPDATA%\OpenTrack\venv` with a verified fallback to an existing legacy `AI_Point_Tracker` venv during migration. Model weights stay in the shared `~/.cache/tapnextpp` cache.
+- **Update trust:** `UPDATE_REPO` points to `llriglana420/Open_tracker_AE`; `validate_archive_url` accepts `zipball` URLs for both new and legacy repo names of the same owner on trusted GitHub hosts; `updater.EXTENSION_ID` updated to `com.opentrack.panel`.
+
+### [1.0.15b] — 2026-12-30 (Beta)
+
+Beta release in the **Beta** channel (Pre-release flag). The **Main** channel and stable **1.0.14** release are unchanged.
+
+- **Unified UI replacing Simple / Advanced:** expandable object cards with inline mode hints; navigation hints always stay visible.
+- **Modal Settings and Credits dialogs:** settings, updates and rollback open over the panel via the gear button; Credits (red heart in header) lists the first testers with Telegram links in alphabetical order.
+- **Slow drift control and Crop refinement (2nd pass)** moved into the main tracking action block under Track / Create Null.
+- **Scene cuts:** clustered transition analysis with persistence checks eliminates false cuts from thrown leaves, motion and flashes; setting Off cancels scanning and clears cut badges.
+- **When hidden:** 3 modes (`skip`, `interpolate` with 4-anchor Lagrange interpolation, and `model` — new default "By model (auto)"); legacy `hold` removed.
+- **Preview & layout:** occluded segments rendered as coral dashes; opacity and line thickness sliders; timeline/range controls sit right below preview in wide mode; no sticky overlap in narrow vertical docks.
+- **Null label colors:** mapped to the real 16-label palette of modern AE (8 Blue, 9 Green, 11 Orange, 13 Fuchsia, 14 Cyan, 1 Red, 2 Yellow) and computed from current group color.
+
+### [1.0.15a] — 2026-12-30 (Beta)
+
+Beta release in the **Beta** channel (marked Pre-release). The **Main** channel and stable **1.0.14** are unaffected.
+
+- **Simple / Advanced UI** with engine settings gear and a trajectory **Graph** tab.
+- **Slow drift detection** (NCC) and **native-resolution crop refinement (2nd pass)** for small objects.
+- **Local track range `I / O`** without reloading footage and a friendly single-frame warning.
+- **Fixed false scene cuts** caused by light flashes or illumination changes.
+- **Adaptive layout** for wide and narrow vertical AE docks, preparation progress overlay with MB/speed and Cancel.
+- **Installer:** fixed a log-file sharing violation during concurrent writes (`install-engine.ps1`).
 ### [1.0.14] — 2026-12-27
 
 Stable **1.0.14** on **Main**: smooth track start (model warm-up mitigation), removal of the duplicate resolution preset block, and a fix for the After Effects frame source on localized After Effects installs or custom Output Module template packs.

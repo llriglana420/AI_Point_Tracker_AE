@@ -240,10 +240,12 @@ assert.strictEqual(context.app.scheduledTasks[0].repeat, false);
 vm.runInContext(context.app.scheduledTasks[0].code, context);
 assert.deepStrictEqual(context.app.executedCommands, [918273], "Scheduled reopen must execute the new brand menu command");
 vm.runInContext('app.findMenuCommandId = function (name) { return name === "AI Point Tracker" ? 918274 : 0; };', context);
+const scheduledBeforeLegacy = context.app.scheduledTasks.length;
 const legacyReopen = JSON.parse(vm.runInContext("AIPT_schedulePanelReopen(1500)", context));
-assert.strictEqual(legacyReopen.ok, true, "Reopen must fall back to the pre-rename menu label in a running AE session");
-vm.runInContext(context.app.scheduledTasks[context.app.scheduledTasks.length - 1].code, context);
-assert.deepStrictEqual(context.app.executedCommands, [918273, 918274], "Fallback must execute the legacy AI Point Tracker menu command");
+assert.strictEqual(legacyReopen.ok, false, "Reopen must never open an unrelated AI Point Tracker script menu");
+assert.strictEqual(context.app.scheduledTasks.length, scheduledBeforeLegacy, "No task scheduled for foreign menu label");
+assert.deepStrictEqual(context.app.executedCommands, [918273], "Legacy AI Point Tracker menu command must not execute");
+vm.runInContext('app.findMenuCommandId = function (name) { return name === "OpenTrack" ? 918273 : 0; };', context);
 
 
 /* Transform group item writes Rotation and Scale keyframes when requested. */
@@ -262,7 +264,7 @@ const tfApplied = JSON.parse(vm.runInContext(tfCall, context));
 assert.strictEqual(tfApplied.ok, true, tfApplied.error);
 const tfNull = createdNulls[createdNulls.length - 1];
 const visIdx = tfResult.tracks[0].positions.map((_, idx) => {
-  const compTime = videoLayer.startTime + (tfResult.start_frame + idx) / tfResult.fps * 100 / videoLayer.stretch;
+  const compTime = videoLayer.startTime + (tfResult.start_frame + idx) / tfResult.fps * videoLayer.stretch / 100;
   return (tfResult.tracks[0].occluded[idx] || compTime < videoLayer.inPoint - 1e-5 || compTime > videoLayer.outPoint + 1e-5) ? -1 : idx;
 }).filter((idx) => idx >= 0);
 assert.strictEqual(tfNull.position.numKeys, visIdx.length);
@@ -270,6 +272,79 @@ assert.strictEqual(tfNull.rotation.numKeys, visIdx.length);
 assert.strictEqual(tfNull.rotation.values[5], visIdx[5] * 2);
 assert.strictEqual(tfNull.scale.numKeys, visIdx.length);
 assert.deepStrictEqual(Array.from(tfNull.scale.values[3]), [100 + visIdx[3], 100 + visIdx[3]]);
+
+/* Time stretch 50% / 200% and -0 / negative zero startTime edge cases: comp.time must never be negative or -0. */
+let rawCompTime = 0.25;
+Object.defineProperty(comp, "time", {
+  configurable: true,
+  get() { return rawCompTime; },
+  set(value) {
+    if (value < 0 || Object.is(value, -0)) throw new Error("AE Value out of range: " + value);
+    rawCompTime = value;
+  }
+});
+const originalLayerStretch = videoLayer.stretch;
+const originalLayerStart = videoLayer.startTime;
+const originalLayerIn = videoLayer.inPoint;
+const originalLayerOut = videoLayer.outPoint;
+const originalResultStart = source.tracks[0].positions.length;
+for (const stretchPct of [50, 200]) {
+  videoLayer.stretch = stretchPct;
+  videoLayer.startTime = 0.2;
+  videoLayer.inPoint = 0.2;
+  videoLayer.outPoint = 3.0;
+  const stretchResult = {
+    start_frame: 0, fps: 24, resolution: [960, 544],
+    tracks: [{positions: Array.from({length: 30}, (_, i) => [100 + i, 200 + i]), occluded: []}]
+  };
+  const out = JSON.parse(vm.runInContext("AIPT_applyTracksToNulls(" + JSON.stringify(JSON.stringify(footage)) + "," +
+    JSON.stringify(JSON.stringify([{name: "Stretch " + stretchPct, result: stretchResult}])) + ",'en')", context));
+  assert.strictEqual(out.ok, true, `Stretch ${stretchPct}% apply failed: ${out.error}`);
+  const sNull = createdNulls[createdNulls.length - 1];
+  for (let k = 0; k < sNull.position.times.length; k++) {
+    const t = sNull.position.times[k];
+    const expected = 0.2 + (k) / 24 * stretchPct / 100;
+    assert.ok(Math.abs(t - expected) < 1e-9, `Stretch ${stretchPct}% key ${k}: expected ${expected}, got ${t}`);
+  }
+}
+/* Layer starting at -1/24s: first frame in comp lands on -1/24 -> skipped or clamped, never throws Value out of range. */
+videoLayer.stretch = 100;
+videoLayer.startTime = -1 / 24 - 1e-12;
+videoLayer.inPoint = -1 / 24 - 1e-12;
+videoLayer.outPoint = 3.0;
+const edgeResult = {
+  start_frame: 0, fps: 24, resolution: [960, 544],
+  tracks: [{positions: Array.from({length: 6}, (_, i) => [100 + i, 200 + i]), occluded: []}]
+};
+const edgeOut = JSON.parse(vm.runInContext("AIPT_applyTracksToNulls(" + JSON.stringify(JSON.stringify(footage)) + "," +
+  JSON.stringify(JSON.stringify([{name: "Edge -0", result: edgeResult}])) + ",'en')", context));
+assert.strictEqual(edgeOut.ok, true, `Negative-zero edge failed: ${edgeOut.error}`);
+const edgeNull = createdNulls[createdNulls.length - 1];
+for (const t of edgeNull.position.times) assert.ok(t >= 0 && !Object.is(t, -0), "Key time must be >= 0 and never -0");
+const singleEdge = JSON.parse(vm.runInContext("AIPT_applyTrackToNull(" + JSON.stringify(JSON.stringify(footage)) + "," +
+  JSON.stringify(path.join(root, "tracks.json")) + ")", context));
+assert.strictEqual(singleEdge.ok, true, `Single Null negative edge failed: ${singleEdge.error}`);
+
+videoLayer.stretch = originalLayerStretch;
+videoLayer.startTime = originalLayerStart;
+videoLayer.inPoint = originalLayerIn;
+videoLayer.outPoint = originalLayerOut;
+
+/* activeItem is a FootageItem (user clicked Project panel during tracking): must still find original comp. */
+comp.id = 777;
+const footageItemMock = {name: "other_video.mp4"};
+context.app.project.activeItem = footageItemMock;
+context.app.project.numItems = 1;
+context.app.project.item = function (i) { return i === 1 ? comp : null; };
+const lostFocusContext = JSON.parse(JSON.stringify(footage));
+lostFocusContext.compId = 777;
+const lostFocusCall = "AIPT_applyTracksToNulls(" + JSON.stringify(JSON.stringify(lostFocusContext)) + "," +
+  JSON.stringify(JSON.stringify([{name: "Null From Footage Focus", result: multiA}])) + ",'ru')";
+const lostFocusApplied = JSON.parse(vm.runInContext(lostFocusCall, context));
+assert.strictEqual(lostFocusApplied.ok, true, `Must create Null even when activeItem is Footage: ${lostFocusApplied.error}`);
+assert.strictEqual(createdNulls[createdNulls.length - 1].name, "Null From Footage Focus");
+assert.strictEqual(comp.time, 0.25, "Target comp time restored after creating Null in background");
+context.app.project.activeItem = comp;
 
 console.log("Host JSX transform properties: OK");
 console.log("Host JSX smoke test: OK (13 keys, 8 occluded frames, numbered/ranged sequences, scheduled panel reopen)");

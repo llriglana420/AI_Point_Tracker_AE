@@ -203,10 +203,10 @@ vm.runInContext(panelSource.slice(startSlice, endSlice), qCtx);
     start_frame: 0, fps: 24, resolution: [960, 540],
     tracks: [{positions: [[0, 0], [999, 999], [999, 999], [10, 20], [999, 999]], occluded: [false, true, true, false, true], manual: [false, false, false, false, false]}]
   };
-  const held = M.applyWhenHidden(occRes, "hold");
-  deepEq(held.tracks[0].positions[1], [0, 0], "Hold fills gap with last visible position");
-  deepEq(held.tracks[0].positions[4], [10, 20], "Hold fills trailing gap with last visible position");
-  assert.strictEqual(held.tracks[0].occluded[1], true, "Occlusion flags preserved in hold mode");
+  const legacyHold = M.applyWhenHidden(occRes, "hold");
+  deepEq(legacyHold.tracks[0].positions[1], [999, 999], "Removed legacy hold mode safely falls back to model positions");
+  deepEq(legacyHold.tracks[0].positions[4], [999, 999], "Removed legacy hold trailing frame falls back to model positions");
+  assert.strictEqual(legacyHold.tracks[0].occluded[1], true, "Occlusion flags preserved for legacy hold fallback");
   const interp = M.applyWhenHidden(occRes, "interpolate");
   assert.ok(Math.abs(interp.tracks[0].positions[1][0] - 10 / 3) < 1e-9 && Math.abs(interp.tracks[0].positions[1][1] - 20 / 3) < 1e-9, "Interpolate first gap frame (t=1/3)");
   assert.ok(Math.abs(interp.tracks[0].positions[2][0] - 20 / 3) < 1e-9, "Interpolate second gap frame (t=2/3)");
@@ -221,9 +221,9 @@ vm.runInContext(panelSource.slice(startSlice, endSlice), qCtx);
     rotation: [10, null, null, 50],
     scale: [[100, 100], null, null, [200, 200]]
   };
-  const rsHold = M.applyWhenHidden(rsBase, "hold");
-  deepEq(rsHold.rotation.slice(0, 4), [10, 10, 10, 50], "Hold fills hidden Rotation keys with last known angle");
-  deepEq(rsHold.scale[2], [100, 100], "Hold fills hidden Scale with last known scale");
+  const rsModel = M.applyWhenHidden(rsBase, "model");
+  deepEq(rsModel.rotation.slice(0, 4), [10, null, null, 50], "Model mode leaves Rotation array untouched");
+  deepEq(rsModel.scale[2], null, "Model mode leaves Scale array untouched");
   const rsInterp = M.applyWhenHidden(rsBase, "interpolate");
   assert.ok(Math.abs(rsInterp.rotation[1] - 23.3333333) < 1e-5 && Math.abs(rsInterp.rotation[2] - 36.6666666) < 1e-5, "Interpolate fills hidden Rotation linearly");
   assert.ok(Math.abs(rsInterp.scale[1][0] - 100 / 0.75) < 1e-9 && Math.abs(rsInterp.scale[2][0] - 500 / 3) < 1e-9, "Interpolate fills hidden Scale linearly");
