@@ -92,6 +92,9 @@
       updateError_no_releases: "В выбранном канале пока нет доступных релизов.",
       updateError_install_failed: "Ошибка установки. Изменённые файлы восстановлены из резервной копии.",
       updateError_unknown: "{detail}",
+      updateRetry: "Повторить",
+      updateBadge: "Доступно обновление",
+      updateBadgeTitle: "Доступно обновление — нажмите, чтобы открыть установку",
       localTracking: "Локальный трекинг",
       openInAE: "Откройте панель через Window → Extensions → OpenTrack в After Effects.",
       hostUnavailable: "Панель должна быть открыта в After Effects.",
@@ -429,6 +432,9 @@
       updateError_no_releases: "No releases are available in the selected channel yet.",
       updateError_install_failed: "Installation failed. Changed files were restored from the backup.",
       updateError_unknown: "{detail}",
+      updateRetry: "Retry",
+      updateBadge: "Update available",
+      updateBadgeTitle: "An update is available — click to open installation",
       localTracking: "Local tracking",
       openInAE: "Open the panel via Window → Extensions → OpenTrack in After Effects.",
       hostUnavailable: "The panel must be opened in After Effects.",
@@ -679,6 +685,48 @@
   };
 
   var releaseNotes = {
+    "1.0.17b": {
+      ru: [
+        "Тестовая бета 1.0.17b для проверки механизма обновлений (канал Beta): у панелей на 1.0.17a при открытии или перезагрузке (Ctrl+R) через ~2,5 секунды должна появиться зелёная плашка «Доступно обновление» рядом с шестерёнкой без ручной проверки.",
+        "Все правки из 1.0.17a сохранены без изменений: фикс SSL certificate has expired в проверке и скачивании обновлений, автоповторы сети, статус и кнопка «Повторить» внутри окна настроек, галочка сглаживания старта рядом с 2-м проходом.",
+        "Напоминание: стабильная версия и канал Main по-прежнему остаются на 1.0.16 — эта сборка доступна только на канале Beta.",
+        "После установки 1.0.17b проверьте футер панели (должно быть v1.0.17b), отсутствие плашки при повторном открытии и откат обратно на стабильную 1.0.16 через канал Main."
+      ],
+      en: [
+        "Test beta 1.0.17b to verify the update mechanism (Beta channel): panels on 1.0.17a should show the green Update available pill next to the gear icon ~2.5 seconds after opening or reloading (Ctrl+R) the panel, without clicking Check for updates.",
+        "Includes all 1.0.17a fixes unchanged: SSL certificate has expired fix for update checks and downloads, network retries, inline update status with Retry in Settings, and smooth-start checkbox next to the 2nd pass option.",
+        "Reminder: the stable release and Main channel remain on 1.0.16 — this build is only offered on the Beta channel.",
+        "After installing 1.0.17b, check the footer version (should read v1.0.17b), confirm the pill disappears when reopening the panel, and test switching back to stable 1.0.16 via the Main channel."
+      ]
+    },
+    "1.0.17a": {
+      ru: [
+        "Локальная сборка 1.0.17a для теста (на GitHub не публикуется). Автопроверка обновлений при открытии панели: примерно через 2,5 секунды после старта панель сама проверяет канал обновлений в фоне, не перекрывая статус видео и не показывая лишних ошибок при нестабильной сети.",
+        "Плашка «Доступно обновление» рядом с шестерёнкой: если найдена более новая версия, в шапке рядом с шестерёнкой настроек появляется зелёная плашка «Доступно обновление» (плюс зелёная точка на шестерёнке). Клик по плашке сразу открывает окно настроек с готовой кнопкой установки.",
+        "Исправлена ошибка SSL «certificate has expired» на части компьютеров: обновления теперь проверяют сертификаты GitHub по собственному набору сертификатов (cacert.pem из pip + системное хранилище корневых сертификатов Windows), игнорируя старые переменные SSL_CERT_FILE, которые могут оставаться в окружении After Effects.",
+        "Автоповторы сетевых запросов: при кратковременном таймауте или сбросе соединения до GitHub скрипт обновления сам делает до 3 попыток с короткой паузой, прежде чем показать ошибку."
+      ],
+      en: [
+        "Local build 1.0.17a for testing (not published on GitHub). Automatic update check on panel open: ~2.5 seconds after launch the panel quietly checks your update channel in the background without overwriting video status or showing network error popups.",
+        "Update available pill next to the gear icon: when a newer version exists, a green Update available pill appears in the header next to the settings gear (plus the green gear dot). Clicking the pill opens Settings with the install button ready.",
+        "Fixed SSL 'certificate has expired' errors on some machines: updater now verifies GitHub certificates against its own clean CA set (pip's bundled cacert.pem + Windows root certificate store), ignoring stale SSL_CERT_FILE environment overrides inherited from After Effects.",
+        "Automatic network retries: on transient timeouts or connection resets to GitHub the updater now retries up to 3 times with short backoff before reporting a failure."
+      ]
+    },
+    "1.0.16a": {
+      ru: [
+        "Локальная сборка 1.0.16a для проверки правок (ещё не опубликована на GitHub). Внимание: на канале Main проверка обновлений предложит «Обновить до 1.0.16» — нажатие этой кнопки заменит локальную сборку стабильной 1.0.16.",
+        "Статус обновлений теперь прямо в окне «Настройки»: сообщения о проверке, установке и ошибках выводятся внутри блока «Обновления» (дублируются в нижней строке панели), видны даже при открытом окне настроек.",
+        "Понятная ошибка сети с деталями и кнопкой «Повторить»: при сбое связи с GitHub панель дополнительно показывает техническую причину (таймаут, SSL-сертификат, сброс соединения) и кнопку «Повторить» прямо под сообщением.",
+        "Галочка «Сглаживать старт трека» перенесена из настроек движка в основной блок трека и стоит рядом с «Уточнение кропом (2-й проход)»; настройка сохраняется сразу при переключении."
+      ],
+      en: [
+        "Local build 1.0.16a for testing changes (not yet published on GitHub). Note: checking updates on the Main channel offers Update to 1.0.16 — clicking it overwrites this local build with stable 1.0.16.",
+        "Update status lives inside the Settings window: check, install and error messages appear right inside the Updates block (also mirrored in the bottom status bar), so they are visible while Settings is open.",
+        "Clear network errors with technical detail and a Retry button: connection failures now include the underlying reason (timeout, SSL certificate, connection reset) plus a Retry button right below the message.",
+        "Smooth track start checkbox moved out of Engine settings into the main tracking block, right next to Crop refinement (2nd pass); changes are saved immediately."
+      ]
+    },
     "1.0.16": {
       ru: [
         "Чистый переезд на OpenTrack: панель теперь полностью называется OpenTrack на уровне идентификаторов — новый ID расширения com.opentrack.panel, отдельная папка в CEP и репозиторий на GitHub Open_tracker_AE. Старого «AI Point Tracker» в папках и технических путях больше нет.",
@@ -982,6 +1030,9 @@
   };
 
   var releaseDates = {
+    "1.0.17b": "2026-12-30",
+    "1.0.17a": "2026-12-30",
+    "1.0.16a": "2026-12-30",
     "1.0.16": "2026-12-30",
     "1.0.15b": "2026-12-30",
     "1.0.15a": "2026-12-30",

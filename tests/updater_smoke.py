@@ -1,5 +1,6 @@
 import importlib.util
 import io
+import urllib.error
 import json
 import tempfile
 import unittest
@@ -70,6 +71,32 @@ class UpdaterSmokeTest(unittest.TestCase):
 
     def tearDown(self):
         tempfile.tempdir = None
+
+    def test_request_bytes_retries_transient_network_failures(self):
+        class FakeResponse:
+            headers = {}
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def read(self, limit):
+                return b'[{"tag_name":"v1.0.1"}]'
+
+        with mock.patch.object(updater.urllib.request, "urlopen",
+                               side_effect=[urllib.error.URLError("timed out"), FakeResponse()]) as opener, \
+             mock.patch.object(updater.time, "sleep") as sleeper:
+            data = updater.request_bytes("https://api.github.com/repos/test/repo/releases")
+        self.assertEqual(data, b'[{"tag_name":"v1.0.1"}]')
+        self.assertEqual(opener.call_count, 2)
+        self.assertEqual(sleeper.call_count, 1)
+
+        with mock.patch.object(updater.urllib.request, "urlopen",
+                               side_effect=urllib.error.HTTPError("u", 404, "Not Found", {}, None)), \
+             mock.patch.object(updater.time, "sleep") as sleeper:
+            with self.assertRaises(updater.UpdateError) as caught:
+                updater.request_bytes("https://api.github.com/repos/test/repo/releases")
+        self.assertEqual(caught.exception.code, "network")
+        sleeper.assert_not_called()
 
     def test_versions_and_repository_urls(self):
         self.assertEqual(updater.parse_version("v1.0.1"), (1, 0, 1, 1000))

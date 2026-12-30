@@ -36,6 +36,7 @@ function Icon({ name, className = "" }) {
 function createUIStore() {
   let state = {
     message: { text: "", type: "", revision: 0 },
+    updateStatus: { text: "", type: "", canRetry: false, retryLabel: "", busy: false, revision: 0 },
     progress: { percent: 0, visible: false, indeterminate: false, eta: "", overlay: false, title: "", detail: "", cancelLabel: "", revision: 0 },
     whatsNew: { visible: false, version: "", title: "", subtitle: "", closeLabel: "", doneLabel: "", items: [], history: [], historyTitle: "", currentLabel: "", revision: 0 }
   };
@@ -47,6 +48,14 @@ function createUIStore() {
     setMessage(text, type) {
       state = { ...state, message: {
         text: String(text || ""), type: type || "", revision: state.message.revision + 1
+      }};
+      notify();
+    },
+    setUpdateStatus(text, type, canRetry, retryLabel, busy) {
+      state = { ...state, updateStatus: {
+        text: String(text || ""), type: type || "", canRetry: !!canRetry,
+        retryLabel: String(retryLabel || "Повторить"), busy: !!busy,
+        revision: state.updateStatus.revision + 1
       }};
       notify();
     },
@@ -97,6 +106,42 @@ function StatusMessage() {
       </AnimatePresence>
       <span className="message-text">{message.text}</span>
     </div>
+  );
+}
+
+function retryUpdateAction() {
+  try {
+    window.dispatchEvent(new Event("aipt:retry-update"));
+  } catch (error) {
+    const button = document.getElementById("updateButton");
+    if (button && !button.disabled) button.click();
+  }
+}
+
+function UpdateStatusBlock() {
+  const { updateStatus } = useUIState();
+  const iconName = updateStatus.type === "success" ? "check" : updateStatus.type === "error" ? "error" : "info";
+  return (
+    <AnimatePresence initial={false}>
+      {updateStatus.text && (
+        <motion.div id="updateStatusBox" key="update-status-box"
+          className={`update-status-box${updateStatus.type ? ` is-${updateStatus.type}` : ""}`}
+          initial={{ opacity: 0, height: 0, marginTop: 0 }} animate={{ opacity: 1, height: "auto", marginTop: 10 }}
+          exit={{ opacity: 0, height: 0, marginTop: 0 }} transition={{ duration: 0.16 }}
+          role="status" aria-live="polite" aria-atomic="true">
+          <div className="update-status-body">
+            <span className="message-icon update-status-icon"><Icon name={iconName} /></span>
+            <span className="message-text update-status-text">{updateStatus.text}</span>
+            {updateStatus.canRetry && !updateStatus.busy && (
+              <button id="updateRetryButton" className="update-retry-button" type="button" onClick={retryUpdateAction}>
+                <Icon name="refresh" /><span>{updateStatus.retryLabel}</span>
+              </button>
+            )}
+          </div>
+          {updateStatus.busy && <div className="update-status-busy-bar" aria-hidden="true"><span /></div>}
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -299,10 +344,6 @@ function SettingsModal() {
                               <option value="ae" data-i18n="frameEngineAe">After Effects — точный цвет</option>
                             </select>
                           </label>
-                          <label className="smooth-start-field" data-i18n-title="smoothStartTitle" title="Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения">
-                            <input id="smoothStartCheckbox" type="checkbox" defaultChecked />
-                            <span data-i18n="smoothStart">Сглаживать старт трека</span>
-                          </label>
                         </div>
                         <details className="custom-paths">
                           <summary data-i18n="customPaths">Кастомные пути</summary>
@@ -341,6 +382,7 @@ function SettingsModal() {
                                     <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="beta" aria-pressed="false">Beta</motion.button>
                                   </div>
                                 </div>
+                                <UpdateStatusBlock />
                               </section>
               <details id="rollbackDetails" className="rollback-panel">
                                 <summary data-i18n="rollbackTitle">Откатить версию</summary>
@@ -407,6 +449,10 @@ function App() {
               data-i18n-title="gearPanelTitle" title="Настройки движка, обновления и откат версии"
               data-i18n-aria="gearPanelTitle" aria-label="Настройки">
               <Icon name="gear" /><span id="gearUpdateDot" className="gear-update-dot" hidden></span>
+            </button>
+            <button id="updateBadgeButton" className="update-badge-pill" type="button" hidden
+              data-i18n-title="updateBadgeTitle" title="Доступно обновление — открыть установку">
+              <Icon name="update" /><span data-i18n="updateBadge">Доступно обновление</span>
             </button>
             <button id="creditsButton" className="header-icon-button credits-button" type="button"
               data-i18n-title="creditsButtonTitle" title="Благодарности тестерам"
@@ -552,6 +598,10 @@ function App() {
                   <input id="cropRefineCheckbox" type="checkbox" />
                   <span data-i18n="cropRefineLabel">Уточнение кропом (2-й проход)</span>
                 </label>
+                <label className="track-smooth-start-row" data-i18n-title="smoothStartTitle" title="Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения">
+                  <input id="smoothStartCheckbox" type="checkbox" defaultChecked />
+                  <span data-i18n="smoothStart">Сглаживать старт трека</span>
+                </label>
               </section>
             </section>
 
@@ -678,7 +728,7 @@ function App() {
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.16</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.17b</span></footer>
       </main>
       <WhatsNewDialog />
       <SettingsModal />
