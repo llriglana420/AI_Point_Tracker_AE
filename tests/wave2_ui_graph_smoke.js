@@ -9,14 +9,17 @@ const app = fs.readFileSync(path.join(root, "ui", "app.jsx"), "utf8");
 const css = fs.readFileSync(path.join(root, "cep", "css", "panel.css"), "utf8");
 
 /* 1) Markup & CSS contracts */
-for (const id of ["settingsGearButton", "gearUpdateDot", "uiModeSimpleButton", "uiModeAdvancedButton", "tabPointsButton", "tabGraphButton", "trajectoryGraphPanel", "trajectoryCanvas", "graphEditButton"]) {
+for (const id of ["settingsGearButton", "gearUpdateDot", "creditsButton", "tabPointsButton", "tabGraphButton", "trajectoryGraphPanel", "trajectoryCanvas", "graphEditButton"]) {
   assert.strictEqual((app.match(new RegExp(`id="${id}"`, "g")) || []).length, 1, `ID ${id} must appear once in app.jsx`);
 }
-assert.ok(css.includes("body.ui-simple .object-card:not(.is-expanded) .object-mode-row"), "Simple collapsed card hides mode settings via CSS");
-assert.ok(css.includes("body.ui-simple .object-card:not(.is-expanded) .member-coordinates"), "Simple collapsed card hides coordinates (revealed on expand)");
-assert.ok(css.includes("body:not(.settings-open) .service-area { display: none; }"), "Gear panel hidden by default via CSS without DOM removal");
+assert.ok(!app.includes("uiModeSimpleButton") && !app.includes('className="ui-mode-switch"'), "Simple/Advanced switch removed");
+assert.ok(!css.includes("body.ui-simple"), "body.ui-simple rules removed");
+assert.ok(css.includes(".object-card:not(.is-expanded) .object-mode-row"), "Collapsed card hides mode settings via CSS");
+assert.ok(css.includes(".object-card:not(.is-expanded) .member-coordinates"), "Collapsed card hides coordinates (revealed on expand)");
+assert.ok(css.includes("body.settings-open #settingsModal"), "Settings modal opens as overlay via body class");
 assert.ok(css.includes("body.graph-tab-active #pointList"), "Graph tab hides point list via CSS");
-assert.ok(!css.slice(css.indexOf("Wave 2: Simple / Advanced UI")).includes("position: fixed"), "Wave 2 layout uses no position:fixed");
+const actionRulesCss = (css.match(/[^{}]*\.actions\s*\{[^}]*\}/g) || []).join("\n");
+assert.ok(!actionRulesCss.includes("position: fixed"), "Action bar uses no position:fixed");
 
 /* Lightweight mock DOM for executing renderPointList and graph functions */
 function makeElement(tag) {
@@ -106,14 +109,16 @@ const origRender = ctx.renderPointList;
 ctx.renderPointList = function () { origRender(); };
 ctx.updatePointDisplay = function () { origRender(); };
 
-// Load Wave 2 functions block (applyUIMode ... drawTrajectoryGraph)
-const wStart = panel.indexOf("  function applyUIMode() {");
+// Load modal & panel-tab functions block (toggleSettingsPanel ... drawTrajectoryGraph)
+const wStart = panel.indexOf("  function toggleSettingsPanel(forceOpen) {");
 const wEnd = panel.indexOf("  function pointDisplayPosition(", wStart);
 assert.ok(wStart > 0 && wEnd > wStart);
 // drawOverlay inside startGraphPointEdit is stubbed above; load block
 vm.runInContext(panel.slice(wStart, wEnd), ctx);
-ctx.setUIMode("simple");
-assert.strictEqual(ctx.document.body.classList.contains("ui-simple"), true, "Simple mode applies body.ui-simple");
+ctx.toggleSettingsPanel(true);
+assert.strictEqual(ctx.document.body.classList.contains("settings-open"), true, "Settings modal applies body.settings-open");
+ctx.toggleSettingsPanel(false);
+assert.strictEqual(ctx.document.body.classList.contains("settings-open"), false, "Settings modal closes cleanly");
 
 // Build 3 groups: 1 single point, 1 twoPoint (P1, P2), 1 multi-point group (3 points)
 ctx.state.groups = [

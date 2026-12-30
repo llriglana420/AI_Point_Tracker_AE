@@ -650,11 +650,11 @@
     return result;
   }
 
-  /* Hidden/occluded frame filling: "skip" (unchanged flags), "hold" (last visible), "interpolate" (linear gap fill).
-     Occlusion flags are preserved so diagnostics and Opacity keys still know which frames were hidden. */
+  /* Hidden/occluded frame filling: "skip" (unchanged flags), "hold" (last visible), "interpolate" (Lagrange curve gap fill),
+     "model" (keep raw model positions). Occlusion flags are preserved so diagnostics and Opacity keys still know hidden frames. */
   function applyWhenHidden(result, mode) {
     if (!result) return result;
-    if (mode !== "hold" && mode !== "interpolate") return result;
+    if (mode !== "interpolate") return result;
     var copy = cloneGroupResult(result);
     var positions = copy.tracks[0].positions;
     var occluded = copy.tracks[0].occluded;
@@ -665,21 +665,30 @@
 
     for (i = 0; i < n; i++) {
       if (!occluded[i] && positions[i]) continue;
-      var before = -1, after = -1;
+      var before = -1, after = -1, vBefore = -1, vAfter = -1;
       for (var v = 0; v < visible.length; v++) {
-        if (visible[v] < i) before = visible[v];
-        if (visible[v] > i) { after = visible[v]; break; }
+        if (visible[v] < i) { before = visible[v]; vBefore = v; }
+        if (visible[v] > i) { after = visible[v]; vAfter = v; break; }
       }
-      if (mode === "hold") {
-        var refIdx = before >= 0 ? before : visible[0];
-        positions[i] = [positions[refIdx][0], positions[refIdx][1]];
-      } else {
+      {
         if (before >= 0 && after >= 0) {
-          var t = (i - before) / (after - before);
-          positions[i] = [
-            positions[before][0] + (positions[after][0] - positions[before][0]) * t,
-            positions[before][1] + (positions[after][1] - positions[before][1]) * t
-          ];
+          var candIdx = [vBefore > 0 ? visible[vBefore - 1] : -1, before, after, vAfter < visible.length - 1 ? visible[vAfter + 1] : -1];
+          var ax = [];
+          for (var q = 0; q < candIdx.length; q++) if (candIdx[q] >= 0 && ax.indexOf(candIdx[q]) === -1) ax.push(candIdx[q]);
+          var m = ax.length;
+          var px = 0, py = 0;
+          for (var a = 0; a < m; a++) {
+            var w = 1, ap = positions[ax[a]];
+            for (var b = 0; b < m; b++) if (b !== a) w *= (i - ax[b]) / (ax[a] - ax[b]);
+            px += w * ap[0]; py += w * ap[1];
+          }
+          var lt = (i - before) / (after - before);
+          var pA = positions[before], pB = positions[after];
+          var linx = pA[0] + (pB[0] - pA[0]) * lt, liny = pA[1] + (pB[1] - pA[1]) * lt;
+          var chord = Math.sqrt((pB[0] - pA[0]) * (pB[0] - pA[0]) + (pB[1] - pA[1]) * (pB[1] - pA[1]));
+          var ddx = px - linx, ddy = py - liny, ddist = Math.sqrt(ddx * ddx + ddy * ddy);
+          if (ddist > chord && ddist > 1e-6) { px = linx + ddx / ddist * chord; py = liny + ddy / ddist * chord; }
+          positions[i] = [px, py];
         } else {
           var fallbackIdx = before >= 0 ? before : after;
           positions[i] = [positions[fallbackIdx][0], positions[fallbackIdx][1]];
@@ -722,8 +731,8 @@
         }
       }
     }
-    fillChannel(copy.rotation, mode === "interpolate", false);
-    fillChannel(copy.scale, mode === "interpolate", true);
+    fillChannel(copy.rotation, true, false);
+    fillChannel(copy.scale, true, true);
     return copy;
   }
 
@@ -862,7 +871,7 @@
     var result = group.smoothedResult ? cloneGroupResult(group.smoothedResult) : buildBaseGroupResult(group, allPoints);
     if (!result) return null;
     result = applyGroupManualOverrides(group, result);
-    result = applyWhenHidden(result, group.whenHidden || "skip");
+    result = applyWhenHidden(result, group.whenHidden || "model");
     return result;
   }
 

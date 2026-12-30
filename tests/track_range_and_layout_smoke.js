@@ -10,16 +10,16 @@ const panel = fs.readFileSync(path.join(root, "cep", "js", "panel.js"), "utf8");
 /* 1) Markup placement and IDs */
 const viewerIdx = app.indexOf('id="viewerSection"');
 const serviceIdx = app.indexOf('<div className="service-area">');
-const viewerEnd = app.lastIndexOf("</section>", serviceIdx);
+const viewerEnd = app.indexOf("</section>", app.indexOf('className="viewer-diagnostics"'));
 const actionsIdx = app.indexOf('<section className="actions"');
 const transportIdx = app.indexOf('className="transport-and-refresh"');
-assert.ok(viewerIdx > 0 && actionsIdx > transportIdx && actionsIdx < viewerEnd && actionsIdx < serviceIdx,
+assert.ok(viewerIdx > 0 && actionsIdx > transportIdx && actionsIdx < viewerEnd,
   "Actions block sits inside viewerSection right after transport row, above range bar and slider");
 const rangeBarIdx = app.indexOf('className="track-range-bar"');
 const sliderIdx = app.indexOf('id="frameSlider"');
-assert.ok(actionsIdx < rangeBarIdx && actionsIdx < sliderIdx, "Primary track & Null buttons appear before range bar and slider");
 assert.ok(rangeBarIdx > viewerIdx && rangeBarIdx < viewerEnd, "Range bar sits inside viewer section");
-assert.ok(transportIdx < rangeBarIdx && rangeBarIdx < sliderIdx, "Range bar sits directly above the slider (after transport row)");
+assert.ok(transportIdx < rangeBarIdx && rangeBarIdx < sliderIdx && sliderIdx < actionsIdx,
+  "Range bar, slider and timeline sit right below transport/preview and above tracking action buttons");
 
 for (const id of ["trackRangeIn", "trackRangeOut", "setRangeInButton", "setRangeOutButton", "resetRangeButton", "trackRangeCount"]) {
   assert.strictEqual((app.match(new RegExp(`id="${id}"`, "g")) || []).length, 1, `${id} once in JSX`);

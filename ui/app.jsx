@@ -20,7 +20,8 @@ const icons = {
   error: "M12 8v5M12 17h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
   info: "M12 11v6M12 7h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
   close: "M6 6l12 12M18 6L6 18",
-  gear: "M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.03H3v-4h.05A1.7 1.7 0 0 0 4.6 8.95a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 8.97 4.6a1.7 1.7 0 0 0 1.03-1.55V3h4v.05a1.7 1.7 0 0 0 1.03 1.55 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.55 1.03H21v4h-.05A1.7 1.7 0 0 0 19.4 15z"
+  gear: "M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.03H3v-4h.05A1.7 1.7 0 0 0 4.6 8.95a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 8.97 4.6a1.7 1.7 0 0 0 1.03-1.55V3h4v.05a1.7 1.7 0 0 0 1.03 1.55 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.55 1.03H21v4h-.05A1.7 1.7 0 0 0 19.4 15z",
+  heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"
 };
 
 function Icon({ name, className = "" }) {
@@ -259,6 +260,133 @@ function WhatsNewDialog() {
   );
 }
 
+function SettingsModal() {
+  return (
+    <div id="settingsModal" className="modal-backdrop settings-modal-backdrop">
+      <div className="modal-dialog settings-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+        <div className="modal-header">
+          <h2 id="settingsModalTitle" data-i18n="settingsModalTitle">Настройки</h2>
+          <button id="settingsModalClose" className="modal-close" type="button"
+            data-i18n-title="settingsModalClose" data-i18n-aria="settingsModalClose" title="Закрыть настройки" aria-label="Закрыть настройки">
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="modal-body">
+          <div className="service-area">
+            <div className="service-right">
+              <details className="settings" open={true}>
+                <summary data-i18n="engineSettings">Настройки движка</summary>
+      <div className="settings-grid">
+                          <label data-i18n-title="resolutionTitle" title="512 — выше точность на мелких объектах, но медленнее; 256 — быстрее и легче для GPU, подходит для крупных чётких объектов">
+                            <span data-i18n="modelResolution">Разрешение модели</span>
+                            <select id="resolution" defaultValue="512">
+                              <option value="512" data-i18n="resolutionAccurate">512 — точнее</option>
+                              <option value="256" data-i18n="resolutionFast">256 — быстрее</option>
+                            </select>
+                          </label>
+                          <label>
+                            <span data-i18n="device">Устройство</span>
+                            <select id="device" defaultValue="auto">
+                              <option value="auto" data-i18n="auto">Авто</option>
+                              <option value="cuda">CUDA</option>
+                              <option value="cpu">CPU</option>
+                            </select>
+                          </label>
+                          <label className="frame-engine-field" data-i18n-title="frameEngineTitle" title="Источник кадров для модели: FFmpeg быстро читает видео, After Effects рендерит кадры в PNG с проектным цветом EXR и любыми кодеками AE">
+                            <span data-i18n="frameEngine">Источник кадров</span>
+                            <select id="frameEngine" defaultValue="ffmpeg">
+                              <option value="ffmpeg" data-i18n="frameEngineFfmpeg">FFmpeg — быстро</option>
+                              <option value="ae" data-i18n="frameEngineAe">After Effects — точный цвет</option>
+                            </select>
+                          </label>
+                          <label className="smooth-start-field" data-i18n-title="smoothStartTitle" title="Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения">
+                            <input id="smoothStartCheckbox" type="checkbox" defaultChecked />
+                            <span data-i18n="smoothStart">Сглаживать старт трека</span>
+                          </label>
+                        </div>
+                        <details className="custom-paths">
+                          <summary data-i18n="customPaths">Кастомные пути</summary>
+                          <label>
+                            <span data-i18n="pythonAuto">Python (пусто — автоматически)</span>
+                            <input id="pythonPath" type="text" spellCheck="false" placeholder="...\venv\Scripts\python.exe" />
+                          </label>
+                          <label>
+                            <span data-i18n="checkpointAuto">Чекпоинт (пусто — автоматически)</span>
+                            <input id="checkpointPath" type="text" spellCheck="false" placeholder="...\tapnextpp_512.ckpt" />
+                          </label>
+                          <label>
+                            <span data-i18n="ffmpegAuto">FFmpeg (пусто — автоматически)</span>
+                            <input id="ffmpegPath" type="text" spellCheck="false" placeholder="...\ffmpeg.exe" />
+                          </label>
+                        </details>
+                        <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
+              </details>
+            </div>
+            <div className="service-left">
+              <section className="update-section" aria-label="Updates">
+                                <div className="update-heading">
+                                  <div className="update-title-group">
+                                    <span className="section-label" data-i18n="updates">Обновления</span>
+                                    <motion.button whileTap={{ scale: 0.96 }} id="whatsNewButton" className="whats-new-button" type="button"
+                                      data-i18n="whatsNew">Что нового</motion.button>
+                                  </div>
+                                </div>
+                                <div id="updateChannelHint" className="channel-hint" data-i18n="mainChannelHint">Только стабильные номерные версии</div>
+                                <div className="update-controls-row">
+                                  <motion.button whileTap={{ scale: 0.99 }} id="updateButton" className="update-button" type="button">
+                                    <Icon name="update" /><span id="updateButtonLabel" data-i18n="updateCheck">Проверить обновление</span>
+                                  </motion.button>
+                                  <div className="channel-switch" role="group" data-i18n-aria="updateChannel" aria-label="Канал обновлений">
+                                    <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="main" className="is-active" aria-pressed="true">Main</motion.button>
+                                    <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="beta" aria-pressed="false">Beta</motion.button>
+                                  </div>
+                                </div>
+                              </section>
+              <details id="rollbackDetails" className="rollback-panel">
+                                <summary data-i18n="rollbackTitle">Откатить версию</summary>
+                                <div className="rollback-content">
+                                  <label>
+                                    <span data-i18n="rollbackVersion">Доступные предыдущие версии</span>
+                                    <select id="rollbackVersion" disabled>
+                                      <option data-i18n="rollbackEmpty">Сначала проверьте обновления</option>
+                                    </select>
+                                  </label>
+                                  <button id="rollbackButton" className="rollback-button" type="button" data-i18n="rollbackInstall" disabled>
+                                    Установить выбранную версию
+                                  </button>
+                                </div>
+                              </details>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CreditsModal() {
+  return (
+    <div id="creditsModal" className="modal-backdrop credits-modal-backdrop">
+      <div className="modal-dialog credits-modal-dialog" role="dialog" aria-modal="true" aria-labelledby="creditsModalTitle">
+        <div className="modal-header credits-modal-header">
+          <span className="credits-badge"><Icon name="heart" /></span>
+          <div className="credits-title-group">
+            <h2 id="creditsModalTitle" data-i18n="creditsModalTitle">Благодарности</h2>
+            <p data-i18n="creditsModalSubtitle">Спасибо всем, кто помогает делать OpenTrack лучше. Имена указаны в алфавитном порядке (А–Я)</p>
+          </div>
+          <button id="creditsModalClose" className="modal-close" type="button"
+            data-i18n-title="creditsModalClose" data-i18n-aria="creditsModalClose" title="Закрыть благодарности" aria-label="Закрыть благодарности">
+            <Icon name="close" />
+          </button>
+        </div>
+        <div className="modal-body">
+          <div id="creditsList" className="credits-list"></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   return (
     <MotionConfig reducedMotion="user">
@@ -279,6 +407,11 @@ function App() {
               data-i18n-title="gearPanelTitle" title="Настройки движка, обновления и откат версии"
               data-i18n-aria="gearPanelTitle" aria-label="Настройки">
               <Icon name="gear" /><span id="gearUpdateDot" className="gear-update-dot" hidden></span>
+            </button>
+            <button id="creditsButton" className="header-icon-button credits-button" type="button"
+              data-i18n-title="creditsButtonTitle" title="Благодарности тестерам"
+              data-i18n-aria="creditsButtonTitle" aria-label="Благодарности тестерам">
+              <Icon name="heart" />
             </button>
             <div className="language-switch" role="group" aria-label="Language / Язык">
               <motion.button whileTap={{ scale: 0.92 }} type="button" data-language="ru" className="is-active">RU</motion.button>
@@ -330,6 +463,54 @@ function App() {
                   <span id="timeLabel" className="time-label">00:00:00</span>
                 </div>
               </div>
+              <div className="track-range-bar" data-i18n-title="trackRangeBarTitle" title="Локальная подрезка диапазона трека без перезагрузки видео">
+                <span className="track-range-caption" data-i18n="trackRangeLabel">Трек</span>
+                <label className="track-range-field" data-i18n-title="trackRangeInTitle" title="Начало диапазона (0 — первый кадр подрезанного слоя)">
+                  <span>I</span><input id="trackRangeIn" type="number" min="0" step="1" defaultValue="0" />
+                </label>
+                <label className="track-range-field" data-i18n-title="trackRangeOutTitle" title="Конец диапазона включительно (отсчёт от начала подрезанного слоя)">
+                  <span>O</span><input id="trackRangeOut" type="number" min="0" step="1" defaultValue="0" />
+                </label>
+                <button id="setRangeInButton" className="range-step-button" type="button" data-i18n-title="setRangeInTitle" title="Начало диапазона = текущий кадр на превью">I←</button>
+                <button id="setRangeOutButton" className="range-step-button" type="button" data-i18n-title="setRangeOutTitle" title="Конец диапазона = текущий кадр на превью">O←</button>
+                <button id="resetRangeButton" className="range-reset-button" type="button" data-i18n-title="trackRangeResetTitle" title="Вернуть полный диапазон подрезанного слоя">↺</button>
+                <span id="trackRangeCount" className="track-range-count"></span>
+              </div>
+              <input id="frameSlider" className="frame-slider" type="range" min="0" max="0" defaultValue="0" step="1" disabled
+                data-i18n-aria="frameTimeline" aria-label="Кадры видео" />
+              <div className="frame-row">
+                <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
+              </div>
+
+              <div className="viewer-diagnostics">
+                <div className="preview-diagnostics">
+                  <label className="path-toggle"><input id="showPathsCheckbox" type="checkbox" defaultChecked /><span data-i18n="showTrajectories">Траектории</span></label>
+                  <div className="problem-navigation">
+                    <button id="previousProblemButton" type="button" data-i18n="prevProblem" disabled>Предыдущая</button>
+                    <button id="nextProblemButton" type="button" data-i18n="nextProblem" disabled>Следующая</button>
+                  </div>
+                </div>
+                <div className="overlay-style-row">
+                  <label className="overlay-style-control" data-i18n-title="overlayOpacityTitle" title="Прозрачность линий траекторий, точек и маркеров на превью">
+                    <span data-i18n="overlayOpacityLabel">Прозрачность</span>
+                    <input id="overlayOpacitySlider" type="range" min="15" max="100" step="5" defaultValue="100" />
+                    <span id="overlayOpacityValue" className="overlay-style-value">100%</span>
+                  </label>
+                  <label className="overlay-style-control" data-i18n-title="overlayThicknessTitle" title="Толщина линий траектории и размер маркеров точек">
+                    <span data-i18n="overlayThicknessLabel">Толщина</span>
+                    <input id="overlayThicknessSlider" type="range" min="0" max="100" step="1" defaultValue="50" />
+                    <span id="overlayThicknessValue" className="overlay-style-value">1×</span>
+                  </label>
+                </div>
+                <div className="diagnostic-meta">
+                  <span id="problemSummary">Проблемных кадров нет</span>
+                  <div className="diagnostic-legend">
+                    <button id="legendOccludedButton" className="legend-chip legend-occluded" type="button" disabled>Оккл 0</button>
+                    <button id="legendJumpButton" className="legend-chip legend-jump" type="button" disabled>Скач 0</button>
+                    <button id="legendManualButton" className="legend-chip legend-manual" type="button" disabled>Прав 0</button>
+                  </div>
+                </div>
+              </div>
               <section className="actions" aria-label="Tracking">
                 <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
                   <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
@@ -358,145 +539,22 @@ function App() {
                     <input id="nullOffsetY" type="number" step="1" defaultValue="0" />
                   </label>
                 </div>
+                <label className="drift-control-row" data-i18n-title="driftSensitivityTitle" title="Ищет плавное сползание точки с объекта по совпадению патча и подсвечивает такие кадры в существующих «Скачках»">
+                  <span className="drift-control-caption" data-i18n="driftSensitivityLabel">Контроль сползания</span>
+                  <select id="driftSensitivity" defaultValue="medium">
+                    <option value="off" data-i18n="driftOff">Выключен</option>
+                    <option value="low" data-i18n="driftLow">Низкая чувствительность</option>
+                    <option value="medium" data-i18n="driftMedium">Средняя</option>
+                    <option value="high" data-i18n="driftHigh">Высокая</option>
+                  </select>
+                </label>
+                <label className="crop-refine-row" data-i18n-title="cropRefineTitle" title="Второй проход модели по кропам вокруг точки в полном разрешении: точнее на мелких объектах, но примерно в 2 раза дольше">
+                  <input id="cropRefineCheckbox" type="checkbox" />
+                  <span data-i18n="cropRefineLabel">Уточнение кропом (2-й проход)</span>
+                </label>
               </section>
-              <div className="track-range-bar" data-i18n-title="trackRangeBarTitle" title="Локальная подрезка диапазона трека без перезагрузки видео">
-                <span className="track-range-caption" data-i18n="trackRangeLabel">Трек</span>
-                <label className="track-range-field" data-i18n-title="trackRangeInTitle" title="Начало диапазона (0 — первый кадр подрезанного слоя)">
-                  <span>I</span><input id="trackRangeIn" type="number" min="0" step="1" defaultValue="0" />
-                </label>
-                <label className="track-range-field" data-i18n-title="trackRangeOutTitle" title="Конец диапазона включительно (отсчёт от начала подрезанного слоя)">
-                  <span>O</span><input id="trackRangeOut" type="number" min="0" step="1" defaultValue="0" />
-                </label>
-                <button id="setRangeInButton" className="range-step-button" type="button" data-i18n-title="setRangeInTitle" title="Начало диапазона = текущий кадр на превью">I←</button>
-                <button id="setRangeOutButton" className="range-step-button" type="button" data-i18n-title="setRangeOutTitle" title="Конец диапазона = текущий кадр на превью">O←</button>
-                <button id="resetRangeButton" className="range-reset-button" type="button" data-i18n-title="trackRangeResetTitle" title="Вернуть полный диапазон подрезанного слоя">↺</button>
-                <span id="trackRangeCount" className="track-range-count"></span>
-              </div>
-              <input id="frameSlider" className="frame-slider" type="range" min="0" max="0" defaultValue="0" step="1" disabled
-                data-i18n-aria="frameTimeline" aria-label="Кадры видео" />
-              <div className="frame-row">
-                <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
-              </div>
-
-              <div className="viewer-diagnostics">
-                <div className="preview-diagnostics">
-                  <label className="path-toggle"><input id="showPathsCheckbox" type="checkbox" defaultChecked /><span data-i18n="showTrajectories">Траектории</span></label>
-                  <div className="problem-navigation">
-                    <button id="previousProblemButton" type="button" data-i18n="prevProblem" disabled>Предыдущая</button>
-                    <button id="nextProblemButton" type="button" data-i18n="nextProblem" disabled>Следующая</button>
-                  </div>
-                </div>
-                <div className="diagnostic-meta">
-                  <span id="problemSummary">Проблемных кадров нет</span>
-                  <div className="diagnostic-legend">
-                    <button id="legendOccludedButton" className="legend-chip legend-occluded" type="button" disabled>Оккл 0</button>
-                    <button id="legendJumpButton" className="legend-chip legend-jump" type="button" disabled>Скач 0</button>
-                    <button id="legendManualButton" className="legend-chip legend-manual" type="button" disabled>Прав 0</button>
-                  </div>
-                </div>
-              </div>
             </section>
 
-            <div className="service-area">
-              <div className="service-left">
-                <section className="update-section" aria-label="Updates">
-                  <div className="update-heading">
-                    <div className="update-title-group">
-                      <span className="section-label" data-i18n="updates">Обновления</span>
-                      <motion.button whileTap={{ scale: 0.96 }} id="whatsNewButton" className="whats-new-button" type="button"
-                        data-i18n="whatsNew">Что нового</motion.button>
-                    </div>
-                  </div>
-                  <div id="updateChannelHint" className="channel-hint" data-i18n="mainChannelHint">Только стабильные номерные версии</div>
-                  <div className="update-controls-row">
-                    <motion.button whileTap={{ scale: 0.99 }} id="updateButton" className="update-button" type="button">
-                      <Icon name="update" /><span id="updateButtonLabel" data-i18n="updateCheck">Проверить обновление</span>
-                    </motion.button>
-                    <div className="channel-switch" role="group" data-i18n-aria="updateChannel" aria-label="Канал обновлений">
-                      <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="main" className="is-active" aria-pressed="true">Main</motion.button>
-                      <motion.button whileTap={{ scale: 0.94 }} type="button" data-update-channel="beta" aria-pressed="false">Beta</motion.button>
-                    </div>
-                  </div>
-                </section>
-              </div>
-              <div className="service-right">
-                <details id="rollbackDetails" className="rollback-panel">
-                  <summary data-i18n="rollbackTitle">Откатить версию</summary>
-                  <div className="rollback-content">
-                    <label>
-                      <span data-i18n="rollbackVersion">Доступные предыдущие версии</span>
-                      <select id="rollbackVersion" disabled>
-                        <option data-i18n="rollbackEmpty">Сначала проверьте обновления</option>
-                      </select>
-                    </label>
-                    <button id="rollbackButton" className="rollback-button" type="button" data-i18n="rollbackInstall" disabled>
-                      Установить выбранную версию
-                    </button>
-                  </div>
-                </details>
-
-                <details className="settings">
-                  <summary><Icon name="settings" /><span data-i18n="engineSettings">Настройки движка</span></summary>
-                  <div className="settings-grid">
-                    <label data-i18n-title="resolutionTitle" title="512 — выше точность на мелких объектах, но медленнее; 256 — быстрее и легче для GPU, подходит для крупных чётких объектов">
-                      <span data-i18n="modelResolution">Разрешение модели</span>
-                      <select id="resolution" defaultValue="512">
-                        <option value="512" data-i18n="resolutionAccurate">512 — точнее</option>
-                        <option value="256" data-i18n="resolutionFast">256 — быстрее</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span data-i18n="device">Устройство</span>
-                      <select id="device" defaultValue="auto">
-                        <option value="auto" data-i18n="auto">Авто</option>
-                        <option value="cuda">CUDA</option>
-                        <option value="cpu">CPU</option>
-                      </select>
-                    </label>
-                    <label className="frame-engine-field" data-i18n-title="frameEngineTitle" title="Источник кадров для модели: FFmpeg быстро читает видео, After Effects рендерит кадры в PNG с проектным цветом EXR и любыми кодеками AE">
-                      <span data-i18n="frameEngine">Источник кадров</span>
-                      <select id="frameEngine" defaultValue="ffmpeg">
-                        <option value="ffmpeg" data-i18n="frameEngineFfmpeg">FFmpeg — быстро</option>
-                        <option value="ae" data-i18n="frameEngineAe">After Effects — точный цвет</option>
-                      </select>
-                    </label>
-                    <label className="smooth-start-field" data-i18n-title="smoothStartTitle" title="Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения">
-                      <input id="smoothStartCheckbox" type="checkbox" defaultChecked />
-                      <span data-i18n="smoothStart">Сглаживать старт трека</span>
-                    </label>
-                    <label data-i18n-title="driftSensitivityTitle" title="Ищет плавное сползание точки с объекта по совпадению патча и подсвечивает такие кадры в существующих «Скачках»">
-                      <span data-i18n="driftSensitivityLabel">Контроль сползания</span>
-                      <select id="driftSensitivity" defaultValue="medium">
-                        <option value="off" data-i18n="driftOff">Выключен</option>
-                        <option value="low" data-i18n="driftLow">Низкая чувствительность</option>
-                        <option value="medium" data-i18n="driftMedium">Средняя</option>
-                        <option value="high" data-i18n="driftHigh">Высокая</option>
-                      </select>
-                    </label>
-                    <label className="smooth-start-field" data-i18n-title="cropRefineTitle" title="Второй проход модели по кропам вокруг точки в полном разрешении: точнее на мелких объектах, но примерно в 2 раза дольше">
-                      <input id="cropRefineCheckbox" type="checkbox" />
-                      <span data-i18n="cropRefineLabel">Уточнение кропом (2-й проход)</span>
-                    </label>
-                  </div>
-                  <details className="custom-paths">
-                    <summary data-i18n="customPaths">Кастомные пути</summary>
-                    <label>
-                      <span data-i18n="pythonAuto">Python (пусто — автоматически)</span>
-                      <input id="pythonPath" type="text" spellCheck="false" placeholder="...\venv\Scripts\python.exe" />
-                    </label>
-                    <label>
-                      <span data-i18n="checkpointAuto">Чекпоинт (пусто — автоматически)</span>
-                      <input id="checkpointPath" type="text" spellCheck="false" placeholder="...\tapnextpp_512.ckpt" />
-                    </label>
-                    <label>
-                      <span data-i18n="ffmpegAuto">FFmpeg (пусто — автоматически)</span>
-                      <input id="ffmpegPath" type="text" spellCheck="false" placeholder="...\ffmpeg.exe" />
-                    </label>
-                  </details>
-                  <button id="saveSettingsButton" className="text-button save-settings" type="button" data-i18n="saveSettings">Сохранить настройки</button>
-                </details>
-              </div>
-            </div>
           </div>
 
           <div className="layout-col layout-col-right">
@@ -510,10 +568,6 @@ function App() {
                   <strong id="pointLabel" data-i18n="noPointsYet">Добавьте точки на видео</strong>
                 </div>
                 <button id="clearPointButton" className="text-button" type="button" data-i18n="deleteObject" disabled>Удалить объект</button>
-              </div>
-              <div className="ui-mode-switch" role="group" data-i18n-aria="uiModeLabel" aria-label="Режим интерфейса">
-                <button id="uiModeSimpleButton" type="button" className="is-active" aria-pressed="true" data-i18n="uiModeSimple">Простой</button>
-                <button id="uiModeAdvancedButton" type="button" aria-pressed="false" data-i18n="uiModeAdvanced">Расширенный</button>
               </div>
               <div className="point-mode-actions">
                 <button id="addPointModeButton" className="mode-button is-active" type="button" data-i18n="addPointMode">Добавить точку</button>
@@ -624,9 +678,11 @@ function App() {
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.15a</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.15b</span></footer>
       </main>
       <WhatsNewDialog />
+      <SettingsModal />
+      <CreditsModal />
     </MotionConfig>
   );
 }

@@ -1,10 +1,13 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.15a";
+  var CURRENT_VERSION = "1.0.15b";
   var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
+  /* AE label palette (verified in AE 26.x prefs): 1 Red, 2 Yellow, 3 Aqua, 4 Pink, 5 Lavender, 6 Peach, 7 Sea Foam,
+     8 Blue, 9 Green, 10 Purple, 11 Orange, 12 Brown, 13 Fuchsia, 14 Cyan, 15 Sandstone, 16 Dark Green */
+  var TRACK_AE_LABELS = {"#3b8bff": 8, "#59d6a3": 9, "#f59e0b": 11, "#e879f9": 13, "#22d3ee": 14, "#fb7185": 1, "#a3e635": 2};
   var MANUAL_COLOR = "#ffd166";
   var OCCLUDED_COLOR = "#ff5964";
   var JUMP_COLOR = "#ff9f43";
@@ -59,6 +62,8 @@
     sceneMode: localStorage.getItem("aipt.sceneMode") || "off",
     frameEngine: localStorage.getItem("aipt.frameEngine") || "ffmpeg",
     detectedCuts: [],
+    overlayOpacity: 1,
+    overlayLineScale: 1,
     sceneScanDoneOnce: false,
     sceneScanning: false,
     scenePause: null,
@@ -151,6 +156,7 @@
     if (window.AIPT_UI && window.AIPT_UI.getState().whatsNew.visible) {
       openWhatsNew(state.whatsNewVersion, false);
     }
+    renderCreditsList();
   }
 
   function setProgress(percent, visible, indeterminate, etaText, extra) {
@@ -394,8 +400,21 @@
   }
 
   function colorLabel(color) {
-    var index = TRACK_COLORS.indexOf(color);
-    return index >= 0 ? index + 1 : 9;
+    var key = String(color || "").toLowerCase();
+    if (TRACK_AE_LABELS[key]) return TRACK_AE_LABELS[key];
+    var refs = {1: [181, 56, 56], 2: [228, 216, 76], 3: [169, 203, 199], 4: [229, 188, 201], 5: [169, 169, 202],
+      6: [231, 193, 158], 7: [179, 199, 179], 8: [103, 125, 224], 9: [74, 164, 76], 10: [142, 44, 154],
+      11: [232, 146, 13], 12: [127, 69, 42], 13: [244, 109, 214], 14: [61, 162, 165], 15: [168, 150, 119], 16: [30, 64, 30]};
+    var m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/.exec(key);
+    if (!m) return 8;
+    var rgb = [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)];
+    var best = 8, bestDist = Infinity;
+    Object.keys(refs).forEach(function (k) {
+      var r = refs[k];
+      var d = Math.pow(rgb[0] - r[0], 2) + Math.pow(rgb[1] - r[1], 2) + Math.pow(rgb[2] - r[2], 2);
+      if (d < bestDist) { bestDist = d; best = Number(k); }
+    });
+    return best;
   }
 
   function nextPointColor(groupId) {
@@ -891,12 +910,14 @@
       var hiddenLabel = createElement("label", "hidden-mode-label");
       hiddenLabel.appendChild(createElement("span", "", t("whenHiddenLabel")));
       var hiddenSelect = createElement("select", "when-hidden-select");
-      [["skip", t("hiddenSkip")], ["hold", t("hiddenHold")], ["interpolate", t("hiddenInterpolate")]].forEach(function (pair) {
+      [["skip", t("hiddenSkip")], ["interpolate", t("hiddenInterpolate")], ["model", t("hiddenModel")]].forEach(function (pair) {
         var option = createElement("option", "", pair[1]);
         option.value = pair[0];
         hiddenSelect.appendChild(option);
       });
-      hiddenSelect.value = group.whenHidden || "skip";
+      var currentHiddenMode = (group.whenHidden === "skip" || group.whenHidden === "interpolate" || group.whenHidden === "model") ? group.whenHidden : "model";
+      group.whenHidden = currentHiddenMode;
+      hiddenSelect.value = currentHiddenMode;
       hiddenSelect.disabled = busy;
       hiddenSelect.addEventListener("click", function (event) { event.stopPropagation(); });
       hiddenSelect.addEventListener("change", function () {
@@ -920,6 +941,8 @@
       opacityLabel.appendChild(createElement("span", "", t("writeOpacityShort")));
       hiddenRow.appendChild(opacityLabel);
       card.appendChild(hiddenRow);
+      var hiddenHintKey = currentHiddenMode === "skip" ? "hiddenHintSkip" : (currentHiddenMode === "interpolate" ? "hiddenHintInterpolate" : "hiddenHintModel");
+      card.appendChild(createElement("div", "object-mode-hint is-hidden-mode-hint", t(hiddenHintKey)));
 
       var twoPointIds = group.mode === "twoPoint" ? effectiveTwoPointIds(group, members) : null;
 
@@ -1178,6 +1201,11 @@
   function renderSceneCutChips() {
     if (!elements.sceneCutChips) return;
     elements.sceneCutChips.innerHTML = "";
+    var chipMode = (elements.sceneMode && elements.sceneMode.value) || state.sceneMode || "off";
+    if (chipMode === "off") {
+      if (elements.sceneScanSummary) elements.sceneScanSummary.textContent = "";
+      return;
+    }
     var cuts = state.detectedCuts || [];
     if (elements.sceneScanSummary) {
       elements.sceneScanSummary.textContent = state.sceneScanning ? t("sceneScanningShort") :
@@ -1327,9 +1355,13 @@
     if (typeof updatePartialButtons === "function") updatePartialButtons();
     if (typeof updateSmoothButtons === "function") updateSmoothButtons();
     if (typeof updateScenePausePanel === "function") updateScenePausePanel();
+    var sceneModeNow = (elements.sceneMode && elements.sceneMode.value) || state.sceneMode || "off";
+    var sceneControlsOff = sceneModeNow === "off";
     if (elements.sceneScanButton) {
-      elements.sceneScanButton.disabled = running || updating || extraBusy || !ready;
+      elements.sceneScanButton.disabled = sceneControlsOff || running || updating || extraBusy || !ready;
     }
+    if (elements.sceneThreshold) elements.sceneThreshold.disabled = sceneControlsOff || running || updating || extraBusy;
+    if (elements.patchMinScore) elements.patchMinScore.disabled = sceneControlsOff || running || updating || extraBusy;
     if (elements.resolution) elements.resolution.disabled = running || updating || extraBusy;
     if (elements.nullOffsetX) elements.nullOffsetX.disabled = running || updating || extraBusy;
     if (elements.nullOffsetY) elements.nullOffsetY.disabled = running || updating || extraBusy;
@@ -1524,53 +1556,70 @@
     context.stroke();
   }
 
-  function drawOverlayTrack(result, manualMap, color, isActive, label, width, cross, frameColors) {
+  function drawOverlayTrack(result, manualMap, color, isActive, label, width, cross, frameColors, hiddenMode) {
     if (!result || !result.tracks || !result.tracks[0]) return;
     var context = elements.overlay.getContext("2d");
     var track = result.tracks[0];
     var positions = track.positions;
     var occluded = track.occluded || [];
     var start = Number(result.start_frame) || 0;
+    var mode = hiddenMode || "model";
+    var useHiddenPositions = mode !== "skip";
     var manualAt = function (abs, idx) {
       if (manualMap) return !!manualMap[abs];
       return !!(track.manual && track.manual[idx]);
     };
-    context.globalAlpha = isActive ? 0.96 : 0.62;
-    context.lineWidth = Math.max(isActive ? 2.5 : 1.8, width / (isActive ? 280 : 380));
+    var lsTrack = (state.overlayLineScale && isFinite(state.overlayLineScale)) ? state.overlayLineScale : 1;
+    context.lineWidth = Math.max(isActive ? 2.5 : 1.8, width / (isActive ? 280 : 380)) * lsTrack;
+    var hasDash = typeof context.setLineDash === "function";
     for (var i = 1; i < positions.length; i++) {
-      if (occluded[i] || occluded[i - 1] || !positions[i] || !positions[i - 1]) continue;
+      if (!positions[i] || !positions[i - 1]) continue;
+      var hiddenSegment = !!(occluded[i] || occluded[i - 1]);
       var manualSegment = manualAt(start + i, i) || manualAt(start + i - 1, i - 1);
       context.beginPath();
       context.moveTo(positions[i - 1][0], positions[i - 1][1]);
       context.lineTo(positions[i][0], positions[i][1]);
-      context.strokeStyle = manualSegment ? MANUAL_COLOR : (frameColors && frameColors[i] ? frameColors[i] : color);
+      if (hiddenSegment) {
+        context.globalAlpha = useHiddenPositions ? (isActive ? 0.92 : 0.6) : (isActive ? 0.42 : 0.28);
+        if (hasDash) context.setLineDash([Math.max(5, width / 85), Math.max(4, width / 110)]);
+        context.strokeStyle = manualSegment ? MANUAL_COLOR : OCCLUDED_COLOR;
+      } else {
+        context.globalAlpha = isActive ? 0.96 : 0.62;
+        if (hasDash) context.setLineDash([]);
+        context.strokeStyle = manualSegment ? MANUAL_COLOR : (frameColors && frameColors[i] ? frameColors[i] : color);
+      }
       context.stroke();
     }
+    if (hasDash) context.setLineDash([]);
+    context.lineWidth = Math.max(isActive ? 2.5 : 1.8, width / (isActive ? 280 : 380)) * lsTrack;
+    context.globalAlpha = isActive ? 0.96 : 0.62;
 
     for (i = 0; i < positions.length; i++) {
       if (!positions[i]) continue;
       var frameNumber = start + i;
-      if (occluded[i] || window.AIPT_Multi.isJumpAt(result, i, width, state.context.sourceHeight)) {
+      if (window.AIPT_Multi.isJumpAt(result, i, width, state.context.sourceHeight)) {
         context.globalAlpha = 0.95;
         context.beginPath();
-        context.arc(positions[i][0], positions[i][1], Math.max(3, width / 500), 0, Math.PI * 2);
+        context.arc(positions[i][0], positions[i][1], Math.max(3, width / 500) * lsTrack, 0, Math.PI * 2);
         context.lineWidth = Math.max(1.5, width / 900);
-        context.strokeStyle = occluded[i] ? OCCLUDED_COLOR : JUMP_COLOR;
+        context.strokeStyle = JUMP_COLOR;
         context.stroke();
       }
       if (manualAt(frameNumber, i)) {
         context.globalAlpha = 1;
         context.beginPath();
-        context.arc(positions[i][0], positions[i][1], Math.max(3, width / 420), 0, Math.PI * 2);
+        context.arc(positions[i][0], positions[i][1], Math.max(3, width / 420) * lsTrack, 0, Math.PI * 2);
         context.fillStyle = MANUAL_COLOR;
         context.fill();
       }
     }
 
     var currentIndex = window.AIPT_Multi.positionIndex(result, state.currentFrame);
-    if (label && currentIndex >= 0 && !occluded[currentIndex]) {
+    if (label && currentIndex >= 0 && positions[currentIndex]) {
       context.globalAlpha = 1;
-      drawCircle(positions[currentIndex][0], positions[currentIndex][1], manualAt(state.currentFrame, currentIndex) ? MANUAL_COLOR : (frameColors && frameColors[currentIndex] ? frameColors[currentIndex] : color), Math.max(5, width / 170));
+      var curHidden = !!occluded[currentIndex];
+      var curColor = manualAt(state.currentFrame, currentIndex) ? MANUAL_COLOR : (curHidden ? OCCLUDED_COLOR : (frameColors && frameColors[currentIndex] ? frameColors[currentIndex] : color));
+      drawCircle(positions[currentIndex][0], positions[currentIndex][1], curColor, Math.max(5, width / 170) * lsTrack);
       context.font = "bold " + Math.max(12, Math.round(width / 75)) + "px Segoe UI, Arial, sans-serif";
       context.fillStyle = "#ffffff";
       context.strokeStyle = "rgba(0,0,0,0.85)";
@@ -1582,8 +1631,9 @@
 
   function drawQueryCrosshair(x, y, color, cross, width, tag) {
     var context = elements.overlay.getContext("2d");
+    var lsQ = (state.overlayLineScale && isFinite(state.overlayLineScale)) ? state.overlayLineScale : 1;
     context.globalAlpha = 1;
-    drawCircle(x, y, color, Math.max(4, width / 190));
+    drawCircle(x, y, color, Math.max(4, width / 190) * lsQ);
     context.beginPath();
     context.moveTo(x - cross, y);
     context.lineTo(x + cross, y);
@@ -1616,7 +1666,7 @@
     context.clearRect(0, 0, width, height);
     if (!state.showTrajectories) return;
 
-    var cross = Math.max(9, width / 90);
+    var cross = Math.max(9, width / 90) * ((state.overlayLineScale && isFinite(state.overlayLineScale)) ? state.overlayLineScale : 1);
     context.lineCap = "round";
     context.lineJoin = "round";
 
@@ -1639,17 +1689,17 @@
             var toIdx = Math.min(chainColors.length, iv.end - chainResult.start_frame);
             for (var ci = fromIdx; ci < toIdx; ci++) chainColors[ci] = segColor;
           });
-          drawOverlayTrack(chainResult, null, group.color, isActive, label, width, cross, chainColors);
+          drawOverlayTrack(chainResult, null, group.color, isActive, label, width, cross, chainColors, group.whenHidden || "model");
         }
         members.forEach(function (point) {
           if (!point.enabled) return;
-          context.globalAlpha = 1;
-          context.beginPath();
-          context.arc(point.x, point.y, Math.max(5, width / 230), 0, Math.PI * 2);
-          context.lineWidth = Math.max(2, width / 420);
-          context.strokeStyle = point.color || group.color;
-          context.stroke();
           if (!chainResult || state.currentFrame === point.frame) {
+            context.globalAlpha = 1;
+            context.beginPath();
+            context.arc(point.x, point.y, Math.max(5, width / 230), 0, Math.PI * 2);
+            context.lineWidth = Math.max(2, width / 420);
+            context.strokeStyle = point.color || group.color;
+            context.stroke();
             drawQueryCrosshair(point.x, point.y, point.color || group.color, cross, width);
           }
         });
@@ -1659,7 +1709,7 @@
       var transformPositions = [];
       members.forEach(function (point) {
         if (!point.enabled) return;
-        drawOverlayTrack(point.result, point.manualFrames, point.color || group.color, isActive, "", width, cross);
+        drawOverlayTrack(point.result, point.manualFrames, point.color || group.color, isActive, "", width, cross, null, group.whenHidden || "model");
         if (point.result && state.currentFrame !== point.frame) {
           var pIdx = window.AIPT_Multi.positionIndex(point.result, state.currentFrame);
           var pTrack = point.result.tracks[0];
@@ -1683,7 +1733,7 @@
         context.stroke();
       }
       var groupResult = window.AIPT_Multi.buildGroupResult(group, state.points);
-      drawOverlayTrack(groupResult, null, group.color, isActive, label, width, cross);
+      drawOverlayTrack(groupResult, null, group.color, isActive, label, width, cross, null, group.whenHidden || "model");
     });
     context.globalAlpha = 1;
 
@@ -1701,7 +1751,7 @@
     });
     context.globalAlpha = 1;
 
-    if (state.detectedCuts && state.detectedCuts.indexOf(state.currentFrame) !== -1) {
+    if (state.sceneMode !== "off" && state.detectedCuts && state.detectedCuts.indexOf(state.currentFrame) !== -1) {
       context.fillStyle = "rgba(245, 158, 11, 0.85)";
       context.fillRect(0, 0, width, Math.max(5, height / 160));
       context.font = "bold " + Math.max(14, Math.round(height / 26)) + "px sans-serif";
@@ -2065,32 +2115,102 @@
     });
   }
 
-  function applyUIMode() {
-    var mode = state.uiMode === "advanced" ? "advanced" : "simple";
-    state.uiMode = mode;
-    if (document.body) document.body.classList.toggle("ui-simple", mode === "simple");
-    if (elements.uiModeSimpleButton) {
-      elements.uiModeSimpleButton.classList.toggle("is-active", mode === "simple");
-      elements.uiModeSimpleButton.setAttribute("aria-pressed", mode === "simple" ? "true" : "false");
-    }
-    if (elements.uiModeAdvancedButton) {
-      elements.uiModeAdvancedButton.classList.toggle("is-active", mode === "advanced");
-      elements.uiModeAdvancedButton.setAttribute("aria-pressed", mode === "advanced" ? "true" : "false");
-    }
-  }
-
-  function setUIMode(mode) {
-    state.uiMode = mode === "advanced" ? "advanced" : "simple";
-    try { localStorage.setItem("aipt.uiMode", state.uiMode); } catch (err) {}
-    applyUIMode();
-    renderPointList();
-  }
-
   function toggleSettingsPanel(forceOpen) {
     if (!document.body) return;
     var open = typeof forceOpen === "boolean" ? forceOpen : !document.body.classList.contains("settings-open");
     document.body.classList.toggle("settings-open", open);
+    if (open) {
+      document.body.classList.remove("credits-open");
+      if (elements.creditsButton) elements.creditsButton.classList.remove("is-active");
+    }
     if (elements.settingsGearButton) elements.settingsGearButton.classList.toggle("is-active", open);
+    if (open && elements.settingsModalClose && elements.settingsModalClose.focus) {
+      try { elements.settingsModalClose.focus(); } catch (focusErr) {}
+    }
+  }
+
+  function toggleCreditsPanel(forceOpen) {
+    if (!document.body) return;
+    var open = typeof forceOpen === "boolean" ? forceOpen : !document.body.classList.contains("credits-open");
+    document.body.classList.toggle("credits-open", open);
+    if (open) {
+      document.body.classList.remove("settings-open");
+      if (elements.settingsGearButton) elements.settingsGearButton.classList.remove("is-active");
+      renderCreditsList();
+    }
+    if (elements.creditsButton) elements.creditsButton.classList.toggle("is-active", open);
+    if (open && elements.creditsModalClose && elements.creditsModalClose.focus) {
+      try { elements.creditsModalClose.focus(); } catch (focusErr) {}
+    }
+  }
+
+  /* Testers & contributors: add real names, roles and social links here.
+     Each entry: { name, role: {ru, en}, links: [{type: "telegram"|"github"|"youtube"|"globe", url, label}] } */
+  var CREDITS_PEOPLE = [
+    {
+      name: "AE Templates",
+      role: {ru: "Распространение", en: "Promotion & distribution"},
+      links: [{type: "telegram", url: "https://t.me/AETemp", label: "Telegram — @AETemp"}]
+    },
+    {
+      name: "Artem Sergeevich",
+      role: {ru: "Тестирование, форк под Nuke", en: "Testing, Nuke fork"},
+      links: [{type: "telegram", url: "https://t.me/Artemiy_0810", label: "Telegram — @Artemiy_0810"}]
+    },
+    {
+      name: "George",
+      role: {ru: "Тестирование", en: "Testing"},
+      links: [{type: "telegram", url: "https://t.me/k1geoorge", label: "Telegram — @k1geoorge"}]
+    },
+    {
+      name: "Max Fisher",
+      role: {ru: "Тестирование", en: "Testing"},
+      links: [{type: "telegram", url: "https://t.me/fishermaxi", label: "Telegram — @fishermaxi"}]
+    },
+    {
+      name: "Nikita Shilov",
+      role: {ru: "Распространение и тестирование", en: "Promotion & testing"},
+      links: [{type: "telegram", url: "https://t.me/motionxamon", label: "Telegram — @motionxamon"}]
+    }
+  ];
+
+  var SOCIAL_SVG_PATHS = {
+    telegram: "M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15.79-1.15 4.77-1.63 6.33-.2.66-.59.88-.97.9-.82.05-1.44-.54-2.24-1.06-1.24-.81-1.94-1.32-3.15-2.12-.13-.09-.3-.18-.3-.36 0-.17.18-.28.3-.35l4.68-2.98c.2-.13.43-.3.32-.46-.12-.16-.3-.1-.48-.04-.22.07-3.43 2.18-6.05 3.87-.57.38-1.09.57-1.56.56-.52-.01-1.52-.3-2.26-.55-.91-.3-1.64-.46-1.57-.97.03-.27.42-.55 1.16-.84 4.54-1.98 7.57-3.29 9.1-3.93 4.32-1.8 5.22-2.11 5.8-2.12.13 0 .42.03.6.15.15.1.2.24.22.39.02.12.01.36-.03.67z",
+    github: "M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.23-1.28-5.23-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.16-1.18 3.16-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.78 1.05.78 2.12 0 1.53-.01 2.76-.01 3.14 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z",
+    youtube: "M23.5 6.2a3.02 3.02 0 0 0-2.12-2.14C19.5 3.55 12 3.55 12 3.55s-7.5 0-9.38.51A3.02 3.02 0 0 0 .5 6.2 31.6 31.6 0 0 0 0 12a31.6 31.6 0 0 0 .5 5.8 3.02 3.02 0 0 0 2.12 2.14c1.88.51 9.38.51 9.38.51s7.5 0 9.38-.51a3.02 3.02 0 0 0 2.12-2.14A31.6 31.6 0 0 0 24 12a31.6 31.6 0 0 0-.5-5.8zM9.6 15.6V8.4l6.27 3.6-6.27 3.6z",
+    globe: "M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm7.93 9h-3.18c-.15-3.12-1.28-5.84-2.94-7.37A8.02 8.02 0 0 1 19.93 11zM12 4.07c1.5 0 3.02 2.95 3.13 6.93H8.87c.11-3.98 1.63-6.93 3.13-6.93zM2.07 13h3.18c.15 3.12 1.28 5.84 2.94 7.37A8.02 8.02 0 0 1 2.07 13zm3.18-2H2.07a8.02 8.02 0 0 1 6.12-7.37C6.53 5.16 5.4 7.88 5.25 11zm6.75 8.93c-1.5 0-3.02-2.95-3.13-6.93h6.26c-.11 3.98-1.63 6.93-3.13 6.93zm3.81-2.56c1.66-1.53 2.79-4.25 2.94-7.37h3.18a8.02 8.02 0 0 1-6.12 7.37z"
+  };
+
+  function renderCreditsList() {
+    var container = elements && elements.creditsList;
+    if (!container) return;
+    container.innerHTML = "";
+    var lang = state.language === "en" ? "en" : "ru";
+    CREDITS_PEOPLE.forEach(function (person) {
+      var card = createElement("div", "credits-person");
+      var main = createElement("div", "credits-person-main");
+      main.appendChild(createElement("div", "credits-person-name", person.name));
+      var roleText = person.role ? (person.role[lang] || person.role.ru || "") : "";
+      main.appendChild(createElement("div", "credits-person-role", roleText));
+      card.appendChild(main);
+      var socials = createElement("div", "credits-person-links");
+      (person.links || []).forEach(function (link) {
+        var btn = createElement("button", "credits-link-button");
+        btn.type = "button";
+        btn.title = link.label || link.type || "Link";
+        btn.setAttribute("aria-label", person.name + " — " + (link.label || link.type || "link"));
+        btn.setAttribute("data-url", link.url || "");
+        btn.setAttribute("data-social", link.type || "globe");
+        btn.innerHTML = '<svg viewBox="0 0 24 24" width="17" height="17" aria-hidden="true"><path fill="currentColor" d="' +
+          (SOCIAL_SVG_PATHS[link.type] || SOCIAL_SVG_PATHS.globe) + '"></path></svg>';
+        btn.addEventListener("click", function (event) {
+          if (link.url) openExternalLink(link.url, event);
+        });
+        socials.appendChild(btn);
+      });
+      card.appendChild(socials);
+      container.appendChild(card);
+    });
   }
 
   function selectedGraphPoint() {
@@ -2249,8 +2369,10 @@
     ctx2d.fillText(String(Math.round(minV + padV)), 4, plotBottom);
 
     var cutFrames = {};
-    (state.detectedCuts || []).forEach(function (cf) { cutFrames[cf] = true; });
-    if (group && group.sceneCuts) group.sceneCuts.forEach(function (cf) { cutFrames[cf] = true; });
+    if (state.sceneMode !== "off") {
+      (state.detectedCuts || []).forEach(function (cf) { cutFrames[cf] = true; });
+      if (group && group.sceneCuts) group.sceneCuts.forEach(function (cf) { cutFrames[cf] = true; });
+    }
 
     /* X curve (red) and Y curve (green) like AE Graph Editor */
     function drawSeries(values, strokeColor) {
@@ -3052,7 +3174,7 @@
         else if (payload.percent !== undefined) setProgress(Math.min(99, payload.percent) * 0.1, true, false, "", {title: t("overlaySceneScanTitle"), cancelLabel: t("cancelTracking")});
       }).then(function (scanRes) {
         state.sceneScanning = false;
-        if (scanRes.cancelled || state.cancelRequested) { finishSession("cancelled"); return; }
+        if (scanRes.cancelled || state.cancelRequested || state.sceneMode === "off") { finishSession("cancelled"); return; }
         if (scanRes.code !== 0) { failStep(scanRes.result); return; }
         cuts = eventScenes && eventScenes.cuts ? eventScenes.cuts : [];
         state.detectedCuts = cuts.slice();
@@ -3079,6 +3201,7 @@
   }
 
   function runSceneScanOnly() {
+    if (state.sceneMode === "off" || (elements.sceneMode && elements.sceneMode.value === "off")) return;
     if (state.process || state.sceneSessionActive || state.scenePause || state.aeRenderBusy || !state.context) return;
     var api = getNode();
     if (!api) { setMessage("nodeUnavailable", "error"); return; }
@@ -3102,7 +3225,7 @@
       state.cancelRequested = false;
       setProgress(0, false);
       if (scanRes.cancelled) {
-        setMessage("cancelled");
+        setMessage(state.sceneMode === "off" ? "sceneModeDisabledHint" : "cancelled");
       } else if (scanRes.code !== 0) {
         var detail = scanRes.result.spawnError || scanRes.result.errorMessage || scanRes.stderr || String(scanRes.code);
         setRawMessage(detail, "error");
@@ -3641,9 +3764,9 @@
           rotation: !!transformOptions.rotation,
           scale: !!transformOptions.scale
         } : {position: true, rotation: false, scale: false};
-        props.hiddenMode = group.whenHidden || "skip";
+        props.hiddenMode = group.whenHidden || "model";
         props.opacity = !!group.writeOpacity;
-        items.push({name: group.name, label: group.label, result: result, props: props, offsetX: offsetX, offsetY: offsetY});
+        items.push({name: group.name, label: (group.color && typeof colorLabel === "function") ? colorLabel(group.color) : (group.label || 8), result: result, props: props, offsetX: offsetX, offsetY: offsetY});
       }
     });
     if (!items.length) {
@@ -3709,6 +3832,22 @@
     if (elements.cropRefineCheckbox) {
       elements.cropRefineCheckbox.checked = localStorage.getItem("aipt.cropRefine") === "1";
     }
+    var savedOvAlpha = parseFloat(localStorage.getItem("aipt.overlayOpacity") || "1");
+    var savedOvScale = parseFloat(localStorage.getItem("aipt.overlayLineScale") || "1");
+    state.overlayOpacity = isFinite(savedOvAlpha) ? Math.min(1, Math.max(0.15, savedOvAlpha)) : 1;
+    state.overlayLineScale = isFinite(savedOvScale) ? Math.min(3, Math.max(0.5, savedOvScale)) : 1;
+    applyOverlayDisplaySettings();
+  }
+
+  function applyOverlayDisplaySettings() {
+    var alpha = (state.overlayOpacity && isFinite(state.overlayOpacity)) ? Math.min(1, Math.max(0.15, state.overlayOpacity)) : 1;
+    var scale = (state.overlayLineScale && isFinite(state.overlayLineScale)) ? Math.min(3, Math.max(0.5, state.overlayLineScale)) : 1;
+    if (elements.overlay && elements.overlay.style) elements.overlay.style.opacity = String(alpha);
+    if (elements.overlayOpacitySlider) elements.overlayOpacitySlider.value = String(Math.round(alpha * 100));
+    var scaleSlider = scale <= 1 ? (scale - 0.5) * 100 : 50 + (scale - 1) * 25;
+    if (elements.overlayThicknessSlider) elements.overlayThicknessSlider.value = String(Math.round(scaleSlider));
+    if (elements.overlayOpacityValue) elements.overlayOpacityValue.textContent = Math.round(alpha * 100) + "%";
+    if (elements.overlayThicknessValue) elements.overlayThicknessValue.textContent = String(Math.round(scale * 100) / 100) + "×";
   }
 
   function saveSettings() {
@@ -3996,9 +4135,27 @@
     elements.addPointModeButton.addEventListener("click", setAddMode);
     elements.adjustModeButton.addEventListener("click", function () { toggleAdjustMode(); });
     elements.mergeGroupsButton.addEventListener("click", mergeSelectedGroups);
-    if (elements.uiModeSimpleButton) elements.uiModeSimpleButton.addEventListener("click", function () { setUIMode("simple"); });
-    if (elements.uiModeAdvancedButton) elements.uiModeAdvancedButton.addEventListener("click", function () { setUIMode("advanced"); });
     if (elements.settingsGearButton) elements.settingsGearButton.addEventListener("click", function () { toggleSettingsPanel(); });
+    if (elements.creditsButton) elements.creditsButton.addEventListener("click", function () { toggleCreditsPanel(); });
+    if (elements.settingsModalClose) elements.settingsModalClose.addEventListener("click", function () { toggleSettingsPanel(false); });
+    if (elements.creditsModalClose) elements.creditsModalClose.addEventListener("click", function () { toggleCreditsPanel(false); });
+    var settingsBackdrop = byId("settingsModal");
+    if (settingsBackdrop) settingsBackdrop.addEventListener("click", function (event) {
+      if (event.target === settingsBackdrop) toggleSettingsPanel(false);
+    });
+    var creditsBackdrop = byId("creditsModal");
+    if (creditsBackdrop) creditsBackdrop.addEventListener("click", function (event) {
+      if (event.target === creditsBackdrop) toggleCreditsPanel(false);
+    });
+    document.addEventListener("keydown", function (event) {
+      if (event.key !== "Escape" || !document.body) return;
+      if (document.getElementById("whatsNewDialog")) return;
+      if (document.body.classList.contains("credits-open")) {
+        toggleCreditsPanel(false);
+      } else if (document.body.classList.contains("settings-open")) {
+        toggleSettingsPanel(false);
+      }
+    });
     if (elements.tabPointsButton) elements.tabPointsButton.addEventListener("click", function () { setPointPanelTab("points"); });
     if (elements.tabGraphButton) elements.tabGraphButton.addEventListener("click", function () { setPointPanelTab("graph"); });
     if (elements.graphEditButton) elements.graphEditButton.addEventListener("click", startGraphPointEdit);
@@ -4026,6 +4183,20 @@
     if (elements.legendOccludedButton) elements.legendOccludedButton.addEventListener("click", function () { jumpToProblemKind("occluded"); });
     if (elements.legendJumpButton) elements.legendJumpButton.addEventListener("click", function () { jumpToProblemKind("jump"); });
     if (elements.legendManualButton) elements.legendManualButton.addEventListener("click", function () { jumpToProblemKind("manual"); });
+    if (elements.overlayOpacitySlider) elements.overlayOpacitySlider.addEventListener("input", function () {
+      state.overlayOpacity = Number(elements.overlayOpacitySlider.value) / 100;
+      localStorage.setItem("aipt.overlayOpacity", String(state.overlayOpacity));
+      applyOverlayDisplaySettings();
+      drawOverlay();
+    });
+    if (elements.overlayThicknessSlider) elements.overlayThicknessSlider.addEventListener("input", function () {
+      var sv = Number(elements.overlayThicknessSlider.value);
+      var rawScale = sv <= 50 ? 0.5 + (sv / 50) * 0.5 : 1 + ((sv - 50) / 50) * 2;
+      state.overlayLineScale = Math.round(rawScale * 10) / 10;
+      localStorage.setItem("aipt.overlayLineScale", String(state.overlayLineScale));
+      applyOverlayDisplaySettings();
+      drawOverlay();
+    });
     elements.showPathsCheckbox.addEventListener("change", function () {
       state.showTrajectories = elements.showPathsCheckbox.checked;
       drawOverlay();
@@ -4066,7 +4237,20 @@
     if (elements.sceneMode) elements.sceneMode.addEventListener("change", function () {
       state.sceneMode = elements.sceneMode.value;
       localStorage.setItem("aipt.sceneMode", state.sceneMode);
-      if (state.sceneMode === "off" && state.scenePause) resolveScenePause("cancel");
+      if (state.sceneMode === "off") {
+        if (state.scenePause) resolveScenePause("cancel");
+        if (state.sceneScanning && state.process) {
+          state.cancelRequested = true;
+          try { state.process.kill(); } catch (ignoreKill) {}
+        }
+        state.detectedCuts = [];
+        state.sceneScanDoneOnce = false;
+        state.sceneScanning = false;
+        (state.groups || []).forEach(function (g) { g.sceneCuts = null; });
+        if (typeof renderSceneCutChips === "function") renderSceneCutChips();
+        if (typeof drawOverlay === "function") drawOverlay();
+        setMessage("sceneModeDisabledHint", "");
+      }
       updateButtons();
     });
     if (elements.sceneThreshold) elements.sceneThreshold.addEventListener("change", function () {
@@ -4259,9 +4443,10 @@
       "frameEngine", "sceneMode", "sceneThreshold", "patchMinScore", "sceneScanButton", "sceneScanSummary",
       "sceneCutChips", "scenePausePanel", "scenePauseCaption", "scenePauseContinue", "scenePauseSkip", "scenePauseCancel",
       "scenePauseReason", "smoothStartCheckbox", "driftSensitivity", "cropRefineCheckbox", "settingsGearButton", "gearUpdateDot",
-      "uiModeSimpleButton", "uiModeAdvancedButton", "tabPointsButton", "tabGraphButton",
+      "creditsButton", "creditsList", "settingsModalClose", "creditsModalClose", "tabPointsButton", "tabGraphButton",
       "trajectoryGraphPanel", "graphPointChips", "graphEditButton", "trajectoryCanvas",
-      "trackRangeIn", "trackRangeOut", "setRangeInButton", "setRangeOutButton", "resetRangeButton", "trackRangeCount"
+      "trackRangeIn", "trackRangeOut", "setRangeInButton", "setRangeOutButton", "resetRangeButton", "trackRangeCount",
+      "overlayOpacitySlider", "overlayOpacityValue", "overlayThicknessSlider", "overlayThicknessValue"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
     elements.updateChannelButtons = Array.prototype.slice.call(
@@ -4278,7 +4463,6 @@
     elements.versionLabel.textContent = "v" + CURRENT_VERSION;
     bindEvents();
     applyLanguage(state.language);
-    applyUIMode();
     setPointPanelTab(localStorage.getItem("aipt.pointPanelTab") === "graph" ? "graph" : "points");
     if (localStorage.getItem(WHATS_NEW_STORAGE_KEY) !== CURRENT_VERSION) {
       openWhatsNew(CURRENT_VERSION, true);

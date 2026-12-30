@@ -4,6 +4,18 @@
 
 ## Русский
 
+### [1.0.15b] — 2026-12-30 (Beta)
+
+Бета-версия в канале **Beta** (флаг Pre-release). Канал **Main**, ветка `main` и стабильный релиз **1.0.14** не изменяются.
+
+- **Единый UI вместо «Простой / Расширенный»:** карточки объектов раскрываются стрелкой и показывают подсказки по режимам; подсказки навигации и режимов точек больше не скрываются.
+- **Модальные окна настроек и благодарностей:** настройки движка, обновления и откат открываются поверх панели по шестерёнке; окно «Благодарности» (красное сердечко между шестерёнкой и языком) содержит первых тестеров и ссылки на их Telegram (список в алфавитном порядке). Закрытие по Escape, фону и крестику.
+- **«Контроль сползания» и «Уточнение кропом (2-й проход)» вынесены в блок трека** рядом со смещением Null, сразу под кнопками «Отследить» / «Создать Null».
+- **Склейки:** кластерный анализ переходов и проверка сохранения изменения устраняют ложные срабатывания на брошенные листья, движение и вспышки света; выбор режима склеек «Выключено» отменяет сканирование и сбрасывает чипы склеек.
+- **«Если скрыта»:** 3 режима (`skip`, `interpolate` с интерполяцией Лагранжа по 4 опорам, `model` — новый дефолт «По модели (авто)»); `hold` убран. В `hostscript.jsx` кадры пропускаются только для `skip`.
+- **Превью траекторий:** окклюдированные сегменты рисуются коралловым пунктиром, маркер текущего кадра виден всегда, опорное кольцо — только на кадре опоры; добавлены ползунки прозрачности (15–100%) и толщины (0.5–3×, отметка 1× посередине).
+- **Раскладка и цвета Null:** в широком режиме подрезка `I/O`, таймлайн и диагностика стоят сразу под превью, кнопки трека — ниже; в узком режиме убран sticky-оверлей кнопок поверх карточек. Индексы лейблов Null пересчитаны по реальной палитре AE (8 Blue, 9 Green, 11 Orange, 13 Fuchsia, 14 Cyan, 1 Red, 2 Yellow) и берутся из актуального цвета группы.
+
 ### [1.0.15a] — 2026-12-30 (Beta)
 
 Бета-версия в канале **Beta** (флаг Pre-release). Канал **Main** и стабильная версия **1.0.14** не затрагиваются.
@@ -421,6 +433,18 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.15b] — 2026-12-30 (Beta)
+
+Beta release in the **Beta** channel (Pre-release flag). The **Main** channel and stable **1.0.14** release are unchanged.
+
+- **Unified UI replacing Simple / Advanced:** expandable object cards with inline mode hints; navigation hints always stay visible.
+- **Modal Settings and Credits dialogs:** settings, updates and rollback open over the panel via the gear button; Credits (red heart in header) lists the first testers with Telegram links in alphabetical order.
+- **Slow drift control and Crop refinement (2nd pass)** moved into the main tracking action block under Track / Create Null.
+- **Scene cuts:** clustered transition analysis with persistence checks eliminates false cuts from thrown leaves, motion and flashes; setting Off cancels scanning and clears cut badges.
+- **When hidden:** 3 modes (`skip`, `interpolate` with 4-anchor Lagrange interpolation, and `model` — new default "By model (auto)"); legacy `hold` removed.
+- **Preview & layout:** occluded segments rendered as coral dashes; opacity and line thickness sliders; timeline/range controls sit right below preview in wide mode; no sticky overlap in narrow vertical docks.
+- **Null label colors:** mapped to the real 16-label palette of modern AE (8 Blue, 9 Green, 11 Orange, 13 Fuchsia, 14 Cyan, 1 Red, 2 Yellow) and computed from current group color.
 
 ### [1.0.15a] — 2026-12-30 (Beta)
 

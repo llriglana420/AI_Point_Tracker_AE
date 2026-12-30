@@ -453,7 +453,7 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
             var entry = prepared[itemIndex];
             var nullLayer = comp.layers.addNull();
             nullLayer.name = entry.item.name || ("AI Track — " + layer.name);
-            nullLayer.label = entry.item.label || 9;
+            nullLayer.label = entry.item.label || 8;
             nullLayer.comment = "OpenTrack | " + context.sourcePath;
             nullLayer.moveBefore(layer);
             var itemProps = entry.item.props || {position: true};
@@ -539,7 +539,7 @@ function AIPT_applyTrackToNull(contextText, resultPath, language) {
         undoOpen = true;
         nullLayer = comp.layers.addNull();
         nullLayer.name = "AI Track — " + layer.name;
-        nullLayer.label = 9;
+        nullLayer.label = 8;
         nullLayer.comment = "OpenTrack | " + context.sourcePath;
         nullLayer.moveBefore(layer);
         positionProperty = nullLayer.property("Transform").property("Position");

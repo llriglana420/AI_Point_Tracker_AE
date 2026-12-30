@@ -24,8 +24,9 @@ const viewerPos = app.indexOf('id="viewerSection"');
 const trackActions = app.indexOf('<section className="actions"');
 const serviceArea = app.indexOf('<div className="service-area"');
 assert.ok(leftCol > wsStart && rightCol > leftCol && viewerPos > leftCol && pointCard > rightCol &&
-  trackActions > viewerPos && trackActions < serviceArea && trackActions < rightCol,
-  "Viewer and tracking action buttons sit in left column; points card sits in right column");
+  trackActions > viewerPos && trackActions < rightCol &&
+  !(serviceArea > wsStart && serviceArea < app.indexOf("</main>")),
+  "Viewer and tracking action buttons sit in left column; points card sits in right column; service-area is in modal");
 assert.ok(!app.includes('className="layout-col layout-col-left"\n            initial='), "Columns must not start hidden with opacity:0");
 
 // 3) Narrow selectors must NOT use child combinator '>' where display:contents wrappers sit in DOM tree

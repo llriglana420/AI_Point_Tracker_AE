@@ -622,45 +622,126 @@ def _open_clip_source(args: argparse.Namespace):
 
 
 class SceneCutAccumulator:
-    """Streaming cut detector that suppresses transient flashes/strobes (A -> flash -> A).
+    """Streaming cut detector with transition-episode clustering and persistence check.
 
-    Stores only pre-cut reference thumbnails of cut candidates (tiny memory footprint).
-    A candidate cut at frame b is a flash entry if scene A returns within 1..max_flash_gap
-    frames after b. All boundaries between b and the recovery frame (both entry and exit
-    of the flash) are suppressed together. A real cut A -> B never recovers to A.
+    Real cuts are instantaneous and irreversible: after one boundary frame the new
+    scene immediately stabilizes, and comparing a clean frame before the transition
+    with a settled frame after it gives roughly the same scene difference as the
+    peak boundary spike. Flying foreground occluders (leaves, hands, motion blur)
+    create multi-frame bursts whose peak spike mostly vanishes once the object passes.
+
+    Keeps only a tiny rolling buffer of thumbnails (~16 frames * ~62 KB < 1 MB).
     """
 
-    def __init__(self, threshold: float, max_flash_gap: int = 4):
+    def __init__(self, threshold: float, max_flash_gap: int = 4, cluster_gap: int | None = None, tail_window: int = 3):
         self.threshold = float(threshold)
-        self.max_flash_gap = int(max_flash_gap)
+        self.cluster_gap = int(cluster_gap if cluster_gap is not None else max(2, int(max_flash_gap)))
+        self.tail_window = max(1, int(tail_window))
+        self.min_persist_ratio = 0.5
         self.prev_small = None
-        self.candidates: list[dict] = []
-        self.read_count = 0
+        self.last_candidate_frame = None
+        self.open_cluster = None
+        self.pending_clusters: list[dict] = []
+        self.accepted: list[dict] = []
+        self.recent: list[tuple[int, np.ndarray]] = []
+
+    def _thumb_at(self, frame_idx: int):
+        for idx, thumb in self.recent:
+            if idx == frame_idx:
+                return thumb
+        return None
+
+    def _latest_idx(self) -> int:
+        return self.recent[-1][0] if self.recent else -1
+
+    def _eval_cluster(self, cluster: dict) -> dict | None:
+        start_f = int(cluster["frames"][0])
+        end_f = int(cluster["frames"][-1])
+        pre_thumb = cluster["pre_thumb"]
+        if pre_thumb is None:
+            return None
+
+        # Choose settled post frame shortly after the episode whose next pair is calmest.
+        best_post_idx = end_f + 1
+        best_next_score = float("inf")
+        found_post = False
+        for off in range(self.tail_window + 1):
+            p = end_f + 1 + off
+            cur_thumb = self._thumb_at(p)
+            if cur_thumb is None:
+                continue
+            nxt_thumb = self._thumb_at(p + 1)
+            next_score = float(frame_cut_score(cur_thumb, nxt_thumb)) if nxt_thumb is not None else 0.0
+            if next_score < best_next_score:
+                best_next_score = next_score
+                best_post_idx = p
+                found_post = True
+        if not found_post:
+            # Scan ends right after burst: use last available frame as post reference.
+            best_post_idx = max(end_f, self._latest_idx())
+            best_next_score = 0.0
+        post_thumb = self._thumb_at(best_post_idx)
+        if post_thumb is None:
+            post_thumb = self.prev_small if best_post_idx >= end_f else pre_thumb
+        if post_thumb is None:
+            return None
+
+        peak_score = float(cluster["peak_score"])
+        cross_score = float(frame_cut_score(pre_thumb, post_thumb))
+        persist_ratio = cross_score / max(peak_score, 1e-6)
+        settle_limit = max(0.08, self.threshold * 0.8)
+        cross_min = max(0.05, self.threshold * 0.5)
+
+        ok = (
+            persist_ratio >= self.min_persist_ratio
+            and cross_score >= cross_min
+            and best_next_score < settle_limit
+        )
+        if ok:
+            return {"frame": start_f, "score": round(peak_score, 4)}
+        return None
+
+    def _flush_pending(self, final: bool = False) -> None:
+        while self.pending_clusters:
+            end_f = int(self.pending_clusters[0]["frames"][-1])
+            if not final and self._latest_idx() < end_f + self.tail_window + 2:
+                break
+            cluster = self.pending_clusters.pop(0)
+            item = self._eval_cluster(cluster)
+            if item is not None:
+                self.accepted.append(item)
 
     def push(self, idx: int, small: np.ndarray) -> None:
-        self.read_count += 1
+        idx = int(idx)
+        self.recent.append((idx, small))
+        if len(self.recent) > self.tail_window + self.cluster_gap + 14:
+            self.recent.pop(0)
+
         if self.prev_small is not None:
+            if self.open_cluster is not None and (idx - self.open_cluster["frames"][-1]) > self.cluster_gap:
+                self.pending_clusters.append(self.open_cluster)
+                self.open_cluster = None
             score = float(frame_cut_score(self.prev_small, small))
             if score >= self.threshold:
-                self.candidates.append({
-                    "frame": int(idx), "score": score,
-                    "pre_thumb": self.prev_small, "filtered": False
-                })
-            for cand in self.candidates:
-                if cand["filtered"]:
-                    continue
-                rel = int(idx) - cand["frame"]
-                if 1 <= rel <= self.max_flash_gap:
-                    recovery = float(frame_cut_score(cand["pre_thumb"], small))
-                    if recovery < min(0.06, self.threshold * 0.6):
-                        cand["filtered"] = True
-                        for other in self.candidates:
-                            if cand["frame"] < other["frame"] <= int(idx):
-                                other["filtered"] = True
+                if self.open_cluster is None:
+                    self.open_cluster = {
+                        "frames": [idx],
+                        "pre_thumb": self.prev_small,
+                        "peak_score": score,
+                    }
+                else:
+                    self.open_cluster["frames"].append(idx)
+                    self.open_cluster["peak_score"] = max(self.open_cluster["peak_score"], score)
+                self.last_candidate_frame = idx
         self.prev_small = small
+        self._flush_pending(final=False)
 
     def cuts(self) -> list[dict]:
-        return [{"frame": c["frame"], "score": round(c["score"], 4)} for c in self.candidates if not c["filtered"]]
+        if self.open_cluster is not None:
+            self.pending_clusters.append(self.open_cluster)
+            self.open_cluster = None
+        self._flush_pending(final=True)
+        return sorted(self.accepted, key=lambda item: item["frame"])
 
 
 def scan_scene_cuts(args: argparse.Namespace) -> dict:

@@ -8,7 +8,7 @@
 ; rights required) and optionally downloads/installs the Python AI runtime.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.15a"
+  #define AppVersion "1.0.15b"
 #endif
 
 #define AppName "OpenTrack"
