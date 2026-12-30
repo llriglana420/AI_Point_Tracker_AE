@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.16";
+  var CURRENT_VERSION = "1.0.17a";
   var UPDATE_REPO = "llriglana420/Open_tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -38,6 +38,7 @@
     previewError: false,
     updateProcess: null,
     updatePhase: "idle",
+    updateFeedback: null,
     updateInfo: null,
     updateAction: "check",
     updateChannel: localStorage.getItem("aipt.updateChannel") === "beta" ? "beta" : "main",
@@ -153,6 +154,7 @@
     updateEmptyPrompt();
     updateButtons();
     if (state.messageKey) setMessage(state.messageKey, state.messageType, state.messageParams);
+    if (state.updateFeedback) syncUpdateFeedback();
     if (window.AIPT_UI && window.AIPT_UI.getState().whatsNew.visible) {
       openWhatsNew(state.whatsNewVersion, false);
     }
@@ -1396,6 +1398,17 @@
     elements.refreshButton.disabled = running || updating || extraBusy || !!state.previewProcess || !!state.probeProcess;
     elements.updateButton.disabled = running || updating || extraBusy || !!state.previewProcess || !!state.probeProcess || state.updatePhase === "installed";
     elements.updateButton.classList.toggle("is-update-available", state.updatePhase === "available");
+    var hasUpdateBadge = state.updatePhase === "available" && !!state.updateInfo;
+    if (elements.updateBadgeButton) {
+      elements.updateBadgeButton.hidden = !hasUpdateBadge;
+      elements.updateBadgeButton.title = hasUpdateBadge
+        ? t("updateFound", {version: state.updateInfo.version})
+        : t("updateBadgeTitle");
+      elements.updateBadgeButton.disabled = running || updating || extraBusy || !!state.previewProcess || !!state.probeProcess;
+    }
+    if (document.body) document.body.classList.toggle("has-update-badge", hasUpdateBadge);
+    var updateRetryButton = byId("updateRetryButton");
+    if (updateRetryButton) updateRetryButton.disabled = elements.updateButton.disabled;
     if (elements.gearUpdateDot) elements.gearUpdateDot.hidden = !(state.updatePhase === "available" || state.updatePhase === "installed");
     if (elements.settingsGearButton) elements.settingsGearButton.classList.toggle("has-update", state.updatePhase === "available" || state.updatePhase === "installed");
     var updateLabel;
@@ -3876,6 +3889,29 @@
     setMessage("settingsSaved", "success");
   }
 
+  function shortUpdateDetail(detail) {
+    var text = String(detail || "").replace(/\s+/g, " ").trim();
+    if (text.length > 280) text = text.slice(0, 277) + "…";
+    return text;
+  }
+
+  function syncUpdateFeedback() {
+    if (!state.updateFeedback || !window.AIPT_UI || !window.AIPT_UI.setUpdateStatus) return;
+    var entry = state.updateFeedback;
+    var text = t(entry.key, entry.params);
+    var detail = shortUpdateDetail(entry.detail);
+    if (detail && text.indexOf(detail) === -1) text += " (" + detail + ")";
+    var busy = state.updatePhase === "checking" || state.updatePhase === "installing";
+    window.AIPT_UI.setUpdateStatus(text, entry.type || "", !!entry.retry && !busy, t("updateRetry"), busy);
+  }
+
+  function setUpdateFeedback(key, type, params, options) {
+    options = options || {};
+    state.updateFeedback = {key: key, type: type || "", params: params || {}, detail: options.detail || "", retry: !!options.retry};
+    if (!options.modalOnly) setMessage(key, type, params);
+    syncUpdateFeedback();
+  }
+
   function parseUpdaterPayload(stdout) {
     var lines = String(stdout || "").trim().split(/\r?\n/).reverse();
     for (var i = 0; i < lines.length; i++) {
@@ -3952,26 +3988,29 @@
     }
   }
 
-  function runUpdate(mode, rollbackRelease) {
+  function runUpdate(mode, rollbackRelease, options) {
+    var autoSilent = !!(options && options.auto) && mode === "check";
     if (state.process || state.updateProcess) return;
     if (mode === "install" && (!state.updateInfo || state.updatePhase !== "available")) return;
     if (mode === "rollback" && !rollbackRelease) return;
     var releaseInfo = mode === "rollback" ? rollbackRelease : state.updateInfo;
     var api = getNode();
     if (!api) {
-      setMessage("nodeUnavailable", "error");
+      if (!autoSilent) setMessage("nodeUnavailable", "error");
       return;
     }
     var backend = resolveBackend(api);
     if (!backend.scriptPath) {
-      var checked = backend.attempts.length ? backend.attempts.join(" | ") : t("cepPathMissing");
-      setMessage("backendMissing", "error", {paths: checked});
+      if (!autoSilent) {
+        var checked = backend.attempts.length ? backend.attempts.join(" | ") : t("cepPathMissing");
+        setMessage("backendMissing", "error", {paths: checked});
+      }
       return;
     }
     state.extensionPath = backend.root;
     var updaterPath = api.path.join(backend.root, "backend", "updater.py");
     if (!api.fs.existsSync(updaterPath)) {
-      setMessage("updateUpdaterMissing", "error");
+      if (!autoSilent) setUpdateFeedback("updateUpdaterMissing", "error", {}, {retry: false});
       return;
     }
 
@@ -4007,7 +4046,7 @@
       });
     } catch (error) {
       state.updatePhase = state.updateInfo ? "available" : "idle";
-      setMessage("pythonNotStarted", "error", {error: error.message});
+      if (!autoSilent) setUpdateFeedback("pythonNotStarted", "error", {error: error.message}, {retry: true});
       updateButtons();
       return;
     }
@@ -4016,11 +4055,11 @@
     state.updateAction = mode;
     state.updatePhase = mode === "check" ? "checking" : "installing";
     if (mode === "check") {
-      setMessage("updateChecking");
+      if (!autoSilent) setUpdateFeedback("updateChecking", "", {}, {retry: false});
     } else if (mode === "rollback") {
-      setMessage("rollbackDownloading", "", {version: releaseInfo.version});
+      setUpdateFeedback("rollbackDownloading", "", {version: releaseInfo.version}, {retry: false});
     } else {
-      setMessage("updateDownloading", "", {version: releaseInfo.version});
+      setUpdateFeedback("updateDownloading", "", {version: releaseInfo.version}, {retry: false});
     }
     updateButtons();
 
@@ -4037,7 +4076,7 @@
       settled = true;
       state.updateProcess = null;
       state.updatePhase = state.updateInfo ? "available" : "idle";
-      setMessage("pythonNotStarted", "error", {error: error.message});
+      if (!autoSilent) setUpdateFeedback("pythonNotStarted", "error", {error: error.message}, {retry: true});
       updateButtons();
     });
     child.on("close", function () {
@@ -4045,16 +4084,16 @@
       settled = true;
       state.updateProcess = null;
       var payload = parseUpdaterPayload(stdout);
+      var failureKey = mode === "check" ? "updateCheckFailed" : mode === "rollback" ? "rollbackFailed" : "updateFailed";
       if (!payload) {
         state.updatePhase = state.updateInfo ? "available" : "idle";
-        setMessage("updateFailed", "error", {error: compactStderr(stderr) || t("updateError_invalid_response")});
+        if (!autoSilent) setUpdateFeedback(failureKey, "error", {error: compactStderr(stderr) || t("updateError_invalid_response")}, {retry: true});
         updateButtons();
         return;
       }
       if (!payload.ok) {
         state.updatePhase = state.updateInfo ? "available" : "idle";
-        var failureKey = mode === "check" ? "updateCheckFailed" : mode === "rollback" ? "rollbackFailed" : "updateFailed";
-        setMessage(failureKey, "error", {error: updateErrorText(payload)});
+        if (!autoSilent) setUpdateFeedback(failureKey, "error", {error: updateErrorText(payload)}, {detail: payload.detail, retry: true});
         updateButtons();
         return;
       }
@@ -4064,17 +4103,24 @@
         if (payload.update_available) {
           state.updateInfo = payload;
           state.updatePhase = "available";
-          setMessage("updateFound", "success", {version: payload.version});
+          setUpdateFeedback("updateFound", "success", {version: payload.version}, {retry: false, modalOnly: autoSilent});
         } else {
           state.updateInfo = null;
           state.updatePhase = "idle";
-          setMessage("updateLatest", "success", {version: CURRENT_VERSION});
+          if (autoSilent) {
+            if (state.updateFeedback && state.updateFeedback.key === "updateFound") {
+              state.updateFeedback = null;
+              if (window.AIPT_UI && window.AIPT_UI.setUpdateStatus) window.AIPT_UI.setUpdateStatus("", "", false, t("updateRetry"), false);
+            }
+          } else {
+            setUpdateFeedback("updateLatest", "success", {version: CURRENT_VERSION}, {retry: false});
+          }
         }
       } else {
         state.updateInfo = null;
         state.updatePhase = "installed";
         if (mode === "rollback") localStorage.setItem(WHATS_NEW_STORAGE_KEY, payload.version);
-        setMessage("panelRestarting", "success", {version: payload.version});
+        setUpdateFeedback("panelRestarting", "success", {version: payload.version}, {retry: false});
         updateButtons();
         setTimeout(restartPanelAfterUpdate, 900);
         return;
@@ -4087,6 +4133,20 @@
     runUpdate(state.updatePhase === "available" ? "install" : "check");
   }
 
+  function openUpdateFromBadge() {
+    if (state.updatePhase !== "available" || !state.updateInfo) return;
+    setUpdateFeedback("updateFound", "success", {version: state.updateInfo.version}, {retry: false, modalOnly: true});
+    toggleSettingsPanel(true);
+  }
+
+  function scheduleAutoUpdateCheck() {
+    if (!isCEP) return;
+    setTimeout(function () {
+      if (state.process || state.updateProcess || state.previewProcess || state.probeProcess || state.sceneSessionActive) return;
+      runUpdate("check", null, {auto: true});
+    }, 2500);
+  }
+
   function setUpdateChannel(channel) {
     if (state.process || state.updateProcess || ["main", "beta"].indexOf(channel) === -1) return;
     if (state.updateChannel === channel) return;
@@ -4095,7 +4155,7 @@
     state.rollbackInfo = [];
     state.updatePhase = "idle";
     localStorage.setItem("aipt.updateChannel", channel);
-    setMessage("updateChannelChanged", "", {channel: channel === "beta" ? "Beta" : "Main"});
+    setUpdateFeedback("updateChannelChanged", "", {channel: channel === "beta" ? "Beta" : "Main"}, {retry: false});
     updateButtons();
   }
 
@@ -4112,6 +4172,10 @@
   function bindEvents() {
     elements.refreshButton.addEventListener("click", refreshFootage);
     elements.updateButton.addEventListener("click", handleUpdateClick);
+    if (elements.updateBadgeButton) elements.updateBadgeButton.addEventListener("click", openUpdateFromBadge);
+    window.addEventListener("aipt:retry-update", function () {
+      if (!state.updateProcess) handleUpdateClick();
+    });
     elements.whatsNewButton.addEventListener("click", function () { openWhatsNew(CURRENT_VERSION, true); });
     elements.rollbackButton.addEventListener("click", handleRollbackClick);
     elements.updateChannelButtons.forEach(function (button) {
@@ -4450,7 +4514,7 @@
       "creditsButton", "creditsList", "settingsModalClose", "creditsModalClose", "tabPointsButton", "tabGraphButton",
       "trajectoryGraphPanel", "graphPointChips", "graphEditButton", "trajectoryCanvas",
       "trackRangeIn", "trackRangeOut", "setRangeInButton", "setRangeOutButton", "resetRangeButton", "trackRangeCount",
-      "overlayOpacitySlider", "overlayOpacityValue", "overlayThicknessSlider", "overlayThicknessValue"
+      "overlayOpacitySlider", "overlayOpacityValue", "overlayThicknessSlider", "overlayThicknessValue", "updateBadgeButton"
     ].forEach(function (id) { elements[id] = byId(id); });
     elements.progressWrap = document.querySelector(".progress-wrap");
     elements.updateChannelButtons = Array.prototype.slice.call(
@@ -4477,6 +4541,7 @@
     if (isCEP) {
       state.extensionPath = csInterface.getSystemPath(CSInterface.SystemPath.EXTENSION);
       refreshFootage();
+      scheduleAutoUpdateCheck();
     } else {
       setMessage("openInAE", "error");
     }

@@ -15,13 +15,18 @@ vm.createContext(ctx);
 vm.runInContext(dictionarySource, ctx);
 const i18n = ctx.window.AIPT_I18N;
 
-assert.ok(app.includes('id="smoothStartCheckbox"'), "Checkbox must exist in settings UI");
-assert.ok(app.indexOf('id="smoothStartCheckbox"') > app.indexOf('<details className="settings">'));
-assert.ok(app.indexOf('id="smoothStartCheckbox"') < app.indexOf('<details className="custom-paths">'),
-  "Checkbox must be in main engine settings, not hidden inside custom paths");
+assert.strictEqual((app.match(/id="smoothStartCheckbox"/g) || []).length, 1, "Checkbox must exist once");
+const actionsStart = app.indexOf('<section className="actions"');
+const actionsEnd = app.indexOf("</section>", actionsStart);
+assert.ok(app.indexOf('id="smoothStartCheckbox"') > actionsStart && app.indexOf('id="smoothStartCheckbox"') < actionsEnd,
+  "Checkbox lives in the main tracking actions section");
+assert.ok(app.indexOf('id="smoothStartCheckbox"') > app.indexOf('id="cropRefineCheckbox"') && app.indexOf('id="smoothStartCheckbox"') - app.indexOf('id="cropRefineCheckbox"') < 600,
+  "Checkbox sits right next to crop refinement");
+const settingsSlice = app.slice(app.indexOf("function SettingsModal()"), app.indexOf("function CreditsModal()"));
+assert.ok(!settingsSlice.includes('id="smoothStartCheckbox"'), "Checkbox removed from engine settings modal");
 assert.ok(app.includes('data-i18n="smoothStart"') && app.includes('data-i18n-title="smoothStartTitle"'));
-assert.ok(css.includes(".settings label.smooth-start-field input[type=\"checkbox\"]"),
-  "Checkbox must override stretched .settings input rule");
+assert.ok(css.includes(".track-smooth-start-row input[type=\"checkbox\"]"),
+  "Checkbox has explicit sizing in tracking actions CSS");
 
 assert.strictEqual(i18n.t("ru", "smoothStart"), "Сглаживать старт трека");
 assert.strictEqual(i18n.t("en", "smoothStart"), "Smooth track start");

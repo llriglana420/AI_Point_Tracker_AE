@@ -1,11 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ExtensionManifest Version="7.0"
                    ExtensionBundleId="com.opentrack.panel"
-                   ExtensionBundleVersion="1.0.16"
+                   ExtensionBundleVersion="1.0.17a"
                    ExtensionBundleName="OpenTrack"
                    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <ExtensionList>
-    <Extension Id="com.opentrack.panel.ui" Version="1.0.16" />
+    <Extension Id="com.opentrack.panel.ui" Version="1.0.17a" />
   </ExtensionList>
   <ExecutionEnvironment>
     <HostList>

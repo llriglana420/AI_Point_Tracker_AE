@@ -20,7 +20,7 @@ const backendVersion = backend.match(new RegExp(`^VERSION = "(${versionPattern})
 for (const version of [footerVersion, bundleVersion, extensionVersion, backendVersion]) {
   assert.strictEqual(version, currentVersion, "All displayed and package versions must match");
 }
-assert.strictEqual(currentVersion, "1.0.16");
+assert.strictEqual(currentVersion, "1.0.17a");
 assert.ok(panel.includes("setTimeout(restartPanelAfterUpdate, 900)"));
 assert.ok(panel.includes("csInterface.closeExtension()") && panel.includes("window.location.replace(cleanHref"));
 assert.ok(!panel.includes("window.location.reload(); }, 900)"), "Must close/reopen the CEP instance, not only reload the URL");
@@ -39,6 +39,13 @@ for (const legal of ["LICENSE", "THIRD_PARTY_NOTICES.md", "licenses/LICENSE-Apac
 }
 assert.ok(fs.readFileSync(path.join(root, "THIRD_PARTY_NOTICES.md"), "utf8").includes("storage.googleapis.com/gresearch/tapnextpp"));
 assert.ok(panel.includes('elements.updateButton.addEventListener("click", handleUpdateClick)'));
+assert.ok(app.includes("<UpdateStatusBlock />") && app.includes('id="updateRetryButton"'), "Settings modal has inline update status and retry button");
+assert.ok(app.indexOf("<UpdateStatusBlock />") > app.indexOf("function SettingsModal()") && app.indexOf("<UpdateStatusBlock />") < app.indexOf("function CreditsModal()"), "UpdateStatusBlock lives inside SettingsModal");
+assert.ok(panel.includes("setUpdateFeedback") && panel.includes('"aipt:retry-update"') && panel.includes("payload.detail"), "Update feedback with detail & retry event is wired");
+assert.ok(css.includes(".update-status-box.is-error") && css.includes(".track-smooth-start-row"), "Styles for update status box and smooth-start row exist");
+assert.strictEqual((app.match(/id="updateBadgeButton"/g) || []).length, 1, "Update badge pill exists once in header");
+assert.ok(app.includes('data-i18n="updateBadge"') && panel.includes('scheduleAutoUpdateCheck();') && panel.includes('runUpdate("check", null, {auto: true})'));
+assert.ok(css.includes(".update-badge-pill[hidden] { display: none !important; }"), "Hidden attribute on pill must not be overridden by flex display");
 assert.ok(panel.includes('elements.rollbackButton.addEventListener("click", handleRollbackClick)'));
 assert.ok(panel.includes('"--channel", state.updateChannel'));
 assert.ok(panel.includes('runUpdate("rollback", release)'));

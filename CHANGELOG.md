@@ -4,6 +4,17 @@
 
 ## Русский
 
+### [1.0.17a] — 2026-12-30 (Beta, автопроверка обновлений и фикс SSL)
+
+Предварительная сборка **1.0.17a** для канала **Beta**. Стабильный **1.0.16** и канал **Main** не меняются.
+
+- **Автопроверка обновлений при открытии панели:** через 2,5 с после запуска панель в фоне проверяет выбранный канал обновлений. При отсутствии обновлений или сетевом сбое работает полностью бесшумно, не перезаписывая статус видео и не показывая стартовых ошибок.
+- **Плашка «Доступно обновление» рядом с шестерёнкой:** при наличии более новой версии в шапке появляется зелёная плашка (и зелёная точка на шестерёнке). Клик открывает окно настроек с сообщением и кнопкой установки новой версии.
+- **Фикс SSL `certificate has expired` в `updater.py`:** собственный SSL-контекст с сертификатами из `pip._vendor.certifi` и системного хранилища корневых сертификатов Windows; игнорирует `SSL_CERT_FILE` из окружения After Effects, указывающий на устаревший файл сертификатов. Применяется и к проверке обновлений, и к скачиванию архива.
+- **Автоповторы сетевых запросов:** до 3 попыток с паузами 1,5 и 3 с при временных таймаутах, обрывах соединения или HTTP 502/503/504.
+- **Информативный блок обновлений в окне «Настройки»:** статус проверки, установки и ошибок выводится прямо внутри блока «Обновления» с технической деталью сбоя и кнопкой «Повторить» (дублируется в нижней строке панели).
+- **«Сглаживать старт трека» перенесена в основной блок трека** рядом с «Уточнение кропом (2-й проход)» с мгновенным сохранением настройки.
+
 ### [1.0.16] — 2026-12-30 (Stable, переезд на чистое имя OpenTrack)
 
 Стабильный выпуск **1.0.16** в канал **Main** — полный переезд на чистые идентификаторы `OpenTrack` (пункт 5 из фидбека Никиты) + все улучшения, проверенные в бете `1.0.15b`.
@@ -444,6 +455,17 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.17a] — 2026-12-30 (Beta, startup update check & SSL fix)
+
+Pre-release build **1.0.17a** for the **Beta** channel. Stable **1.0.16** and the **Main** channel remain unchanged.
+
+- **Automatic update check on panel open:** after a 2.5 s delay the panel checks the selected update channel in the background. It stays completely silent when no update exists or on network errors, keeping the footage status message intact.
+- **Update available pill next to the gear icon:** when a newer version is found, a green pill appears in the header next to the settings gear (plus the green gear dot). Clicking it opens Settings with the install button ready.
+- **Fixes SSL `certificate has expired` in `updater.py`:** uses its own SSL context built from bundled `pip._vendor.certifi` CA certificates and Windows' ROOT certificate store, ignoring stale `SSL_CERT_FILE` environment overrides inherited from After Effects. Applies to both update checks and archive downloads.
+- **Network request retries:** up to 3 attempts with 1.5 s / 3 s backoff on transient timeouts, connection resets or HTTP 502/503/504 responses.
+- **Inline update status inside the Settings modal:** check, install and error messages (with technical detail and a Retry button) render directly inside the Updates block and mirror in the bottom status bar.
+- **Smooth track start checkbox** moved into the main tracking action block next to Crop refinement (2nd pass), saving immediately on change.
 
 ### [1.0.16] — 2026-12-30 (Stable, clean OpenTrack migration)
 

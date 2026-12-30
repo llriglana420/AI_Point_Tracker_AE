@@ -13,8 +13,10 @@ import json
 import os
 import re
 import shutil
+import ssl
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -73,24 +75,92 @@ def normalize_channel(value: str) -> str:
     return channel
 
 
-def request_bytes(url: str, timeout: int = 30) -> bytes:
+_SSL_CONTEXT: ssl.SSLContext | None = None
+
+
+def build_ssl_context() -> ssl.SSLContext:
+    """SSL context independent of SSL_CERT_FILE env vars set by host apps (e.g. Adobe CEP)."""
+    global _SSL_CONTEXT
+    if _SSL_CONTEXT is not None:
+        return _SSL_CONTEXT
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    context.check_hostname = True
+    context.verify_mode = ssl.CERT_REQUIRED
+    loaded = False
+
+    for module_name in ("certifi", "pip._vendor.certifi"):
+        try:
+            module = __import__(module_name, fromlist=["where"])
+            cafile = module.where()
+            if cafile and os.path.isfile(cafile):
+                context.load_verify_locations(cafile=cafile)
+                loaded = True
+                break
+        except Exception:
+            continue
+
+    if hasattr(ssl, "enum_certificates"):
+        pem_blocks = []
+        try:
+            for entry in ssl.enum_certificates("ROOT"):
+                der = entry[0] if isinstance(entry, tuple) else entry
+                encoding = entry[1] if isinstance(entry, tuple) and len(entry) > 1 else "x509_asn"
+                if encoding == "x509_asn" and isinstance(der, (bytes, bytearray)):
+                    pem_blocks.append(ssl.DER_cert_to_PEM_cert(bytes(der)))
+            if pem_blocks:
+                context.load_verify_locations(cadata="".join(pem_blocks))
+                loaded = True
+        except Exception:
+            pass
+
+    if not loaded:
+        saved = {key: os.environ.pop(key, None) for key in ("SSL_CERT_FILE", "SSL_CERT_DIR")}
+        try:
+            context.load_default_certs()
+        finally:
+            for key, value in saved.items():
+                if value is not None:
+                    os.environ[key] = value
+    _SSL_CONTEXT = context
+    return context
+
+
+def request_bytes(url: str, timeout: int = 20, attempts: int = 3) -> bytes:
     request = urllib.request.Request(url, headers={
         "Accept": "application/vnd.github+json, application/zip",
         "User-Agent": USER_AGENT,
         "X-GitHub-Api-Version": "2022-11-28",
     })
-    try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
-            length = response.headers.get("Content-Length")
-            if length and int(length) > MAX_DOWNLOAD_BYTES:
-                raise UpdateError("invalid_package", "Update archive is too large")
-            data = response.read(MAX_DOWNLOAD_BYTES + 1)
-    except urllib.error.HTTPError as exc:
-        if exc.code in (403, 429):
-            raise UpdateError("rate_limited", f"GitHub HTTP {exc.code}") from exc
-        raise UpdateError("network", f"GitHub HTTP {exc.code}") from exc
-    except (urllib.error.URLError, TimeoutError, OSError) as exc:
-        raise UpdateError("network", str(exc)) from exc
+    last_error: UpdateError | None = None
+    ssl_context = build_ssl_context()
+    for attempt in range(max(1, attempts)):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout, context=ssl_context) as response:
+                length = response.headers.get("Content-Length")
+                if length and int(length) > MAX_DOWNLOAD_BYTES:
+                    raise UpdateError("invalid_package", "Update archive is too large")
+                data = response.read(MAX_DOWNLOAD_BYTES + 1)
+            break
+        except urllib.error.HTTPError as exc:
+            if exc.code in (403, 429):
+                raise UpdateError("rate_limited", f"GitHub HTTP {exc.code}") from exc
+            last_error = UpdateError("network", f"GitHub HTTP {exc.code}")
+            if exc.code not in (502, 503, 504) or attempt == max(1, attempts) - 1:
+                raise last_error from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            reason = getattr(exc, "reason", None)
+            detail = str(exc)
+            if isinstance(exc, ssl.SSLError) or isinstance(reason, ssl.SSLError):
+                env_cert = os.environ.get("SSL_CERT_FILE") or os.environ.get("SSL_CERT_DIR") or "unset"
+                detail = f"SSL (SSL_CERT_FILE={env_cert}; py={sys.executable}): {detail}"
+            last_error = UpdateError("network", detail)
+            if attempt == max(1, attempts) - 1:
+                raise last_error from exc
+        time.sleep(1.5 * (attempt + 1))
+    else:
+        if last_error:
+            raise last_error
+        raise UpdateError("network", "GitHub request failed")
     if len(data) > MAX_DOWNLOAD_BYTES:
         raise UpdateError("invalid_package", "Update archive is too large")
     return data
