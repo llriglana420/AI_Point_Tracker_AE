@@ -685,6 +685,22 @@
   };
 
   var releaseNotes = {
+    "1.0.17": {
+      ru: [
+        "Стабильная версия 1.0.17 в канале Main: автоматическая фоновая проверка обновлений при открытии панели (через ~2,5 с после запуска). Если обновлений нет или сеть нестабильна — проверка проходит бесшумно и не меняет статус видео.",
+        "Зелёная плашка «Доступно обновление» рядом с шестерёнкой: когда на выбранном канале выходит новая версия, плашка появляется в шапке сама. Клик по ней открывает настройки с готовой кнопкой установки — обновление в один клик без поиска установщика.",
+        "Исправлена ошибка SSL «certificate has expired» при обновлении на части компьютеров: модуль обновления использует собственные чистые сертификаты (pip + корневые сертификаты Windows), не завися от старой переменной SSL_CERT_FILE в окружении After Effects. Это работает и при проверке версий, и при скачивании архива обновления.",
+        "Надёжность сети и понятные ошибки: до 3 автоматических повторов при временных таймаутах и сбоях связи с GitHub. Статус проверки и ошибки теперь видны прямо в окне «Настройки» в блоке «Обновления», с технической деталью причины и кнопкой «Повторить».",
+        "Удобство настроек трека: галочка «Сглаживать старт трека» перенесена из настроек движка прямо в основной блок трека — рядом с «Уточнение кропом (2-й проход)» — и сохраняется сразу при переключении. В релиз также вошли все изменения бет 1.0.17a и 1.0.17b."
+      ],
+      en: [
+        "Stable 1.0.17 on Main: automatic background update check on panel open (~2.5 s after launch). If you are up to date or the network hiccups, the check stays silent and never overwrites your footage status.",
+        "Green 'Update available' pill next to the gear icon: appears in the header automatically when a newer version is published on your selected channel. Clicking it opens Settings with the install button ready — one-click updates without hunting for installers.",
+        "Fixes SSL 'certificate has expired' update failures on some PCs: the updater uses its own clean CA certificates (bundled pip cacert + Windows ROOT certificates) instead of stale SSL_CERT_FILE overrides from the After Effects environment. Applies to both version checks and archive downloads.",
+        "Network reliability and clearer errors: up to 3 automatic retries on transient GitHub timeouts. Check status and errors are shown right inside the Settings modal's Updates block, with the underlying technical reason and a Retry button.",
+        "Tracking controls polish: Smooth track start checkbox moved from Engine settings into the main tracking block next to Crop refinement (2nd pass), saving immediately on toggle. Includes everything verified in betas 1.0.17a and 1.0.17b."
+      ]
+    },
     "1.0.17b": {
       ru: [
         "Тестовая бета 1.0.17b для проверки механизма обновлений (канал Beta): у панелей на 1.0.17a при открытии или перезагрузке (Ctrl+R) через ~2,5 секунды должна появиться зелёная плашка «Доступно обновление» рядом с шестерёнкой без ручной проверки.",
@@ -1030,6 +1046,7 @@
   };
 
   var releaseDates = {
+    "1.0.17": "2026-12-30",
     "1.0.17b": "2026-12-30",
     "1.0.17a": "2026-12-30",
     "1.0.16a": "2026-12-30",

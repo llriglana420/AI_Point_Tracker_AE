@@ -4,6 +4,15 @@
 
 ## Русский
 
+### [1.0.17] — 2026-12-30 (Stable)
+
+Стабильный релиз **1.0.17** в канал **Main** — объединяет и публикует всё, что было проверено в бета-цикле `1.0.17a`–`1.0.17b`:
+
+- Автопроверка обновлений при открытии панели (тихая в фоне) и зелёная плашка **«Доступно обновление»** рядом с шестерёнкой.
+- Фикс `certificate has expired` в `updater.py` через собственный SSL-контекст (`pip._vendor.certifi` + Windows ROOT), независимый от `SSL_CERT_FILE` окружения AE.
+- Автоповторы сетевых запросов (3 попытки), блок статуса обновлений с деталями ошибки и кнопкой **«Повторить»** прямо в окне «Настройки».
+- Перенос галочки **«Сглаживать старт трека»** в основной блок трека рядом с уточнением кропом.
+
 ### [1.0.17b] — 2026-12-30 (Beta, проверка автообновления и плашки)
 
 Тестовая сборка **1.0.17b** в канале **Beta** для проверки перехода `1.0.17a → 1.0.17b` автоматической фоновой проверкой с плашкой «Доступно обновление». Состав правок идентичен `1.0.17a`; стабильный **1.0.16** и канал **Main** не меняются.
@@ -459,6 +468,15 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.17] — 2026-12-30 (Stable)
+
+Stable **1.0.17** release on **Main** — ships everything verified in the `1.0.17a`–`1.0.17b` beta cycle:
+
+- Silent startup update check in the background and a green **Update available** pill next to the gear icon.
+- `certificate has expired` SSL fix in `updater.py` via its own SSL context (`pip._vendor.certifi` + Windows ROOT certificates), independent of AE's `SSL_CERT_FILE`.
+- Automatic network retries (3 attempts), inline update status with error detail and a **Retry** button inside the Settings modal.
+- **Smooth track start** checkbox moved next to Crop refinement (2nd pass) in the main tracking block.
 
 ### [1.0.17b] — 2026-12-30 (Beta, auto-update & badge verification)
 

@@ -2,7 +2,7 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-echo OpenTrack 1.0.17b - automatic installation
+echo OpenTrack 1.0.17 - automatic installation
 echo.
 
 set "APP_ROOT=%LOCALAPPDATA%\OpenTrack"
