@@ -35,7 +35,7 @@
   <b>OpenTrack in 15 seconds: multi-object tracking, occlusion repair, and scene cuts.</b>
 </p>
 
-https://github.com/user-attachments/assets/95ef822a-0ca3-47cd-ab54-727953d47101
+https://github.com/user-attachments/assets/6a8de8af-1d8e-4da3-93f4-dc3f36782387
 
 ---
 

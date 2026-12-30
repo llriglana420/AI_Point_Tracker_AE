@@ -35,7 +35,7 @@
   <b>OpenTrack в действии за 15 секунд: мульти-объекты, починка перекрытий и монтажные склейки.</b>
 </p>
 
-https://github.com/user-attachments/assets/7b6185bf-c1f7-450f-a937-83dffcc68232
+https://github.com/user-attachments/assets/6a8de8af-1d8e-4da3-93f4-dc3f36782387
 
 ---
 
