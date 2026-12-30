@@ -25,10 +25,34 @@ $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 
 try { Remove-Item $DonePath -Force -ErrorAction SilentlyContinue } catch {}
 
+function Write-LogBytes {
+    param([byte[]]$Bytes, [switch]$Truncate)
+    # Inno Setup reads the log via LoadStringFromFile every 200 ms, which briefly
+    # denies concurrent writers. Retry on sharing violations, use ReadWrite/Delete
+    # sharing, and never let a log-write failure abort the engine installation.
+    $mode = [System.IO.FileMode]::OpenOrCreate
+    if ($Truncate) { $mode = [System.IO.FileMode]::Create }
+    $share = [System.IO.FileShare]::ReadWrite -bor [System.IO.FileShare]::Delete
+    for ($attempt = 0; $attempt -lt 60; $attempt++) {
+        $fs = $null
+        try {
+            $fs = New-Object System.IO.FileStream($LogPath, $mode, [System.IO.FileAccess]::Write, $share)
+            if (-not $Truncate) { $fs.Seek(0, [System.IO.SeekOrigin]::End) | Out-Null }
+            if ($Bytes.Length -gt 0) { $fs.Write($Bytes, 0, $Bytes.Length) }
+            $fs.Close()
+            $fs.Dispose()
+            return
+        } catch {
+            if ($fs -ne $null) { try { $fs.Dispose() } catch {} }
+            Start-Sleep -Milliseconds 30
+        }
+    }
+}
+
 function Write-Line {
     param([string]$Text)
     $clean = $Text -replace "`0", ""
-    [System.IO.File]::AppendAllText($LogPath, $clean + "`r`n", $Utf8NoBom)
+    Write-LogBytes ($Utf8NoBom.GetBytes($clean + "`r`n"))
 }
 
 function Invoke-Logged {
@@ -77,7 +101,8 @@ function Test-SupportedPython {
 $ExitCode = 0
 try {
     New-Item -ItemType Directory -Force -Path $RootDir | Out-Null
-    [System.IO.File]::WriteAllText($LogPath, "", (New-Object System.Text.UTF8Encoding($true)))
+    $bomEncoding = New-Object System.Text.UTF8Encoding($true)
+    Write-LogBytes ($bomEncoding.GetPreamble()) -Truncate
     Write-Line "OpenTrack engine setup started"
     Write-Line ("Mode: " + $Mode)
     Write-Line ("Runtime directory: " + $RootDir)

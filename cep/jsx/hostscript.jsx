@@ -12,7 +12,7 @@ var AIPT_MESSAGES = {
         emptyRange: "Диапазон слоя не содержит доступных кадров исходника.",
         resultFileMissing: "Файл результата не найден: ",
         resultRead: "Не удалось прочитать файл результата.",
-        compChanged: "Активная композиция изменилась. Повторите трекинг.",
+        compChanged: "Композиция с отслеживаемым слоем не найдена в проекте. Проверьте, что слой и композиция не удалены, и обновите футаж.",
         layerChanged: "Исходный слой изменился. Обновите панель и повторите трекинг.",
         noTracks: "В JSON отсутствуют треки.",
         sizeMismatch: "Размер результата не совпадает с текущим исходником.",
@@ -33,7 +33,7 @@ var AIPT_MESSAGES = {
         emptyRange: "The layer range contains no available source frames.",
         resultFileMissing: "Tracking result file not found: ",
         resultRead: "Could not read the tracking result file.",
-        compChanged: "The active composition changed. Run the tracking again.",
+        compChanged: "The tracked layer's composition was not found in the project. Check that the layer and comp still exist, then refresh footage.",
         layerChanged: "The source layer changed. Refresh the panel and run the tracking again.",
         noTracks: "The JSON contains no tracks.",
         sizeMismatch: "The result dimensions do not match the current source.",
@@ -202,6 +202,7 @@ function AIPT_getFootageContext(language) {
             layerId: (typeof layer.id === "number" ? layer.id : 0),
             layerName: layer.name,
             compName: comp.name,
+            compId: (typeof comp.id === "number" ? comp.id : 0),
             compWidth: comp.width,
             compHeight: comp.height,
             compDuration: comp.duration,
@@ -248,7 +249,66 @@ function AIPT_readText(path) {
     return text;
 }
 
+function AIPT_clampCompTime(comp, time) {
+    /* Guard against -0, negative float drift and NaN: AE rejects comp.time < 0 and comp.time === -0. */
+    if (!(time > 0)) return 0;
+    var duration = comp && isFinite(comp.duration) ? Number(comp.duration) : time;
+    if (time > duration) return duration;
+    return time;
+}
+
+function AIPT_sourceTimeToCompTime(comp, layer, sourceTime) {
+    var stretch = layer.stretch ? Number(layer.stretch) : 100;
+    return AIPT_clampCompTime(comp, layer.startTime + sourceTime * stretch / 100);
+}
+
+function AIPT_compMatchesContextLayer(comp, context) {
+    if (!comp || !(comp instanceof CompItem)) return false;
+    try {
+        var layer = AIPT_findLayerById(comp, context.layerId);
+        if (!layer && context.layerIndex >= 1 && context.layerIndex <= comp.numLayers) {
+            layer = comp.layer(context.layerIndex);
+        }
+        if (!AIPT_isVideoLayer(layer) || !layer.source || !layer.source.file) return false;
+        return layer.source.file.fsName === context.sourcePath;
+    } catch (err) {
+        return false;
+    }
+}
+
+/* Finds the composition where tracking started even if focus moved to Project panel or another tab. */
+function AIPT_resolveContextComp(context) {
+    if (!app.project) return null;
+    var active = app.project.activeItem;
+    if (active instanceof CompItem && AIPT_compMatchesContextLayer(active, context)) {
+        if (!context.compId || active.id === context.compId) return active;
+    }
+    var numItems = (typeof app.project.numItems === "number") ? app.project.numItems : 0;
+    if (numItems > 0 && typeof app.project.item === "function") {
+        var i, item;
+        if (context.compId > 0) {
+            for (i = 1; i <= numItems; i++) {
+                item = app.project.item(i);
+                if (item instanceof CompItem && item.id === context.compId && AIPT_compMatchesContextLayer(item, context)) {
+                    return item;
+                }
+            }
+        }
+        if (context.compName) {
+            for (i = 1; i <= numItems; i++) {
+                item = app.project.item(i);
+                if (item instanceof CompItem && item.name === context.compName && AIPT_compMatchesContextLayer(item, context)) {
+                    return item;
+                }
+            }
+        }
+    }
+    if (active instanceof CompItem && AIPT_compMatchesContextLayer(active, context)) return active;
+    return null;
+}
+
 function AIPT_sourceToComp(comp, layer, x, y, time) {
+    time = AIPT_clampCompTime(comp, time);
     if (typeof layer.sourcePointToComp === "function") {
         /* This AE API evaluates transforms at comp.time, not at an argument. */
         comp.time = time;
@@ -298,10 +358,8 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
         var context = AIPT_parse(contextText);
         var items = AIPT_parse(itemsText);
         if (!items || !items.length) throw new Error(AIPT_text("noTracks"));
-        if (!app.project || !(app.project.activeItem instanceof CompItem)) {
-            throw new Error(AIPT_text("compChanged"));
-        }
-        comp = app.project.activeItem;
+        comp = AIPT_resolveContextComp(context);
+        if (!comp) throw new Error(AIPT_text("compChanged"));
         originalCompTime = comp.time;
         var layer = AIPT_findLayerById(comp, context.layerId);
         if (!layer) layer = comp.layer(context.layerIndex);
@@ -344,12 +402,13 @@ function AIPT_applyTracksToNulls(contextText, itemsText, language) {
             var i;
             for (i = 0; i < positions.length; i++) {
                 var sourceTime = (result.start_frame + i) / fps;
-                var compTime = layer.startTime + sourceTime * 100 / layer.stretch;
-                if (compTime < layer.inPoint - 0.00001 || compTime > layer.outPoint + 0.00001 ||
-                        compTime < -0.00001 || compTime > comp.duration + 0.00001) {
+                var rawCompTime = layer.startTime + sourceTime * layer.stretch / 100;
+                if (rawCompTime < layer.inPoint - 0.00001 || rawCompTime > layer.outPoint + 0.00001 ||
+                        rawCompTime < -0.00001 || rawCompTime > comp.duration + 0.00001) {
                     skippedOutside++;
                     continue;
                 }
+                var compTime = AIPT_sourceTimeToCompTime(comp, layer, sourceTime);
                 var isOccluded = occluded[i] === true;
                 if (itemProps.opacity) {
                     opTimes.push(compTime);
@@ -445,10 +504,8 @@ function AIPT_applyTrackToNull(contextText, resultPath, language) {
     try {
         var context = AIPT_parse(contextText);
         var result = AIPT_parse(AIPT_readText(resultPath));
-        if (!app.project || !(app.project.activeItem instanceof CompItem)) {
-            throw new Error(AIPT_text("compChanged"));
-        }
-        comp = app.project.activeItem;
+        comp = AIPT_resolveContextComp(context);
+        if (!comp) throw new Error(AIPT_text("compChanged"));
         originalCompTime = comp.time;
         var layer = AIPT_findLayerById(comp, context.layerId);
         if (!layer) layer = comp.layer(context.layerIndex);
@@ -493,12 +550,13 @@ function AIPT_applyTrackToNull(contextText, resultPath, language) {
                 continue;
             }
             sourceTime = (result.start_frame + i) / fps;
-            compTime = layer.startTime + sourceTime * 100 / layer.stretch;
-            if (compTime < layer.inPoint - 0.00001 || compTime > layer.outPoint + 0.00001 ||
-                    compTime < -0.00001 || compTime > comp.duration + 0.00001) {
+            var rawCompTime = layer.startTime + sourceTime * layer.stretch / 100;
+            if (rawCompTime < layer.inPoint - 0.00001 || rawCompTime > layer.outPoint + 0.00001 ||
+                    rawCompTime < -0.00001 || rawCompTime > comp.duration + 0.00001) {
                 skippedOutside++;
                 continue;
             }
+            compTime = AIPT_sourceTimeToCompTime(comp, layer, sourceTime);
             point = AIPT_sourceToComp(comp, layer, positions[i][0], positions[i][1], compTime);
             times.push(compTime);
             values.push([point[0], point[1]]);
@@ -624,10 +682,8 @@ function AIPT_renderLayerFramesToPng(contextText, optionsText, language) {
         if (app.project.renderQueue && app.project.renderQueue.rendering) {
             throw new Error(AIPT_text("aeRenderBusy"));
         }
-        if (!app.project || !(app.project.activeItem instanceof CompItem)) {
-            throw new Error(AIPT_text("compChanged"));
-        }
-        var comp = app.project.activeItem;
+        var comp = AIPT_resolveContextComp(context);
+        if (!comp) throw new Error(AIPT_text("compChanged"));
         compTimeOriginal = comp.time;
         var layer = AIPT_findLayerById(comp, context.layerId);
         if (!layer) layer = comp.layer(context.layerIndex);
@@ -771,9 +827,9 @@ function AIPT_schedulePanelReopen(delayMs) {
     try {
         var delay = parseInt(delayMs, 10);
         if (!(delay > 0)) delay = 1800;
-        var menuId = app.findMenuCommandId("OpenTrack") || app.findMenuCommandId("AI Point Tracker");
+        var menuId = app.findMenuCommandId("OpenTrack");
         if (!menuId) return AIPT_result(false, {error: "Menu command 'OpenTrack' not found"});
-        var reopenCode = 'var m=app.findMenuCommandId("OpenTrack")||app.findMenuCommandId("AI Point Tracker");if(m>0){app.executeCommand(m);}';
+        var reopenCode = 'var m=app.findMenuCommandId("OpenTrack");if(m>0){app.executeCommand(m);}';
         var taskId = app.scheduleTask(reopenCode, delay, false);
         return AIPT_result(true, {taskId: taskId, delay: delay});
     } catch (error) {

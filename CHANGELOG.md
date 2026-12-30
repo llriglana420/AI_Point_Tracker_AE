@@ -4,6 +4,16 @@
 
 ## Русский
 
+### [1.0.15a] — 2026-12-30 (Beta)
+
+Бета-версия в канале **Beta** (флаг Pre-release). Канал **Main** и стабильная версия **1.0.14** не затрагиваются.
+
+- **Простой / Расширенный интерфейс** с шестерёнкой настроек движка и вкладкой «График» траектории.
+- **Контроль сползания** (NCC) и **уточнение кропом (2-й проход)** в полном разрешении для мелких объектов.
+- **Локальный диапазон трека `I / O`** без перезагрузки футажа и понятное предупреждение при выборе одного кадра.
+- **Исправлены ложные склейки** от вспышек света и изменения освещения.
+- **Адаптивная компоновка** для широких и вертикальных узких доков AE, прогресс подготовки с МБ/скоростью и кнопкой отмены.
+- **Инсталлятор:** исправлен конфликт доступа к файлу лога при параллельной записи (`install-engine.ps1`).
 ### [1.0.14] — 2026-12-27
 
 Стабильный выпуск **1.0.14** в канал **Main**: сглаживание старта трека («прогрев» модели), уборка дублирующей настройки разрешения и исправление рендера кадров через источник «After Effects» на системах с локализованными или кастомными шаблонами выходного модуля.
@@ -412,6 +422,16 @@ Beta с автоматическим перезапуском CEP-панели �
 
 ## English
 
+### [1.0.15a] — 2026-12-30 (Beta)
+
+Beta release in the **Beta** channel (marked Pre-release). The **Main** channel and stable **1.0.14** are unaffected.
+
+- **Simple / Advanced UI** with engine settings gear and a trajectory **Graph** tab.
+- **Slow drift detection** (NCC) and **native-resolution crop refinement (2nd pass)** for small objects.
+- **Local track range `I / O`** without reloading footage and a friendly single-frame warning.
+- **Fixed false scene cuts** caused by light flashes or illumination changes.
+- **Adaptive layout** for wide and narrow vertical AE docks, preparation progress overlay with MB/speed and Cancel.
+- **Installer:** fixed a log-file sharing violation during concurrent writes (`install-engine.ps1`).
 ### [1.0.14] — 2026-12-27
 
 Stable **1.0.14** on **Main**: smooth track start (model warm-up mitigation), removal of the duplicate resolution preset block, and a fix for the After Effects frame source on localized After Effects installs or custom Output Module template packs.

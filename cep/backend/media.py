@@ -392,30 +392,52 @@ class ImageFolderFrameSource:
         self.last_index = None
 
 
+_CUT_HANN = None
+
+
 def frame_cut_score(prev_bgr: np.ndarray, next_bgr: np.ndarray, thumb_width: int = 160) -> float:
-    """Combined HSV histogram and structure difference in [0, 1] between two consecutive frames."""
+    """Scene-cut score in ~[0, 1] robust to lighting/glow tint pulses and camera pan/shake.
+
+    1) Motion-compensates global translation via phase correlation on 64x64 luma, then
+       measures residual luma MAE (lighting tint on dark pixels barely moves luma).
+    2) Uses Wasserstein CDF distance of the luma histogram (no discrete bin-edge jumps)
+       and mean chroma shift, BOTH gated by residual luma change so color-grade/glow
+       pulses on an unchanged shot stay far below cut thresholds.
+    """
     if cv2 is None or np is None:
         raise MediaError("decode_failed", "OpenCV/NumPy required for scene cut detection")
     if prev_bgr is None or next_bgr is None:
         raise MediaError("decode_failed", "Empty frame passed to scene cut detector")
 
-    def prepare(frame):
-        h, w = frame.shape[:2]
-        tw = min(thumb_width, max(2, w))
-        th = max(2, int(round(h * tw / float(w))))
-        small = cv2.resize(frame, (tw, th), interpolation=cv2.INTER_AREA)
-        hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
-        hist = cv2.calcHist([hsv], [0, 1], None, [16, 8], [0, 180, 0, 256])
-        total = float(hist.sum()) or 1.0
-        hist = (hist / total).flatten()
-        gray = cv2.cvtColor(cv2.resize(small, (64, 64), interpolation=cv2.INTER_AREA), cv2.COLOR_BGR2GRAY)
-        return hist, gray.astype(np.float32) / 255.0
+    global _CUT_HANN
+    if _CUT_HANN is None:
+        _CUT_HANN = cv2.createHanningWindow((64, 64), cv2.CV_32F)
 
-    hist_a, gray_a = prepare(prev_bgr)
-    hist_b, gray_b = prepare(next_bgr)
-    hist_l1 = float(np.abs(hist_a - hist_b).sum()) * 0.5  # 0 identical distribution, 1 disjoint
-    mae = float(np.abs(gray_a - gray_b).mean())
-    return 0.65 * hist_l1 + 0.35 * mae
+    ga = cv2.resize(cv2.cvtColor(prev_bgr, cv2.COLOR_BGR2GRAY), (64, 64), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+    gb = cv2.resize(cv2.cvtColor(next_bgr, cv2.COLOR_BGR2GRAY), (64, 64), interpolation=cv2.INTER_AREA).astype(np.float32) / 255.0
+    try:
+        (dx, dy), _ = cv2.phaseCorrelate(ga, gb, _CUT_HANN)
+    except cv2.error:
+        dx, dy = 0.0, 0.0
+    if not np.isfinite(dx) or not np.isfinite(dy) or abs(dx) > 20 or abs(dy) > 20:
+        dx, dy = 0.0, 0.0
+    gb_al = cv2.warpAffine(gb, np.float32([[1, 0, -dx], [0, 1, -dy]]), (64, 64), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+    al_mae = float(np.abs(ga[10:-10, 10:-10] - gb_al[10:-10, 10:-10]).mean())
+
+    h1 = cv2.calcHist([ga], [0], None, [32], [0, 1]).flatten()
+    h1 /= float(h1.sum()) or 1.0
+    h2 = cv2.calcHist([gb], [0], None, [32], [0, 1]).flatten()
+    h2 /= float(h2.sum()) or 1.0
+    emd_luma = min(1.0, float(np.abs(np.cumsum(h1) - np.cumsum(h2)).mean()) * 4.0)
+
+    ca = prev_bgr.astype(np.float32)
+    cb = next_bgr.astype(np.float32)
+    dr = (ca[:, :, 2] - ca[:, :, 0]).mean() - (cb[:, :, 2] - cb[:, :, 0]).mean()
+    dg = (ca[:, :, 1] - ca[:, :, 0]).mean() - (cb[:, :, 1] - cb[:, :, 0]).mean()
+    color_diff = min(1.0, (abs(float(dr)) + abs(float(dg))) / 127.5 * 2.0)
+
+    gate = min(1.0, max(0.0, (al_mae - 0.022) / 0.04))
+    return float(0.45 * min(1.0, al_mae * 3.2) + gate * (0.30 * emd_luma + 0.25 * color_diff))
 
 
 def cuts_from_scores(scores: list[float], start_frame: int, threshold: float) -> list[dict]:
@@ -449,9 +471,13 @@ def _rotated_templates(base_bgr: np.ndarray, scales: tuple, angles: range):
             yield templ, float(angle), float(scale)
 
 
-def _match_rotated_roi(roi_bgr: np.ndarray, origin_x: int, origin_y: int, base_bgr: np.ndarray, scales: tuple, angles: range):
+def _match_rotated_roi(
+    roi_bgr: np.ndarray, origin_x: int, origin_y: int, base_bgr: np.ndarray,
+    scales: tuple, angles: range, angle_penalty: float = 0.0
+):
     rh, rw = roi_bgr.shape[:2]
     best = None
+    best_metric = None
     for templ, angle, scale in _rotated_templates(base_bgr, scales, angles):
         if templ.shape[0] > rh or templ.shape[1] > rw:
             continue
@@ -464,9 +490,36 @@ def _match_rotated_roi(roi_bgr: np.ndarray, origin_x: int, origin_y: int, base_b
         _, max_val, _, max_loc = cv2.minMaxLoc(result)
         if max_val <= -0.999:
             continue
-        if best is None or max_val > best[0]:
+        metric = float(max_val) - abs(float(angle)) * float(angle_penalty)
+        if best is None or metric > best_metric:
             best = (float(max_val), origin_x + max_loc[0] + templ.shape[1] * 0.5, origin_y + max_loc[1] + templ.shape[0] * 0.5, angle, scale)
+            best_metric = metric
     return best
+
+
+def _match_two_stage_roi(
+    roi_bgr: np.ndarray,
+    origin_x: int,
+    origin_y: int,
+    base_bgr: np.ndarray,
+    scales: tuple,
+    max_angle: int = 80,
+    fine_half_width: int = 9,
+):
+    """Coarse angle sweep (10 deg step up to +-max_angle) followed by 1 deg refinement around best."""
+    coarse_angles = range(-int(max_angle), int(max_angle) + 1, 10)
+    # Mild penalty for large rotations breaks 90-degree texture-symmetry aliases (e.g. +64 deg vs true -26 deg).
+    coarse_best = _match_rotated_roi(roi_bgr, origin_x, origin_y, base_bgr, scales, coarse_angles, angle_penalty=0.0005)
+    if coarse_best is None:
+        return None
+    center_angle = int(round(coarse_best[3]))
+    lo = max(-(int(max_angle) + 5), center_angle - int(fine_half_width))
+    hi = min(int(max_angle) + 5, center_angle + int(fine_half_width))
+    fine_angles = range(lo, hi + 1, 1)
+    fine_best = _match_rotated_roi(roi_bgr, origin_x, origin_y, base_bgr, scales, fine_angles)
+    if fine_best is not None and fine_best[0] >= coarse_best[0] - 0.002:
+        return fine_best
+    return coarse_best
 
 
 def match_patch_on_frame(
@@ -514,7 +567,6 @@ def match_patch_on_frame(
         return {"x": float(cx), "y": float(cy), "score": 0.0, "scale": 1.0, "reason": "uniform_patch"}
 
     pcx, pcy = x0 + half, y0 + half
-    angles = range(-42, 43, 6)
 
     # Stage 1: local continuity window around previous position (avoids jumping to another similar object far away).
     rad = int(round(w_w * max(0.05, search_radius_frac)))
@@ -524,17 +576,18 @@ def match_patch_on_frame(
     ry1 = min(h_tgt, pcy + rad)
     near_best = None
     if rx1 - rx0 >= 12 and ry1 - ry0 >= 12:
-        near_best = _match_rotated_roi(tgt_s[ry0:ry1, rx0:rx1], rx0, ry0, patch, scales, angles)
+        near_best = _match_two_stage_roi(tgt_s[ry0:ry1, rx0:rx1], rx0, ry0, patch, scales)
     if near_best is not None and near_best[0] >= min_score:
-        chosen, reason = near_best, "ok"
+        chosen = near_best
     else:
         # Stage 2: wider full-frame fallback when local window does not hold a confident match.
-        full_best = _match_rotated_roi(tgt_s, 0, 0, patch, scales, angles)
+        full_best = _match_two_stage_roi(tgt_s, 0, 0, patch, scales)
         if full_best is None:
             return {"x": float(cx), "y": float(cy), "score": 0.0, "scale": 1.0, "reason": "no_window"}
-        chosen, reason = full_best, "ok"
+        chosen = full_best
 
     score, wx, wy, angle, scale = chosen
+    reason = "ok" if score >= min_score else "low_score"
     out_x = float(max(0.0, min(float(tw - 1), wx / s_tgt)))
     out_y = float(max(0.0, min(float(th - 1), wy / s_tgt)))
     return {
@@ -568,6 +621,48 @@ def _open_clip_source(args: argparse.Namespace):
     return source, ffmpeg
 
 
+class SceneCutAccumulator:
+    """Streaming cut detector that suppresses transient flashes/strobes (A -> flash -> A).
+
+    Stores only pre-cut reference thumbnails of cut candidates (tiny memory footprint).
+    A candidate cut at frame b is a flash entry if scene A returns within 1..max_flash_gap
+    frames after b. All boundaries between b and the recovery frame (both entry and exit
+    of the flash) are suppressed together. A real cut A -> B never recovers to A.
+    """
+
+    def __init__(self, threshold: float, max_flash_gap: int = 4):
+        self.threshold = float(threshold)
+        self.max_flash_gap = int(max_flash_gap)
+        self.prev_small = None
+        self.candidates: list[dict] = []
+        self.read_count = 0
+
+    def push(self, idx: int, small: np.ndarray) -> None:
+        self.read_count += 1
+        if self.prev_small is not None:
+            score = float(frame_cut_score(self.prev_small, small))
+            if score >= self.threshold:
+                self.candidates.append({
+                    "frame": int(idx), "score": score,
+                    "pre_thumb": self.prev_small, "filtered": False
+                })
+            for cand in self.candidates:
+                if cand["filtered"]:
+                    continue
+                rel = int(idx) - cand["frame"]
+                if 1 <= rel <= self.max_flash_gap:
+                    recovery = float(frame_cut_score(cand["pre_thumb"], small))
+                    if recovery < min(0.06, self.threshold * 0.6):
+                        cand["filtered"] = True
+                        for other in self.candidates:
+                            if cand["frame"] < other["frame"] <= int(idx):
+                                other["filtered"] = True
+        self.prev_small = small
+
+    def cuts(self) -> list[dict]:
+        return [{"frame": c["frame"], "score": round(c["score"], 4)} for c in self.candidates if not c["filtered"]]
+
+
 def scan_scene_cuts(args: argparse.Namespace) -> dict:
     threshold = float(args.threshold) if args.threshold and args.threshold > 0 else 0.11
     trim_start = int(args.trim_start)
@@ -577,14 +672,11 @@ def scan_scene_cuts(args: argparse.Namespace) -> dict:
 
     if getattr(args, "image_manifest", None):
         source = ImageFolderFrameSource(args.image_manifest, trim_start, trim_end)
+        acc = SceneCutAccumulator(threshold)
         try:
-            prev = None
             for idx in range(trim_start, trim_end):
                 cur = source.read(idx)
-                if prev is not None:
-                    score = frame_cut_score(prev, cur)
-                    details.append({"frame": idx, "score": round(score, 4)})
-                prev = cur
+                acc.push(idx, cur)
                 done = idx - trim_start + 1
                 pct = min(99, round(done * 100 / max(1, trim_end - trim_start)))
                 if pct != last_score and done % 10 == 0:
@@ -592,6 +684,7 @@ def scan_scene_cuts(args: argparse.Namespace) -> dict:
                     emit("progress", current=done, total=trim_end - trim_start, percent=pct)
         finally:
             source.close()
+        found = acc.cuts()
     else:
         if cv2 is None:
             raise MediaError("decode_failed", "OpenCV is required for scene cut detection")
@@ -627,8 +720,7 @@ def scan_scene_cuts(args: argparse.Namespace) -> dict:
             command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NO_WINDOW
         )
         assert process.stdout is not None
-        prev_small = None
-        boundary_scores = []
+        acc = SceneCutAccumulator(threshold)
         read_count = 0
         try:
             for offset in range(count):
@@ -636,10 +728,8 @@ def scan_scene_cuts(args: argparse.Namespace) -> dict:
                 if len(data) != frame_bytes:
                     break
                 small = np.frombuffer(data, dtype=np.uint8).reshape((th, tw, 3)).copy()
+                acc.push(trim_start + read_count, small)
                 read_count += 1
-                if prev_small is not None:
-                    boundary_scores.append(frame_cut_score(prev_small, small))
-                prev_small = small
                 pct = min(99, round(read_count * 100 / count))
                 if pct != last_score and read_count % 15 == 0:
                     last_score = pct
@@ -655,7 +745,7 @@ def scan_scene_cuts(args: argparse.Namespace) -> dict:
                 process.wait()
         if read_count < 2:
             raise MediaError("decode_failed", compact_error(stderr) or "FFmpeg could not read frames for scene scan")
-        found = cuts_from_scores(boundary_scores, trim_start, threshold)
+        found = acc.cuts()
         result = {
             "cuts": [item["frame"] for item in found],
             "details": found,
@@ -671,7 +761,6 @@ def scan_scene_cuts(args: argparse.Namespace) -> dict:
         emit("scenes", **result)
         return result
 
-    found = [item for item in details if item["score"] >= threshold]
     result = {
         "cuts": [item["frame"] for item in found],
         "details": found,
@@ -722,6 +811,8 @@ def run_match_patch(args: argparse.Namespace) -> dict:
                     "x": match["x"],
                     "y": match["y"],
                     "score": match["score"],
+                    "angle": match.get("angle", 0),
+                    "threshold": threshold,
                     "ok": ok,
                     "reason": "ok" if ok else match["reason"],
                 })
