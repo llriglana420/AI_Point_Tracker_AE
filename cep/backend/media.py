@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""FFmpeg preview conversion and frame decoding for AI Point Tracker."""
+"""FFmpeg preview conversion and frame decoding for OpenTrack."""
 
 from __future__ import annotations
 

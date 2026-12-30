@@ -15,7 +15,7 @@ SPEC.loader.exec_module(updater)
 
 def manifest(version):
     return f'''<?xml version="1.0" encoding="UTF-8"?>
-<ExtensionManifest ExtensionBundleId="com.aipointtracker.panel"
+<ExtensionManifest ExtensionBundleId="com.opentrack.panel"
                    ExtensionBundleVersion="{version}" />
 '''
 

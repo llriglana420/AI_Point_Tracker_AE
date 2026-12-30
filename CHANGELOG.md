@@ -4,6 +4,17 @@
 
 ## Русский
 
+### [1.0.16] — 2026-12-30 (Stable, переезд на чистое имя OpenTrack)
+
+Стабильный выпуск **1.0.16** в канал **Main** — полный переезд на чистые идентификаторы `OpenTrack` (пункт 5 из фидбека Никиты) + все улучшения, проверенные в бете `1.0.15b`.
+
+- **Новые технические идентификаторы:** `ExtensionBundleId` = `com.opentrack.panel`, `Extension Id` = `com.opentrack.panel.ui`, папка панели `%APPDATA%\Adobe\CEP\extensions\com.opentrack.panel`, папка движка `%LOCALAPPDATA%\OpenTrack`, репозиторий GitHub `llriglana420/Open_tracker_AE`.
+- **Безопасная миграция без дублей в меню:**
+  - В Inno Setup `AppId` GUID сохранён прежним (одна запись в «Установка и удаление программ»), добавлено `UsePreviousAppDir=no` и перенос старой папки `com.aipointtracker.panel` в `%LOCALAPPDATA%\OpenTrack\legacy-panel-backup\` на этапе `ssInstall` (только после проверки `ExtensionBundleId` в её манифесте).
+  - В `bootstrap.py` добавлена функция `archive_legacy_panel` с тем же переносом в бэкап после копирования новой панели.
+- **Бесшовный переход Python-движка:** `panel.js` сначала ищет venv в `%LOCALAPPDATA%\OpenTrack\venv`, а на переходный период поддерживает fallback на рабочий venv в старом `%LOCALAPPDATA%\AI_Point_Tracker\venv` (с проверкой всех Python-пакетов через `pythonHasRuntime`). Веса модели остаются в общем кэше `~/.cache/tapnextpp` и не перекачиваются.
+- **Обновления и переходный период:** `UPDATE_REPO` указывает на `llriglana420/Open_tracker_AE`; `updater.validate_archive_url` принимает `zipball` URL нового репозитория и старого имени (`AI_Point_Tracker_AE`) строго для владельца `llriglana420` и только с доверенных хостов GitHub. `updater.EXTENSION_ID` обновлён на `com.opentrack.panel` — старые установки переходят на `1.0.16` запуском нового установщика.
+
 ### [1.0.15b] — 2026-12-30 (Beta)
 
 Бета-версия в канале **Beta** (флаг Pre-release). Канал **Main**, ветка `main` и стабильный релиз **1.0.14** не изменяются.
@@ -433,6 +444,15 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.16] — 2026-12-30 (Stable, clean OpenTrack migration)
+
+Stable **1.0.16** on **Main** — full migration to clean `OpenTrack` identifiers (feedback item #5) including all features verified in beta `1.0.15b`.
+
+- **Clean identifiers:** `ExtensionBundleId` = `com.opentrack.panel`, `Extension Id` = `com.opentrack.panel.ui`, panel folder `%APPDATA%\Adobe\CEP\extensions\com.opentrack.panel`, runtime folder `%LOCALAPPDATA%\OpenTrack`, GitHub repository `llriglana420/Open_tracker_AE`.
+- **Duplicate-free migration:** previous Inno `AppId` GUID kept (single entry in Apps & Features), `UsePreviousAppDir=no` added, legacy `com.aipointtracker.panel` folder moved into `%LOCALAPPDATA%\OpenTrack\legacy-panel-backup\` only after verifying its manifest bundle ID (implemented in both Inno `[Code]` and `bootstrap.py`).
+- **Seamless engine transition:** `panel.js` prefers `%LOCALAPPDATA%\OpenTrack\venv` with a verified fallback to an existing legacy `AI_Point_Tracker` venv during migration. Model weights stay in the shared `~/.cache/tapnextpp` cache.
+- **Update trust:** `UPDATE_REPO` points to `llriglana420/Open_tracker_AE`; `validate_archive_url` accepts `zipball` URLs for both new and legacy repo names of the same owner on trusted GitHub hosts; `updater.EXTENSION_ID` updated to `com.opentrack.panel`.
 
 ### [1.0.15b] — 2026-12-30 (Beta)
 

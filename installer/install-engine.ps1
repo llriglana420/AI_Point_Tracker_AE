@@ -1,8 +1,8 @@
 param(
     [ValidateSet("auto", "cuda", "cpu")]
     [string]$Mode = "auto",
-    [string]$ExtensionDir = (Join-Path $env:APPDATA "Adobe\CEP\extensions\com.aipointtracker.panel"),
-    [string]$RootDir = (Join-Path $env:LOCALAPPDATA "AI_Point_Tracker"),
+    [string]$ExtensionDir = (Join-Path $env:APPDATA "Adobe\CEP\extensions\com.opentrack.panel"),
+    [string]$RootDir = (Join-Path $env:LOCALAPPDATA "OpenTrack"),
     [string]$LogPath = "",
     [string]$DonePath = ""
 )

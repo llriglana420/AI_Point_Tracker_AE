@@ -678,7 +678,7 @@ function App() {
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.15b</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.16</span></footer>
       </main>
       <WhatsNewDialog />
       <SettingsModal />

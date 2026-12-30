@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check, install, and roll back AI Point Tracker GitHub Releases.
+"""Check, install, and roll back OpenTrack GitHub Releases.
 
 Main accepts stable X.Y.Z releases only. Beta accepts lettered X.Y.Za/b
 prereleases and stable releases. Packages are validated before installation;
@@ -29,7 +29,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 USER_AGENT = "AI-Point-Tracker-Updater/1.1"
 MAX_DOWNLOAD_BYTES = 50 * 1024 * 1024
-EXTENSION_ID = "com.aipointtracker.panel"
+EXTENSION_ID = "com.opentrack.panel"
 ALLOWED_ROOTS = {"CSXS", "css", "js", "jsx", "backend", "licenses"}
 ALLOWED_FILES = {"index.html", "LICENSE", "THIRD_PARTY_NOTICES.md"}
 VERSION_PATTERN = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)([a-z]?)$")
@@ -165,18 +165,33 @@ def check_update(repo: str, current_version: str, channel: str = "main") -> dict
     }
 
 
+MIGRATION_LEGACY_REPO = "llriglana420/AI_Point_Tracker_AE"
+
+
+def _trusted_repo_names(repo: str) -> list[str]:
+    names = [repo]
+    if repo == "llriglana420/Open_tracker_AE" and MIGRATION_LEGACY_REPO not in names:
+        names.append(MIGRATION_LEGACY_REPO)
+    return names
+
+
 def validate_archive_url(url: str, repo: str) -> None:
     parsed = urllib.parse.urlparse(url)
-    valid_api = (
-        parsed.scheme == "https"
-        and parsed.hostname == "api.github.com"
-        and parsed.path.startswith(f"/repos/{repo}/zipball/")
-    )
-    valid_codeload = (
-        parsed.scheme == "https"
-        and parsed.hostname == "codeload.github.com"
-        and parsed.path.startswith(f"/{repo}/")
-    )
+    valid_api = False
+    valid_codeload = False
+    for candidate_repo in _trusted_repo_names(repo):
+        if (
+            parsed.scheme == "https"
+            and parsed.hostname == "api.github.com"
+            and parsed.path.startswith(f"/repos/{candidate_repo}/zipball/")
+        ):
+            valid_api = True
+        if (
+            parsed.scheme == "https"
+            and parsed.hostname == "codeload.github.com"
+            and parsed.path.startswith(f"/{candidate_repo}/")
+        ):
+            valid_codeload = True
     if not (valid_api or valid_codeload):
         raise UpdateError("invalid_response", f"Untrusted archive URL: {url}")
 

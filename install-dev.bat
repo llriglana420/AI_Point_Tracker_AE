@@ -1,6 +1,6 @@
 @echo off
 setlocal
-set "DEST=%APPDATA%\Adobe\CEP\extensions\com.aipointtracker.panel"
+set "DEST=%APPDATA%\Adobe\CEP\extensions\com.opentrack.panel"
 
 echo Installing OpenTrack to:
 echo %DEST%

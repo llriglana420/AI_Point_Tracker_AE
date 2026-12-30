@@ -1,8 +1,8 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.15b";
-  var UPDATE_REPO = "llriglana420/AI_Point_Tracker_AE";
+  var CURRENT_VERSION = "1.0.16";
+  var UPDATE_REPO = "llriglana420/Open_tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
   /* AE label palette (verified in AE 26.x prefs): 1 Red, 2 Yellow, 3 Aqua, 4 Pink, 5 Lavender, 6 Peach, 7 Sea Foam,
@@ -2596,6 +2596,10 @@
       localAppData = api.path.join(environment.USERPROFILE, "AppData", "Local");
     }
     if (localAppData) {
+      candidates.push(api.path.join(
+        localAppData, "OpenTrack", "venv", "Scripts", "python.exe"
+      ));
+      /* Migration fallback: keep an already-working legacy engine until the OpenTrack runtime is installed */
       candidates.push(api.path.join(
         localAppData, "AI_Point_Tracker", "venv", "Scripts", "python.exe"
       ));

@@ -679,6 +679,22 @@
   };
 
   var releaseNotes = {
+    "1.0.16": {
+      ru: [
+        "Чистый переезд на OpenTrack: панель теперь полностью называется OpenTrack на уровне идентификаторов — новый ID расширения com.opentrack.panel, отдельная папка в CEP и репозиторий на GitHub Open_tracker_AE. Старого «AI Point Tracker» в папках и технических путях больше нет.",
+        "Автоматическая уборка старой панели при установке: если у вас стояла версия с ID com.aipointtracker.panel, установщик 1.0.16 сам переносит её в безопасную папку бэкапа вне папки расширений After Effects. В меню «Окно → Расширения» остаётся ровно одна OpenTrack — никаких дублей.",
+        "Чистая папка движка %LOCALAPPDATA%\\OpenTrack: новые установки создают Python-окружение там, а на переходный период панель умеет подхватывать уже установленный старый Python с CUDA, пока новый не готов — трекинг не простаивает. Скачанные веса модели (2,5 ГБ) берутся из общего кэша и НЕ скачиваются заново.",
+        "Включены все улучшения беты 1.0.15b: единый интерфейс с постоянными подсказками, модальные окна настроек и «Благодарностей» (красное сердечко в шапке, ссылки на Telegram тестеров), «Контроль сползания» и «Уточнение кропом» в основном блоке трека.",
+        "Умные склейки и режимы скрытия: меньше ложных склеек от листьев и вспышек, честное отключение поиска склеек, режим «По модели (авто)» по умолчанию, плавная интерполяция Лагранжа, ползунки прозрачности и толщины траекторий и точные цвета лейблов Null."
+      ],
+      en: [
+        "Clean OpenTrack identity: new extension ID com.opentrack.panel, dedicated CEP folder and GitHub repository Open_tracker_AE. No leftover AI Point Tracker naming in extension or bundle folders.",
+        "Automatic legacy cleanup: if a panel with the old com.aipointtracker.panel ID is present, the 1.0.16 installer moves it into a backup folder outside Adobe's extensions directory. Only one OpenTrack entry remains under Window > Extensions.",
+        "Clean runtime folder at %LOCALAPPDATA%\\OpenTrack: new installs create the Python environment there, with a safe fallback to an existing legacy CUDA Python during migration. Downloaded model weights (~2.5 GB) stay in the shared cache and are never re-downloaded.",
+        "Includes all improvements from beta 1.0.15b: unified interface with persistent hints, modal Settings & Credits windows (red heart in header, Telegram links to testers), drift control and crop refinement right in the tracking block.",
+        "Smarter scene cuts and hidden modes: fewer false cuts from leaves or flashes, true Off mode, default By model (auto), smooth Lagrange interpolation, opacity & thickness sliders and exact Null label colors."
+      ]
+    },
     "1.0.15b": {
       ru: [
         "Единый интерфейс с постоянными подсказками: переключатель «Простой / Расширенный» убран, настройки объекта раскрываются стрелкой на карточке вместе с текстовым пояснением режимов. «Колесико — zoom» и другие подсказки больше не пропадают.",
@@ -966,6 +982,7 @@
   };
 
   var releaseDates = {
+    "1.0.16": "2026-12-30",
     "1.0.15b": "2026-12-30",
     "1.0.15a": "2026-12-30",
     "1.0.14": "2026-12-27",

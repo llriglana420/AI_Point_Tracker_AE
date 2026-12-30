@@ -2,11 +2,11 @@
 setlocal EnableExtensions
 cd /d "%~dp0"
 
-echo OpenTrack 1.0.15b - automatic installation
+echo OpenTrack 1.0.16 - automatic installation
 echo.
 
-set "APP_ROOT=%LOCALAPPDATA%\AI_Point_Tracker"
-if not defined LOCALAPPDATA set "APP_ROOT=%USERPROFILE%\.local\share\AI_Point_Tracker"
+set "APP_ROOT=%LOCALAPPDATA%\OpenTrack"
+if not defined LOCALAPPDATA set "APP_ROOT=%USERPROFILE%\.local\share\OpenTrack"
 set "MANAGED_PYTHON=%APP_ROOT%\python\python.exe"
 set "PYTHON_CMD="
 

@@ -3,17 +3,17 @@
 ;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
 ;   /ENGINE=yes|no   (default yes — install Python engine now)
 ;   /GPU=auto|cuda|cpu (default auto)
-;   /RUNTIMEDIR=path (default %LOCALAPPDATA%\AI_Point_Tracker)
+;   /RUNTIMEDIR=path (default %LOCALAPPDATA%\OpenTrack)
 ; Installs the CEP panel into the per-user Adobe CEP extensions folder (no admin
 ; rights required) and optionally downloads/installs the Python AI runtime.
 
 #ifndef AppVersion
-  #define AppVersion "1.0.15b"
+  #define AppVersion "1.0.16"
 #endif
 
 #define AppName "OpenTrack"
 #define AppPublisher "anikmua"
-#define AppURL "https://github.com/llriglana420/AI_Point_Tracker_AE"
+#define AppURL "https://github.com/llriglana420/Open_tracker_AE"
 #define AppIdGuid "{{5A86C8ED-C87A-4904-8D33-C64451964521}"
 
 [Setup]
@@ -25,7 +25,8 @@ AppPublisher={#AppPublisher}
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
 AppUpdatesURL={#AppURL}/releases
-DefaultDirName={userappdata}\Adobe\CEP\extensions\com.aipointtracker.panel
+DefaultDirName={userappdata}\Adobe\CEP\extensions\com.opentrack.panel
+UsePreviousAppDir=no
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableWelcomePage=no
@@ -120,6 +121,7 @@ Source: "install-engine.ps1"; DestDir: "{app}\setup\installer"; Flags: ignorever
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\setup"
+Type: dirifempty; Name: "{app}"
 
 [Code]
 function GetTickCount32: Cardinal; external 'GetTickCount@kernel32.dll stdcall';
@@ -174,6 +176,32 @@ begin
       Exit;
     end;
   end;
+end;
+
+procedure MigrateLegacyPanel;
+var
+  OldDir, ManifestPath, DestDir, BackupRoot: String;
+  Content: AnsiString;
+begin
+  OldDir := ExpandConstant('{userappdata}\Adobe\CEP\extensions\com.aipointtracker.panel');
+  ManifestPath := OldDir + '\CSXS\manifest.xml';
+  if not DirExists(OldDir) or not FileExists(ManifestPath) then Exit;
+  if not LoadStringFromFile(ManifestPath, Content) then Exit;
+  { Safety: move only our legacy bundle ID, never other extensions }
+  if Pos('ExtensionBundleId="com.aipointtracker.panel"', Content) = 0 then
+  begin
+    Log('Legacy folder manifest has a different ExtensionBundleId; left untouched.');
+    Exit;
+  end;
+  BackupRoot := ExpandConstant('{localappdata}\OpenTrack\legacy-panel-backup');
+  ForceDirectories(BackupRoot);
+  DestDir := BackupRoot + '\com.aipointtracker.panel';
+  if DirExists(DestDir) or FileExists(DestDir) then
+    DestDir := BackupRoot + '\com.aipointtracker.panel-' + IntToStr(GetTickCount32);
+  if RenameFile(OldDir, DestDir) then
+    Log('Legacy panel moved out of CEP extensions to backup: ' + DestDir)
+  else
+    Log('Warning: could not move legacy panel folder to backup: ' + OldDir);
 end;
 
 procedure InitializeWizard;
@@ -393,6 +421,11 @@ var
   RootDir, ModeParam, MsgText, PersistLog: String;
   LogOpenRc: Integer;
 begin
+  if CurStep = ssInstall then
+  begin
+    MigrateLegacyPanel;
+    Exit;
+  end;
   if CurStep <> ssPostInstall then Exit;
   if not EngineNowCheck.Checked then Exit;
 
@@ -401,14 +434,14 @@ begin
   else ModeParam := 'auto';
 
   RootDir := ExpandConstant('{param:RUNTIMEDIR|}');
-  if RootDir = '' then RootDir := ExpandConstant('{localappdata}\AI_Point_Tracker');
+  if RootDir = '' then RootDir := ExpandConstant('{localappdata}\OpenTrack');
 
   RunEngineOnce(ModeParam, RootDir);
   while EngineExitCode <> 0 do
   begin
     if WizardSilent then Exit;
-    ForceDirectories(ExpandConstant('{localappdata}\AI_Point_Tracker'));
-    PersistLog := ExpandConstant('{localappdata}\AI_Point_Tracker\engine-setup.log');
+    ForceDirectories(ExpandConstant('{localappdata}\OpenTrack'));
+    PersistLog := ExpandConstant('{localappdata}\OpenTrack\engine-setup.log');
     if FileExists(EngineLogFile) then CopyFile(EngineLogFile, PersistLog, False);
     MsgText := CustomMessage('EngineFailMsg');
     StringChangeEx(MsgText, '%1', PersistLog, False);

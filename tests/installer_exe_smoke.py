@@ -29,7 +29,9 @@ class InstallerExeSmokeTests(unittest.TestCase):
     def test_per_user_install_and_stable_appid(self) -> None:
         self.assertIn("PrivilegesRequired=lowest", self.text)
         self.assertRegex(self.text, r"#define AppIdGuid \"\{\{[0-9A-Fa-f-]{36}\}\"")
-        self.assertIn(r"DefaultDirName={userappdata}\Adobe\CEP\extensions\com.aipointtracker.panel", self.text)
+        self.assertIn(r"DefaultDirName={userappdata}\Adobe\CEP\extensions\com.opentrack.panel", self.text)
+        self.assertIn("UsePreviousAppDir=no", self.text)
+        self.assertIn('{{5A86C8ED-C87A-4904-8D33-C64451964521}', self.text)
         self.assertNotIn("UseSetupLdr=x64", self.text, "Experimental SetupLdr=x64 must stay disabled")
         for ver in range(9, 15):
             self.assertIn(f'Subkey: "Software\\Adobe\\CSXS.{ver}"', self.text)

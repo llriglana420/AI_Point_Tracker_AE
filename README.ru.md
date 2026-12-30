@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/llriglana420/AI_Point_Tracker_AE/releases/latest"><img src="https://img.shields.io/github/v/release/llriglana420/AI_Point_Tracker_AE?color=1D62DB&label=release" alt="Latest release"></a>
+  <a href="https://github.com/llriglana420/Open_tracker_AE/releases/latest"><img src="https://img.shields.io/github/v/release/llriglana420/Open_tracker_AE?color=1D62DB&label=release" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-34C759" alt="MIT License"></a>
   <a href="THIRD_PARTY_NOTICES.md"><img src="https://img.shields.io/badge/model_license-Apache--2.0-2EA043" alt="Model Apache-2.0"></a>
   <img src="https://img.shields.io/badge/platform-Windows-0078D6" alt="Windows">
@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <b><a href="README.md">English</a> | <a href="README.ru.md">Русский</a></b> &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp; <a href="https://github.com/llriglana420/AI_Point_Tracker_AE/issues">Сообщить об ошибке</a> &nbsp;·&nbsp; <a href="https://t.me/amisarik">Telegram</a>
+  <b><a href="README.md">English</a> | <a href="README.ru.md">Русский</a></b> &nbsp;·&nbsp; <a href="CHANGELOG.md">Changelog</a> &nbsp;·&nbsp; <a href="https://github.com/llriglana420/Open_tracker_AE/issues">Сообщить об ошибке</a> &nbsp;·&nbsp; <a href="https://t.me/amisarik">Telegram</a>
 </p>
 
 <p align="center">
@@ -187,7 +187,7 @@ https://github.com/user-attachments/assets/40d597aa-41f1-4ee5-a16b-b29476ab1476
 
 ### Рекомендуется — мастер `OpenTrack-Setup.exe`
 
-1. Открой [последний релиз](https://github.com/llriglana420/AI_Point_Tracker_AE/releases/latest) и скачай **`OpenTrack-Setup-v1.0.14.exe`** (или [скачать напрямую v1.0.14](https://github.com/llriglana420/AI_Point_Tracker_AE/releases/download/v1.0.14/OpenTrack-Setup-v1.0.14.exe)).
+1. Открой [последний релиз](https://github.com/llriglana420/Open_tracker_AE/releases/latest) и скачай **`OpenTrack-Setup-v1.0.16.exe`** (или [скачать напрямую v1.0.14](https://github.com/llriglana420/Open_tracker_AE/releases/download/v1.0.16/OpenTrack-Setup-v1.0.16.exe)).
 2. **Закрой After Effects** и запусти скачанный файл (права администратора не нужны).
 3. Выбери режим движка: **Авто** (CUDA 12.8 при наличии NVIDIA, иначе CPU), **CUDA 12.8** или **Только CPU**. Оставь галочку «Установить Python-движок сейчас» — мастер сам скачает и проверит окружение с живым окном лога и прогресса. Первое скачивание пакетов — около **3 ГБ** для CUDA или **~300 МБ** для CPU (нужен интернет).
 4. Дождись завершения и запусти After Effects: **Окно → Extensions (Расширения) → OpenTrack**.
@@ -203,11 +203,11 @@ https://github.com/user-attachments/assets/40d597aa-41f1-4ee5-a16b-b29476ab1476
 <details>
 <summary><b>Альтернатива — установка из ZIP и подробности окружения (нажать)</b></summary>
 
-1. Скачай и распакуй **`OpenTrack-Setup-v1.0.14.zip`** из релиза.
+1. Скачай и распакуй **`OpenTrack-Setup-v1.0.16.zip`** из релиза.
 2. **Закрой After Effects** и запусти **`install.bat`** (или **`install-cuda.bat`** для принудительной установки/починки CUDA-сборки NVIDIA). Для CPU-режима: `install.bat --cpu`.
 3. Запусти After Effects: **Окно → Extensions → OpenTrack**.
 
-- **Python и веса:** Git не нужен. Установщик использует системный Python 3.10–3.12 x64 или скачивает собственный Python 3.12 с проверкой SHA-256 в `%LOCALAPPDATA%\AI_Point_Tracker\python`, не трогая PATH. Окружение создаётся в `%LOCALAPPDATA%\AI_Point_Tracker\venv` отдельно от папки панели — обновления панели его не перезаписывают.
+- **Python и веса:** Git не нужен. Установщик использует системный Python 3.10–3.12 x64 или скачивает собственный Python 3.12 с проверкой SHA-256 в `%LOCALAPPDATA%\OpenTrack\python`, не трогая PATH. Окружение создаётся в `%LOCALAPPDATA%\OpenTrack\venv` отдельно от папки панели — обновления панели его не перезаписывают.
 - Веса модели скачиваются с Google DeepMind при первом запуске (нужен интернет). Повторный запуск `install.bat` безопасен — готовое окружение пропускается.
 - Полезные флаги `bootstrap.py`/`install.bat`: `--verify-only`, `--torch-index <URL>`.
 - FFmpeg поставляется через `imageio-ffmpeg`; путь к кастомному `ffmpeg.exe` можно задать в **«Настройках движка → Кастомные пути»**.
@@ -225,14 +225,14 @@ OpenTrack обновляется напрямую из **GitHub Releases** — �
 - **«Откатить версию»** показывает доступные для твоего канала прошлые релизы и восстанавливает их с теми же проверками безопасности. Настройки, пути к весам, язык и `venv` сохраняются.
 - Окно **«Что нового»** открывается один раз для новой версии с **полной историей релизов** под текущей (офлайн-архив RU/EN) и открывается повторно кликом по заголовку блока «Обновления». Сеть используется **только** по твоему клику — никаких фоновых запросов.
 
-> **Панель переименована из AI Point Tracker — старые установки продолжают обновляться.** ID расширения (`com.aipointtracker.panel`), имя папки, папка Python-окружения (`%LOCALAPPDATA%\AI_Point_Tracker`) и репозиторий на GitHub намеренно не менялись.
+> **У тебя уже стоит версия 1.0.14 или 1.0.15b?** Версия **1.0.16** завершила переезд на чистое имя OpenTrack: ID расширения `com.opentrack.panel`, папка `com.opentrack.panel`, папка Python-окружения `%LOCALAPPDATA%\OpenTrack` и репозиторий `Open_tracker_AE`. Один раз скачай и запусти **`OpenTrack-Setup-v1.0.16.exe`**: установщик (и `install.bat`) сам перенесёт старую папку нашей панели `com.aipointtracker.panel` в бэкап вне папки расширений After Effects — в меню **«Окно → Расширения» останется ровно одна OpenTrack**. Скачанные веса модели (~2,5 ГБ в `~/.cache/tapnextpp`) **не перекачиваются**, а уже работающий старый Python-движок продолжает подхватываться на время миграции. Старые релизы на GitHub (`1.0.14`, `1.0.15a`, `1.0.15b`) остаются доступными по редиректам GitHub, но их встроенный апдейтер не может сам сменить ID расширения — обновление с них проходит один раз через запуск нового `.exe` установщика.
 
 ---
 
 ## Сообщество, поддержка и обратная связь
 
 - **Telegram-канал автора:** [@amisarik](https://t.me/amisarik) — вопросы, тесты на твоих футажах, новости релизов (сюда же ведёт кликабельная подпись **by anikmua** под логотипом панели).
-- **GitHub Issues:** [открыть issue](https://github.com/llriglana420/AI_Point_Tracker_AE/issues). При багрепорте приложи: ширину панели в пикселях, кодек и разрешение исходника, скриншот ошибки или траектории и какой **Источник кадров** выбран (`FFmpeg` или `After Effects`).
+- **GitHub Issues:** [открыть issue](https://github.com/llriglana420/Open_tracker_AE/issues). При багрепорте приложи: ширину панели в пикселях, кодек и разрешение исходника, скриншот ошибки или траектории и какой **Источник кадров** выбран (`FFmpeg` или `After Effects`).
 - **Язык интерфейса:** переключатель **RU | EN** в шапке панели, выбор сохраняется локально.
 
 ---
@@ -316,7 +316,7 @@ OpenTrack обновляется напрямую из **GitHub Releases** — �
 Ручной путь панели:
 
 ```text
-%APPDATA%\Adobe\CEP\extensions\com.aipointtracker.panel
+%APPDATA%\Adobe\CEP\extensions\com.opentrack.panel
 ```
 
 Node.js нужен только для изменения интерфейса (`ui/app.jsx` → `cep/js/ui.js`), но не для работы готовой панели:
@@ -332,7 +332,7 @@ npm run dev   # опциональный превью в браузере
 <details>
 <summary><b>🔄 Устройство механизма обновлений (для мейнтейнеров)</b></summary>
 
-Блок обновлений читает GitHub Releases репозитория `llriglana420/AI_Point_Tracker_AE` (`releaseCandidates` фильтрует по каналу и флагу `prerelease`: буквенные версии требуют `prerelease: true`, версии `X.Y.Z` — обычный релиз; черновики игнорируются). При наличии новой версии апдейтер скачивает исходный архив релиза (`zipball`), проверяет доверенные URL, ID расширения, точную версию манифеста и наличие нужных UI-файлов, делает бэкап заменяемых файлов и восстанавливает их при ошибке.
+Блок обновлений читает GitHub Releases репозитория `llriglana420/Open_tracker_AE` (`releaseCandidates` фильтрует по каналу и флагу `prerelease`: буквенные версии требуют `prerelease: true`, версии `X.Y.Z` — обычный релиз; черновики игнорируются). При наличии новой версии апдейтер скачивает исходный архив релиза (`zipball`), проверяет доверенные URL, ID расширения, точную версию манифеста и наличие нужных UI-файлов, делает бэкап заменяемых файлов и восстанавливает их при ошибке.
 
 После успешного обновления или отката панель закрывается и открывается через `app.scheduleTask` + `closeExtension` с перезагрузкой с обходом кеша. Настройки `localStorage` (`aipt.*`) и связи `venv` сохраняются. Тексты **«Что нового»** живут в `cep/js/i18n.js` (`releaseNotes` + `releaseDates` на RU/EN) — добавляй запись при каждом релизе.
 
@@ -391,10 +391,10 @@ Smoke-тесты дополняют, а не заменяют проверку �
 
 - **Веса модели и код `tapnet`:** официальные источники Google DeepMind — `https://storage.googleapis.com/gresearch/tapnextpp/`, `https://storage.googleapis.com/dm-tapnet/tapnextpp/` и `https://github.com/google-deepmind/tapnet` (лицензия **Apache-2.0**), никаких сторонних перезаливов. Веса не входят в архивы релизов: скачиваются с Google при первом треке или берутся из локального пути.
 - **Независимая реализация:** интерфейс CEP-панели, слой React/Motion, оркестрация трекинга (очереди мульти-объектов, цепочки по времени, досчёт участков, диагностика, склейки), ExtendScript-скрипты хоста, установщики и апдейтер написаны специально для этого проекта. Код проекта распространяется по **MIT** ([LICENSE](LICENSE), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Проект не аффилирован с Adobe и Google.
-- **Несменяемые технические идентификаторы (почему старые панели продолжают обновляться):**
-  - ID расширения: `com.aipointtracker.panel` (в меню отображается `OpenTrack`)
-  - Папка расширения: `%APPDATA%\Adobe\CEP\extensions\com.aipointtracker.panel`
-  - Папка Python/окружения: `%LOCALAPPDATA%\AI_Point_Tracker`
-  - Репозиторий GitHub: `llriglana420/AI_Point_Tracker_AE`
+- **Чистые технические идентификаторы (с версии 1.0.16):**
+  - ID расширения: `com.opentrack.panel` (в меню отображается `OpenTrack`)
+  - Папка расширения: `%APPDATA%\Adobe\CEP\extensions\com.opentrack.panel`
+  - Папка Python/окружения: `%LOCALAPPDATA%\OpenTrack`
+  - Репозиторий GitHub: `llriglana420/Open_tracker_AE`
 
 </details>
