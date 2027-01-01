@@ -16,13 +16,13 @@ vm.runInContext(dictionarySource, ctx);
 const i18n = ctx.window.AIPT_I18N;
 
 assert.strictEqual((app.match(/id="smoothStartCheckbox"/g) || []).length, 1, "Checkbox must exist once");
-const actionsStart = app.indexOf('<section className="actions"');
-const actionsEnd = app.indexOf("</section>", actionsStart);
-assert.ok(app.indexOf('id="smoothStartCheckbox"') > actionsStart && app.indexOf('id="smoothStartCheckbox"') < actionsEnd,
-  "Checkbox lives in the main tracking actions section");
+const optionsStart = app.indexOf('<section className="track-options"');
+const optionsEnd = app.indexOf("</section>", optionsStart);
+assert.ok(app.indexOf('id="smoothStartCheckbox"') > optionsStart && app.indexOf('id="smoothStartCheckbox"') < optionsEnd,
+  "Checkbox lives in the track options section outside the persistent action dock");
 assert.ok(app.indexOf('id="smoothStartCheckbox"') > app.indexOf('id="cropRefineCheckbox"') && app.indexOf('id="smoothStartCheckbox"') - app.indexOf('id="cropRefineCheckbox"') < 600,
   "Checkbox sits right next to crop refinement");
-const settingsSlice = app.slice(app.indexOf("function SettingsModal()"), app.indexOf("function CreditsModal()"));
+const settingsSlice = app.slice(app.indexOf("function SettingsModal()"), app.indexOf("function ViewerOverlaySettings()"));
 assert.ok(!settingsSlice.includes('id="smoothStartCheckbox"'), "Checkbox removed from engine settings modal");
 assert.ok(app.includes('data-i18n="smoothStart"') && app.includes('data-i18n-title="smoothStartTitle"'));
 assert.ok(css.includes(".track-smooth-start-row input[type=\"checkbox\"]"),

@@ -4,6 +4,18 @@
 
 ## Русский
 
+### [1.0.18] — 2027-01-01 (Stable)
+
+Стабильный релиз **1.0.18** в канал **Main** — полный цикл проверки и точечной правки трека, импорт готовых ключей из слоёв After Effects и обновлённый спокойный интерфейс:
+
+- **Окно «Точная правка» по кнопке «Править трек»:** режимы «Рядом», «Наложение» (прозрачность) и «Разница» (Difference с усилением и средним отклонением в %); выбор эталона «Трек до правок» или «Кадр опоры»; встроенный блок сравнения кропов убран из основной панели под видео.
+- **Правка в окне и навигация:** клик/тяга по Current ставит точку на кадре, стрелки двигают точку на 1 px (`Shift` — 10 px), Undo и сброс кадра; переключение объектов; предрендер-плеер кадров без пропусков и рывков с индикатором кэша; таймлайн и `Ctrl + ←/→` (±1 кадр) / `Ctrl + Shift + ←/→` (±10 кадров). Быстрая правка через «Правка» у точки сохранена.
+- **Перенос в AE из окна правки:** «Создать Null» для текущего объекта со всеми ключами и правками; «Применить к слою» переносит на выделенный в композиции слой только вручную исправленные кадры (добавляет/обновляет только их, остальные ключи и их Bezier-интерполяция не меняются, откат одним `Ctrl+Z`).
+- **«Импорт Track»:** кнопка между «Добавить точку» и «Править трек» считывает ключи Position с выделенных в композиции слоёв (не только Null) как отдельные объекты с именем и меткой цвета — без запуска модели, с пересчётом координат через `compPointToSource` и учётом масштаба, Stretch и подрезки исходного слоя.
+- **Lock View и траектории:** Lock View удерживает выбранный объект в центре превью (только отображение, отключается при постановке точки); глаз «Траектория» скрывает/показывает все линии, а галочки в списке объектов управляют линией каждого объекта отдельно (точки и маркеры остаются); размер точек/линий и прозрачность вынесены в «Настройки».
+- **Интерфейс:** спокойная тема Graphite/Periwinkle, модальные «Настройки» и «Благодарности» по сердечку, акцентная кнопка «Обновить футаж» над сведениями о видео (две строки: размер/фпс и диапазон кадров).
+- **Загрузка и стабильность:** видимый экран стартовой загрузки панели с этапами и поэтапный индикатор загрузки футажа; исправлены падение меню объектов при снятии галочки, сбои режима наложения, чёрный/неподвижный эталон и выход окна «Точная правка» за края узкой вертикальной панели.
+
 ### [1.0.17] — 2026-12-30 (Stable)
 
 Стабильный релиз **1.0.17** в канал **Main** — объединяет и публикует всё, что было проверено в бета-цикле `1.0.17a`–`1.0.17b`:
@@ -468,6 +480,18 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.18] — 2027-01-01 (Stable)
+
+Stable **1.0.18** release on **Main** — a complete track review and point-refinement workflow, importing existing tracks from After Effects layers without re-tracking, and a calmer refreshed UI:
+
+- **Refine Track window (via Edit track):** Side-by-side, Overlay (opacity) and Difference modes (gain + mean difference %); reference source switcher (pre-edit model track vs static anchor frame); inline comparison block removed from under the main preview to reduce clutter.
+- **In-window point editing & review:** click/drag on Current sets the point on the frame, arrow keys nudge by 1 px (`Shift` = 10 px), Undo and per-frame reset; object switcher; smooth pre-rendered playback without frame drops plus cache progress bar; timeline slider and `Ctrl + Left/Right` (±1 frame) / `Ctrl + Shift + Left/Right` (±10 frames) shortcuts. Quick Edit on points remains available. Green Finish editing button state.
+- **Apply back to AE from the window:** Create Null for just the current object with all keys; Apply to layer writes only manually edited frames to a layer selected in the comp (adds/updates only those keys, leaving other keys and their Bezier interpolation untouched, single `Ctrl+Z` undo).
+- **Import Track:** button between Add point and Edit track imports Position keyframes from selected composition layers (not just Nulls) as separate objects with layer name and label color — no model run, coordinates mapped via `compPointToSource` respecting layer scale, stretch and source trim.
+- **Lock View & trajectory visibility:** Lock View keeps the selected object centered in the viewer (display-only, turns off when placing points); Trajectory eye toggle plus per-object line checkboxes control lines individually (points and markers stay visible); point size and trajectory opacity moved to Settings.
+- **Calmer UI:** Graphite/Periwinkle palette, modal Settings and Credits windows (heart icon opens Credits), accent Refresh footage button above two-line footage info (size/fps and frame range).
+- **Loading & stability:** visible panel startup progress screen and staged footage-loading indicator; fixed object list crash on group uncheck, overlay mode glitches, black/static reference frame and Refine Track dialog overflowing narrow vertical panel layouts.
 
 ### [1.0.17] — 2026-12-30 (Stable)
 

@@ -1,6 +1,6 @@
-import React, { useEffect, useSyncExternalStore } from "react";
+import React, { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
-import { flushSync } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 
 const icons = {
@@ -21,7 +21,12 @@ const icons = {
   info: "M12 11v6M12 7h.01M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z",
   close: "M6 6l12 12M18 6L6 18",
   gear: "M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06a1.7 1.7 0 0 0-1.88-.34 1.7 1.7 0 0 0-1.03 1.56V21h-4v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.55-1.03H3v-4h.05A1.7 1.7 0 0 0 4.6 8.95a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 8.97 4.6a1.7 1.7 0 0 0 1.03-1.55V3h4v.05a1.7 1.7 0 0 0 1.03 1.55 1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06a1.7 1.7 0 0 0-.34 1.88 1.7 1.7 0 0 0 1.55 1.03H21v4h-.05A1.7 1.7 0 0 0 19.4 15z",
-  heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"
+  heart: "M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z",
+  lock: "M7 11V7a5 5 0 0 1 10 0v4M5 11h14v10H5z",
+  overlay: "M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z",
+  expand: "M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7",
+  back: "M19 12H5M12 19l-7-7 7-7",
+  external: "M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6M15 3h6v6M10 14L21 3"
 };
 
 function Icon({ name, className = "" }) {
@@ -95,7 +100,7 @@ function StatusMessage() {
   const { message } = useUIState();
   const iconName = message.type === "success" ? "check" : message.type === "error" ? "error" : "info";
   return (
-    <div id="message" className={`message${message.type ? ` is-${message.type}` : ""}`}
+    <div id="message" className={`message${message.type ? ` is-${message.type}` : ""}${message.text ? "" : " is-empty"}`}
       role="status" aria-live="polite" aria-atomic="true">
       <AnimatePresence mode="wait" initial={false}>
         <motion.span className="message-icon" key={message.type || "neutral"}
@@ -317,6 +322,21 @@ function SettingsModal() {
           </button>
         </div>
         <div className="modal-body">
+          <section className="settings-display-section" aria-label="Отображение на превью" data-i18n-aria="overlaySettingsTitle">
+            <h3 className="settings-section-title" data-i18n="overlaySettingsTitle">Отображение на превью</h3>
+            <div className="overlay-style-row">
+              <label className="overlay-style-control" data-i18n-title="overlayOpacityTitle" title="Прозрачность линий траекторий, точек и маркеров на превью">
+                <span data-i18n="overlayOpacityLabel">Прозрачность</span>
+                <input id="overlayOpacitySlider" type="range" min="15" max="100" step="5" defaultValue="100" />
+                <span id="overlayOpacityValue" className="overlay-style-value">100%</span>
+              </label>
+              <label className="overlay-style-control" data-i18n-title="overlayThicknessTitle" title="Толщина линий траектории и размер маркеров точек">
+                <span data-i18n="overlayThicknessLabel">Размер точек и толщина</span>
+                <input id="overlayThicknessSlider" type="range" min="0" max="100" step="1" defaultValue="50" />
+                <span id="overlayThicknessValue" className="overlay-style-value">1×</span>
+              </label>
+            </div>
+          </section>
           <div className="service-area">
             <div className="service-right">
               <details className="settings" open={true}>
@@ -400,7 +420,72 @@ function SettingsModal() {
                               </details>
             </div>
           </div>
+          <button id="creditsButton" className="settings-credits-trigger" type="button"
+            aria-haspopup="dialog" aria-controls="creditsModal"
+            data-i18n-title="creditsButtonTitle" title="Благодарности тестерам">
+            <span className="credits-trigger-main"><span className="credits-badge"><Icon name="heart" /></span><span data-i18n="creditsModalTitle">Благодарности</span></span>
+            <span className="credits-trigger-open" data-i18n="creditsOpenAction">Открыть</span>
+          </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function PatchLargeModal() {
+  return (
+    <div id="patchLargeModal" className="modal-backdrop patch-large-backdrop">
+      <div className="modal-dialog patch-large-dialog" role="dialog" aria-modal="true" aria-labelledby="patchLargeTitle">
+        <div className="modal-header patch-large-header">
+          <div className="patch-large-titles">
+            <h2 id="patchLargeTitle" data-i18n="patchLargeTitle">Точная правка</h2>
+            <span id="patchLargeGroupLabel"></span>
+          </div>
+          <div className="patch-large-header-actions">
+            <button id="patchBackButton" className="patch-back-button" type="button"
+              data-i18n-title="patchBackButton" data-i18n-aria="patchBackButton" title="Вернуться" aria-label="Вернуться">
+              <Icon name="back" /><span data-i18n="patchBackButton">Вернуться</span>
+            </button>
+          </div>
+        </div>
+        <div id="patchLargeBody" className="patch-large-body"></div>
+        <div id="refineActionsBar" className="refine-actions-bar">
+          <div className="refine-apply-actions">
+            <button id="refineApplyLayerButton" className="refine-apply-button" type="button"
+              data-i18n-title="refineApplyLayerTitle"
+              title="Перенести только исправленные вручную ключи на слой, выделенный в композиции">
+              <span data-i18n="refineApplyLayerButton">Применить к слою</span>
+            </button>
+            <button id="refineCreateNullButton" className="refine-create-null-button" type="button"
+              data-i18n-title="refineCreateNullTitle"
+              title="Создать новый Null для текущего объекта со всеми ключами трека">
+              <span data-i18n="refineCreateNullButton">Создать Null</span>
+            </button>
+          </div>
+          <div id="refineApplyStatus" className="refine-apply-status" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function StartupOverlay() {
+  return (
+    <div id="startupOverlay" className="startup-overlay" role="status" aria-live="polite">
+      <div className="startup-card">
+        <div className="startup-brand">
+          <span className="startup-spinner" aria-hidden="true"></span>
+          <strong>OpenTrack</strong>
+        </div>
+        <h2 data-i18n="startupTitle">Запуск OpenTrack</h2>
+        <p id="startupDetail" className="startup-detail" data-i18n="startupSubtitle">Подключаюсь к After Effects и загружаю мост панели…</p>
+        <div className="startup-steps">
+          <span id="startupStepLayer" className="footage-loading-step is-active" data-i18n="bootStepLayer">Слой AE</span>
+          <span id="startupStepCodec" className="footage-loading-step" data-i18n="bootStepCodec">Кодек</span>
+          <span id="startupStepPreview" className="footage-loading-step" data-i18n="bootStepPreview">Превью</span>
+          <span id="startupStepVideo" className="footage-loading-step" data-i18n="bootStepVideo">Видео</span>
+        </div>
+        <button id="startupSkipButton" type="button" className="startup-skip-button" data-i18n="startupSkipButton">Открыть панель сразу</button>
       </div>
     </div>
   );
@@ -425,6 +510,78 @@ function CreditsModal() {
           <div id="creditsList" className="credits-list"></div>
         </div>
       </div>
+    </div>
+  );
+}
+
+function ViewerOverlaySettings() {
+  const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState({ top: 0, right: 8 });
+  const buttonRef = useRef(null);
+  const popoverRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    function handlePointerDown(event) {
+      if (popoverRef.current && popoverRef.current.contains(event.target)) return;
+      if (buttonRef.current && buttonRef.current.contains(event.target)) return;
+      setOpen(false);
+    }
+    function handleKeyDown(event) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setOpen(false);
+      if (buttonRef.current) buttonRef.current.focus();
+    }
+    function handleViewportChange() { setOpen(false); }
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("resize", handleViewportChange);
+    window.addEventListener("scroll", handleViewportChange, true);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("resize", handleViewportChange);
+      window.removeEventListener("scroll", handleViewportChange, true);
+    };
+  }, [open]);
+
+  function toggle() {
+    if (!open && buttonRef.current) {
+      const rect = buttonRef.current.getBoundingClientRect();
+      const below = rect.bottom + 6;
+      const estimatedHeight = 290;
+      setPosition({
+        top: below + estimatedHeight <= window.innerHeight ? below : Math.max(8, rect.top - estimatedHeight - 6),
+        right: Math.max(8, window.innerWidth - rect.right)
+      });
+    }
+    setOpen(!open);
+  }
+
+  return (
+    <div className="viewer-overlay-settings">
+      <button id="overlaySettingsButton" ref={buttonRef} className={`viewer-tool-button${open ? " is-active" : ""}`}
+        type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls="overlaySettingsPopover"
+        data-i18n-title="overlaySettingsTitle" data-i18n-aria="overlaySettingsTitle"
+        title="Отображение на превью" aria-label="Отображение на превью" onClick={toggle}>
+        <Icon name="overlay" />
+      </button>
+      {createPortal(
+        <div id="overlaySettingsPopover" ref={popoverRef} className="overlay-settings-popover" hidden={!open}
+          role="dialog" aria-modal="false" data-i18n-aria="overlaySettingsTitle" aria-label="Отображение на превью"
+          style={{ top: position.top, right: position.right }}>
+          <div className="overlay-settings-title" data-i18n="showTrajectories">Траектории</div>
+          <label className="path-toggle overlay-master-toggle">
+            <input id="showPathsCheckbox" type="checkbox" defaultChecked />
+            <span data-i18n="showAllTrajectories">Показать все</span>
+          </label>
+          <p className="overlay-lines-hint" data-i18n="trajectoryLinesOnlyHint">Скрываются только линии — точки и маркеры остаются.</p>
+          <div className="overlay-path-divider"></div>
+          <div id="overlayObjectPathsList" className="overlay-path-object-list"></div>
+          <div id="overlayPathsEmpty" className="overlay-paths-empty" data-i18n="noTrajectoriesYet">Добавьте точки на видео</div>
+        </div>, document.body
+      )}
     </div>
   );
 }
@@ -454,11 +611,6 @@ function App() {
               data-i18n-title="updateBadgeTitle" title="Доступно обновление — открыть установку">
               <Icon name="update" /><span data-i18n="updateBadge">Доступно обновление</span>
             </button>
-            <button id="creditsButton" className="header-icon-button credits-button" type="button"
-              data-i18n-title="creditsButtonTitle" title="Благодарности тестерам"
-              data-i18n-aria="creditsButtonTitle" aria-label="Благодарности тестерам">
-              <Icon name="heart" />
-            </button>
             <div className="language-switch" role="group" aria-label="Language / Язык">
               <motion.button whileTap={{ scale: 0.92 }} type="button" data-language="ru" className="is-active">RU</motion.button>
               <motion.button whileTap={{ scale: 0.92 }} type="button" data-language="en">EN</motion.button>
@@ -476,11 +628,45 @@ function App() {
                   <span id="compName" data-i18n="selectLayer">Выделите слой в активной композиции</span>
                 </div>
               </div>
-              <div id="sourceMeta" className="source-meta" data-i18n="sourceMetaEmpty">Размер и частота кадров появятся здесь</div>
-              <div className="navigation-hint" data-i18n="navigationHint">Колесико — zoom · средняя кнопка — сдвиг · клик — точка</div>
+              <div id="sourceMeta" className="source-meta">
+                <span id="sourceMetaFormat" data-i18n="sourceMetaEmpty">Размер и частота кадров появятся здесь</span>
+                <span id="sourceMetaRange" className="source-meta-range" hidden></span>
+              </div>
+              <motion.button whileTap={{ scale: 0.96 }} id="refreshButton" className="refresh-footage-button" type="button"
+                data-i18n-title="refreshTitle" data-i18n-aria="refreshTitle" title="Получить выбранный видеослой" aria-label="Получить выбранный видеослой">
+                <Icon name="refresh" /><span data-i18n="refreshFootage">Обновить футаж</span>
+              </motion.button>
+            </section>
+
+            <section id="footageLoadingPanel" className="footage-loading-panel" hidden role="status" aria-live="polite">
+              <div className="footage-loading-main">
+                <span className="footage-loading-spinner" aria-hidden="true"></span>
+                <div className="footage-loading-text">
+                  <strong data-i18n="bootLoadingTitle">Подготовка видео</strong>
+                  <p id="footageLoadingDetail">Проверяю текущую композицию и выбранный слой…</p>
+                </div>
+              </div>
+              <div className="footage-loading-steps">
+                <span id="footageStepLayer" className="footage-loading-step" data-i18n="bootStepLayer">Слой AE</span>
+                <span id="footageStepCodec" className="footage-loading-step" data-i18n="bootStepCodec">Кодек</span>
+                <span id="footageStepPreview" className="footage-loading-step" data-i18n="bootStepPreview">Превью</span>
+                <span id="footageStepVideo" className="footage-loading-step" data-i18n="bootStepVideo">Видео</span>
+              </div>
+              <p className="footage-loading-hint" data-i18n="bootLoadingManualHint">Можно выбрать другой слой и нажать «Обновить футаж» — загрузка перезапустится сразу.</p>
             </section>
 
             <section id="viewerSection" className="viewer-section" aria-label="Preview">
+              <div className="viewer-toolbar">
+                <span className="navigation-hint" data-i18n="navigationHint">Колесико — zoom · средняя кнопка — сдвиг · клик — точка</span>
+                <div className="viewer-toolbar-tools">
+                  <button id="lockViewButton" className="viewer-tool-button" type="button" aria-pressed="false" disabled
+                    data-i18n-title="lockViewTitle" data-i18n-aria="lockViewTitle"
+                    title="Закрепить выбранный объект на превью (Lock View)" aria-label="Закрепить выбранный объект на превью (Lock View)">
+                    <Icon name="lock" />
+                  </button>
+                  <ViewerOverlaySettings />
+                </div>
+              </div>
               <div id="videoStage" className="video-stage is-empty">
                 <video id="video" preload="auto" playsInline></video>
                 <canvas id="overlay"></canvas>
@@ -493,10 +679,6 @@ function App() {
                 <TrackingOverlay />
               </div>
               <div className="transport-and-refresh">
-                <motion.button whileTap={{ scale: 0.985 }} id="refreshButton" className="refresh-footage-button" type="button"
-                  data-i18n-title="refreshTitle" data-i18n-aria="refreshTitle" title="Получить выбранный видеослой" aria-label="Получить выбранный видеослой">
-                  <Icon name="refresh" /><span data-i18n="refreshFootage">Обновить футаж</span>
-                </motion.button>
                 <div className="transport">
                   <button id="playButton" className="transport-button play-button" type="button"
                     data-i18n-title="playPause" data-i18n-aria="playPause" title="Воспроизведение / пауза" aria-label="Воспроизведение / пауза" aria-pressed="false" disabled>
@@ -528,25 +710,13 @@ function App() {
                 <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
               </div>
 
+
               <div className="viewer-diagnostics">
                 <div className="preview-diagnostics">
-                  <label className="path-toggle"><input id="showPathsCheckbox" type="checkbox" defaultChecked /><span data-i18n="showTrajectories">Траектории</span></label>
                   <div className="problem-navigation">
                     <button id="previousProblemButton" type="button" data-i18n="prevProblem" disabled>Предыдущая</button>
                     <button id="nextProblemButton" type="button" data-i18n="nextProblem" disabled>Следующая</button>
                   </div>
-                </div>
-                <div className="overlay-style-row">
-                  <label className="overlay-style-control" data-i18n-title="overlayOpacityTitle" title="Прозрачность линий траекторий, точек и маркеров на превью">
-                    <span data-i18n="overlayOpacityLabel">Прозрачность</span>
-                    <input id="overlayOpacitySlider" type="range" min="15" max="100" step="5" defaultValue="100" />
-                    <span id="overlayOpacityValue" className="overlay-style-value">100%</span>
-                  </label>
-                  <label className="overlay-style-control" data-i18n-title="overlayThicknessTitle" title="Толщина линий траектории и размер маркеров точек">
-                    <span data-i18n="overlayThicknessLabel">Толщина</span>
-                    <input id="overlayThicknessSlider" type="range" min="0" max="100" step="1" defaultValue="50" />
-                    <span id="overlayThicknessValue" className="overlay-style-value">1×</span>
-                  </label>
                 </div>
                 <div className="diagnostic-meta">
                   <span id="problemSummary">Проблемных кадров нет</span>
@@ -557,52 +727,6 @@ function App() {
                   </div>
                 </div>
               </div>
-              <section className="actions" aria-label="Tracking">
-                <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
-                  <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
-                    <Icon name="backward" /><span data-i18n="backward">Назад</span>
-                  </motion.button>
-                  <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="both" className="is-active" aria-pressed="true">
-                    <Icon name="both" /><span data-i18n="both">В обе стороны</span>
-                  </motion.button>
-                  <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="forward" aria-pressed="false">
-                    <Icon name="forward" /><span data-i18n="forward">Вперёд</span>
-                  </motion.button>
-                </div>
-                <motion.button whileTap={{ scale: 0.99 }} id="trackButton" className="primary-button" type="button" disabled>
-                  <Icon name="track" /><span id="trackButtonLabel">Отследить в обе стороны</span>
-                </motion.button>
-                <TrackingProgress />
-                <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" disabled>
-                  <span id="applyButtonLabel">Создать Null</span>
-                </motion.button>
-                <div className="null-offset-row" data-i18n-title="nullOffsetTitle" title="Смещение точки крепления Null в пикселях композиции">
-                  <span className="null-offset-caption" data-i18n="nullOffsetLabel">Смещение Null</span>
-                  <label className="null-offset-field"><span>X</span>
-                    <input id="nullOffsetX" type="number" step="1" defaultValue="0" />
-                  </label>
-                  <label className="null-offset-field"><span>Y</span>
-                    <input id="nullOffsetY" type="number" step="1" defaultValue="0" />
-                  </label>
-                </div>
-                <label className="drift-control-row" data-i18n-title="driftSensitivityTitle" title="Ищет плавное сползание точки с объекта по совпадению патча и подсвечивает такие кадры в существующих «Скачках»">
-                  <span className="drift-control-caption" data-i18n="driftSensitivityLabel">Контроль сползания</span>
-                  <select id="driftSensitivity" defaultValue="medium">
-                    <option value="off" data-i18n="driftOff">Выключен</option>
-                    <option value="low" data-i18n="driftLow">Низкая чувствительность</option>
-                    <option value="medium" data-i18n="driftMedium">Средняя</option>
-                    <option value="high" data-i18n="driftHigh">Высокая</option>
-                  </select>
-                </label>
-                <label className="crop-refine-row" data-i18n-title="cropRefineTitle" title="Второй проход модели по кропам вокруг точки в полном разрешении: точнее на мелких объектах, но примерно в 2 раза дольше">
-                  <input id="cropRefineCheckbox" type="checkbox" />
-                  <span data-i18n="cropRefineLabel">Уточнение кропом (2-й проход)</span>
-                </label>
-                <label className="track-smooth-start-row" data-i18n-title="smoothStartTitle" title="Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения">
-                  <input id="smoothStartCheckbox" type="checkbox" defaultChecked />
-                  <span data-i18n="smoothStart">Сглаживать старт трека</span>
-                </label>
-              </section>
             </section>
 
           </div>
@@ -621,9 +745,14 @@ function App() {
               </div>
               <div className="point-mode-actions">
                 <button id="addPointModeButton" className="mode-button is-active" type="button" data-i18n="addPointMode">Добавить точку</button>
-                <button id="adjustModeButton" className="mode-button" type="button" data-i18n="adjustMode">Править трек</button>
+                <button id="importTrackButton" className="mode-button" type="button"
+                  data-i18n="importTrackButton" data-i18n-title="importTrackTitle"
+                  title="Импортировать ключи Position с выделенных в композиции слоёв">Импорт Track</button>
+                <button id="adjustModeButton" className="mode-button" type="button" data-i18n="adjustMode"
+                  data-i18n-title="refineEntryTitle" data-i18n-aria="refineEntryTitle"
+                  title="Открыть окно точной правки трека с эталоном">Править трек</button>
               </div>
-              <div id="pointModeHint" className="point-mode-hint" data-i18n="addModeHint">Клик по видео добавляет новую точку.</div>
+              <div id="pointModeHint" className="point-mode-hint" data-i18n="refineEntryHint">Клик по видео — добавить точку. «Править трек» — окно точной правки с эталоном.</div>
               <div id="partialTrackPanel" className="partial-track-panel" hidden>
                 <div className="partial-track-caption" data-i18n="partialTrackCaption">Досчёт из текущей позиции точки со склейкой</div>
                 <div className="partial-track-actions">
@@ -724,15 +853,73 @@ function App() {
               </details>
             </section>
 
-            <StatusMessage />
+            <section className="track-options" data-i18n-aria="trackOptionsTitle" aria-label="Параметры трека и Null">
+              <div className="track-options-heading" data-i18n="trackOptionsTitle">Параметры трека и Null</div>
+              <div className="null-offset-row" data-i18n-title="nullOffsetTitle" title="Смещение точки крепления Null в пикселях композиции">
+                <span className="null-offset-caption" data-i18n="nullOffsetLabel">Смещение Null</span>
+                <label className="null-offset-field"><span>X</span>
+                  <input id="nullOffsetX" type="number" step="1" defaultValue="0" />
+                </label>
+                <label className="null-offset-field"><span>Y</span>
+                  <input id="nullOffsetY" type="number" step="1" defaultValue="0" />
+                </label>
+              </div>
+              <label className="drift-control-row" data-i18n-title="driftSensitivityTitle" title="Ищет плавное сползание точки с объекта по совпадению патча и подсвечивает такие кадры в существующих «Скачках»">
+                <span className="drift-control-caption" data-i18n="driftSensitivityLabel">Контроль сползания</span>
+                <select id="driftSensitivity" defaultValue="medium">
+                  <option value="off" data-i18n="driftOff">Выключен</option>
+                  <option value="low" data-i18n="driftLow">Низкая чувствительность</option>
+                  <option value="medium" data-i18n="driftMedium">Средняя</option>
+                  <option value="high" data-i18n="driftHigh">Высокая</option>
+                </select>
+              </label>
+              <div className="track-options-checks">
+                <label className="crop-refine-row" data-i18n-title="cropRefineTitle" title="Второй проход модели по кропам вокруг точки в полном разрешении: точнее на мелких объектах, но примерно в 2 раза дольше">
+                  <input id="cropRefineCheckbox" type="checkbox" />
+                  <span data-i18n="cropRefineLabel">Уточнение кропом (2-й проход)</span>
+                </label>
+                <label className="track-smooth-start-row" data-i18n-title="smoothStartTitle" title="Мягко выравнивает первые кадры после опорной точки, пока модель набирает память движения">
+                  <input id="smoothStartCheckbox" type="checkbox" defaultChecked />
+                  <span data-i18n="smoothStart">Сглаживать старт трека</span>
+                </label>
+              </div>
+            </section>
           </div>
         </div>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.17</span></footer>
+        <section className="actions action-dock" aria-label="Tracking">
+          <StatusMessage />
+          <div className="action-dock-main">
+            <div className="direction-control" role="group" data-i18n-aria="trackingDirection" aria-label="Направление трекинга">
+              <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="backward" aria-pressed="false">
+                <Icon name="backward" /><span data-i18n="backward">Назад</span>
+              </motion.button>
+              <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="both" className="is-active" aria-pressed="true">
+                <Icon name="both" /><span data-i18n="both">В обе стороны</span>
+              </motion.button>
+              <motion.button whileTap={{ scale: 0.97 }} type="button" data-direction="forward" aria-pressed="false">
+                <Icon name="forward" /><span data-i18n="forward">Вперёд</span>
+              </motion.button>
+            </div>
+            <div className="action-buttons">
+              <motion.button whileTap={{ scale: 0.99 }} id="trackButton" className="primary-button" type="button" disabled>
+                <Icon name="track" /><span id="trackButtonLabel">Отследить в обе стороны</span>
+              </motion.button>
+              <motion.button whileTap={{ scale: 0.99 }} id="applyButton" className="secondary-button" type="button" disabled>
+                <span id="applyButtonLabel">Создать Null</span>
+              </motion.button>
+            </div>
+          </div>
+          <TrackingProgress />
+        </section>
+
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.18</span></footer>
       </main>
       <WhatsNewDialog />
       <SettingsModal />
       <CreditsModal />
+      <PatchLargeModal />
+      <StartupOverlay />
     </MotionConfig>
   );
 }

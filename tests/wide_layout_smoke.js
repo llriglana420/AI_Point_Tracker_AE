@@ -21,12 +21,14 @@ const leftCol = app.indexOf('className="layout-col layout-col-left"');
 const rightCol = app.indexOf('className="layout-col layout-col-right"');
 const pointCard = app.indexOf('className="point-card multi-point-card"');
 const viewerPos = app.indexOf('id="viewerSection"');
-const trackActions = app.indexOf('<section className="actions"');
+const trackActions = app.indexOf('<section className="actions action-dock"');
 const serviceArea = app.indexOf('<div className="service-area"');
-assert.ok(leftCol > wsStart && rightCol > leftCol && viewerPos > leftCol && pointCard > rightCol &&
-  trackActions > viewerPos && trackActions < rightCol &&
+assert.ok(leftCol > wsStart && rightCol > leftCol && viewerPos > leftCol && viewerPos < rightCol && pointCard > rightCol &&
+  trackActions > pointCard && trackActions < app.indexOf("</main>") &&
   !(serviceArea > wsStart && serviceArea < app.indexOf("</main>")),
-  "Viewer and tracking action buttons sit in left column; points card sits in right column; service-area is in modal");
+  "Viewer and objects occupy independent columns; the shared action dock follows the workspace; service-area is in modal");
+assert.ok(css.includes("grid-template-rows: auto minmax(0, 1fr) auto auto"),
+  "Panel grid reserves a persistent action row outside the scrolling workspace");
 assert.ok(!app.includes('className="layout-col layout-col-left"\n            initial='), "Columns must not start hidden with opacity:0");
 
 // 3) Narrow selectors must NOT use child combinator '>' where display:contents wrappers sit in DOM tree

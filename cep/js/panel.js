@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.17";
+  var CURRENT_VERSION = "1.0.18";
   var UPDATE_REPO = "llriglana420/Open_tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -27,6 +27,27 @@
     nextPointId: 1,
     nextGroupId: 1,
     showTrajectories: true,
+    lockView: false,
+    footageLoadingStage: "",
+    footageLoadingDetail: "",
+    patchReferencePointId: null,
+    patchMode: "side",
+    patchOpacity: 0.5,
+    patchRefSource: localStorage.getItem("aipt.patchRefSource") === "anchor" ? "anchor" : "model",
+    patchDiffGain: 3,
+    patchDiffMeanPercent: null,
+    patchLargeOpen: false,
+    importTrackBusy: false,
+    refineApplyBusy: false,
+    refineApplyFeedback: null,
+    patchEditMode: false,
+    patchEditDragging: false,
+    startupActive: false,
+    patchRequestedReferenceKey: "",
+    patchCache: {},
+    patchSelectSignature: "",
+    patchCurrentTimer: null,
+    patchCurrentScheduled: false,
     process: null,
     previewProcess: null,
     probeProcess: null,
@@ -73,6 +94,24 @@
   };
 
   var elements = {};
+  var patchVideo = null;
+  var patchReferenceRequestId = 0;
+  var patchManualUndoStack = [];
+  var patchLargeView = null;
+  var patchCurrentScratch = null;
+  var patchDiffRefScratch = null;
+  var startupTimer = null;
+  var playbackSyncRaf = null;
+  var patchFrameCache = {};
+  var patchRenderGeneration = 0;
+  var patchRenderActive = false;
+  var patchRenderProgress = {done: 0, total: 0};
+  var patchCachePlayer = null;
+  var patchScrubState = null;
+  var patchScrubRaf = null;
+  var pendingScrubFrame = null;
+  var PATCH_CACHE_RES = 384;
+  var PATCH_CACHE_LIMIT = 220;
 
   function byId(id) {
     return document.getElementById(id);
@@ -150,6 +189,7 @@
       button.classList.toggle("is-active", button.getAttribute("data-language") === state.language);
     });
     updateSourceDisplay();
+    overlayPathListSignature = "";
     updatePointDisplay();
     updateEmptyPrompt();
     updateButtons();
@@ -159,6 +199,33 @@
       openWhatsNew(state.whatsNewVersion, false);
     }
     renderCreditsList();
+    if (typeof updatePatchControls === "function") updatePatchControls();
+    if (typeof syncRefineApplyFeedback === "function") syncRefineApplyFeedback();
+  }
+
+  function setFootageLoading(stage, detail) {
+    var validStages = ["layer", "codec", "preview", "video"];
+    state.footageLoadingStage = validStages.indexOf(stage) !== -1 ? stage : "";
+    state.footageLoadingDetail = detail || "";
+    if (!elements.footageLoadingPanel) return;
+    var active = !!state.footageLoadingStage;
+    elements.footageLoadingPanel.hidden = !active;
+    if (typeof syncStartupOverlay === "function") syncStartupOverlay();
+    if (!active) return;
+    var defaults = {
+      layer: t("bootLoadingLayerDetail"),
+      codec: t("bootLoadingCodecDetail"),
+      preview: t("bootLoadingPreviewDetail"),
+      video: t("bootLoadingVideoDetail")
+    };
+    if (elements.footageLoadingDetail) elements.footageLoadingDetail.textContent = state.footageLoadingDetail || defaults[state.footageLoadingStage];
+    var currentIndex = validStages.indexOf(state.footageLoadingStage);
+    var stepElements = [elements.footageStepLayer, elements.footageStepCodec, elements.footageStepPreview, elements.footageStepVideo];
+    stepElements.forEach(function (step, index) {
+      if (!step || !step.classList) return;
+      step.classList.toggle("is-done", index < currentIndex);
+      step.classList.toggle("is-active", index === currentIndex);
+    });
   }
 
   function setProgress(percent, visible, indeterminate, etaText, extra) {
@@ -353,18 +420,23 @@
       var context = state.context;
       elements.layerName.textContent = context.layerName;
       elements.compName.textContent = context.compName + " · " + context.sourceName;
-      elements.sourceMeta.textContent = t("sourceMeta", {
+      elements.sourceMetaFormat.textContent = t("sourceMetaFormat", {
         width: context.sourceWidth,
         height: context.sourceHeight,
-        fps: Number(context.sourceFrameRate.toFixed(3)),
+        fps: Number(context.sourceFrameRate.toFixed(3))
+      });
+      elements.sourceMetaRange.textContent = t("sourceMetaRange", {
         min: minFrame(),
         max: maxFrame(),
         count: maxFrame() - minFrame() + 1
       });
+      elements.sourceMetaRange.hidden = false;
     } else {
       elements.layerName.textContent = t("noLayer");
       elements.compName.textContent = t("selectLayer");
-      elements.sourceMeta.textContent = t("sourceMetaEmpty");
+      elements.sourceMetaFormat.textContent = t("sourceMetaEmpty");
+      elements.sourceMetaRange.textContent = "";
+      elements.sourceMetaRange.hidden = true;
     }
   }
 
@@ -399,6 +471,16 @@
     state.groups.forEach(function (group) { used[group.color] = true; });
     for (var i = 0; i < TRACK_COLORS.length; i++) if (!used[TRACK_COLORS[i]]) return TRACK_COLORS[i];
     return TRACK_COLORS[(state.nextGroupId - 1) % TRACK_COLORS.length];
+  }
+
+  function colorForAELabel(labelIndex) {
+    var idx = Number(labelIndex);
+    if (idx > 0) {
+      for (var key in TRACK_AE_LABELS) {
+        if (Object.prototype.hasOwnProperty.call(TRACK_AE_LABELS, key) && TRACK_AE_LABELS[key] === idx) return key;
+      }
+    }
+    return null;
   }
 
   function colorLabel(color) {
@@ -451,6 +533,11 @@
   }
 
   function resetAllPoints() {
+    state.lockView = false;
+    state.patchReferencePointId = null;
+    state.patchRequestedReferenceKey = "";
+    state.patchSelectSignature = "";
+    state.patchCurrentScheduled = false;
     state.points = [];
     state.groups = [];
     state.activeGroupId = null;
@@ -482,6 +569,7 @@
       color: color,
       label: colorLabel(color),
       enabled: true,
+      pathVisible: true,
       mode: "chain",
       referenceFrame: frame,
       transform: {position: true, rotation: false, scale: false}
@@ -579,6 +667,7 @@
   }
 
   function setAddMode() {
+    if (state.lockView && typeof setLockView === "function") setLockView(false);
     state.adjustPointId = null;
     state.addTargetGroupId = null;
     updatePointDisplay();
@@ -613,12 +702,14 @@
       state.activeGroupId = group.id;
       state.adjustPointId = selected.id;
     }
+    if (state.lockView && state.adjustPointId && typeof setLockView === "function") setLockView(false);
     updatePointDisplay();
     updateButtons();
     drawOverlay();
   }
 
   function adjustPointAt(x, y) {
+    if (state.lockView && typeof setLockView === "function") setLockView(false);
     var point = findPoint(state.adjustPointId);
     if (!point) return;
     var pointGroup = findGroup(point.groupId);
@@ -735,7 +826,7 @@
     }) : t("noPointsYet");
     elements.clearPointButton.disabled = busy || !activeGroup();
     elements.mergeGroupsButton.disabled = busy || validSelection.length < 2;
-    elements.pointList.innerHTML = "";
+    var renderedCards = [];
     if (!state.expandedGroups) state.expandedGroups = {};
     var adjustPoint = findPoint(state.adjustPointId);
     var adjustGroup = adjustPoint ? findGroup(adjustPoint.groupId) : null;
@@ -1118,10 +1209,12 @@
       selectLabel.appendChild(createElement("span", "", t("mergeShort")));
       actions.appendChild(selectLabel);
       card.appendChild(actions);
-      elements.pointList.appendChild(card);
+      renderedCards.push(card);
     });
+    elements.pointList.innerHTML = "";
+    renderedCards.forEach(function (card) { elements.pointList.appendChild(card); });
     elements.addPointModeButton.classList.toggle("is-active", !state.adjustPointId && !state.addTargetGroupId);
-    elements.adjustModeButton.classList.toggle("is-active", !!state.adjustPointId);
+    elements.adjustModeButton.classList.toggle("is-active", !!state.patchLargeOpen);
     elements.addPointModeButton.disabled = busy;
     elements.adjustModeButton.disabled = busy || !state.points.length;
     if (typeof updatePartialButtons === "function") updatePartialButtons();
@@ -1147,8 +1240,84 @@
     elements.undoPartialButton.disabled = busy || !hasBackup;
   }
 
+  var overlayPathListSignature = "";
+
+  function syncOverlayPathControls() {
+    var groups = state.groups || [];
+    var visibleCount = 0;
+    groups.forEach(function (group) {
+      if (typeof group.pathVisible !== "boolean") group.pathVisible = true;
+      if (group.pathVisible) visibleCount++;
+    });
+    var allVisible = groups.length === 0 || visibleCount === groups.length;
+    state.showTrajectories = allVisible;
+    if (elements.showPathsCheckbox) {
+      elements.showPathsCheckbox.disabled = groups.length === 0;
+      elements.showPathsCheckbox.checked = allVisible;
+      elements.showPathsCheckbox.indeterminate = visibleCount > 0 && visibleCount < groups.length;
+    }
+    var list = elements.overlayObjectPathsList;
+    if (list && list.querySelectorAll) {
+      list.querySelectorAll("input[data-path-group-id]").forEach(function (input) {
+        var group = findGroup(input.getAttribute("data-path-group-id"));
+        if (group) input.checked = group.pathVisible !== false;
+      });
+    }
+    if (elements.overlayPathsEmpty) elements.overlayPathsEmpty.hidden = groups.length > 0;
+    if (elements.overlaySettingsButton && elements.overlaySettingsButton.classList) {
+      elements.overlaySettingsButton.classList.toggle("has-visible-paths", visibleCount > 0);
+    }
+  }
+
+  function renderOverlayObjectPathToggles() {
+    var container = elements.overlayObjectPathsList;
+    if (!container) return;
+    var signature = (state.groups || []).map(function (group, index) {
+      return [group.id, group.number || (index + 1), group.name || "", group.color || ""].join("|");
+    }).join(";");
+    if (signature !== overlayPathListSignature) {
+      container.innerHTML = "";
+      (state.groups || []).forEach(function (group, index) {
+        if (typeof group.pathVisible !== "boolean") group.pathVisible = true;
+        var row = createElement("label", "overlay-path-object-row");
+        row.title = t("objectTrajectoryLineTitle");
+        var checkbox = createElement("input", "overlay-path-object-checkbox");
+        checkbox.type = "checkbox";
+        checkbox.checked = group.pathVisible;
+        checkbox.setAttribute("data-path-group-id", group.id);
+        checkbox.setAttribute("aria-label", (group.name || t("objectName", {number: group.number || (index + 1)})) + " — " + t("showTrajectories"));
+        var swatch = createElement("span", "overlay-path-swatch");
+        swatch.style.backgroundColor = group.color || TRACK_COLORS[0];
+        var labelText = createElement("span", "overlay-path-object-name",
+          (group.number || (index + 1)) + " · " + (group.name || t("objectName", {number: index + 1})));
+        row.appendChild(checkbox);
+        row.appendChild(swatch);
+        row.appendChild(labelText);
+        container.appendChild(row);
+      });
+      overlayPathListSignature = signature;
+    }
+    syncOverlayPathControls();
+  }
+
+  function setAllTrajectoryLinesVisible(visible) {
+    state.groups.forEach(function (group) { group.pathVisible = !!visible; });
+    syncOverlayPathControls();
+    drawOverlay();
+  }
+
+  function setGroupTrajectoryLineVisible(groupId, visible) {
+    var group = findGroup(groupId);
+    if (!group) return;
+    group.pathVisible = !!visible;
+    syncOverlayPathControls();
+    drawOverlay();
+  }
+
   function updatePointDisplay() {
     renderPointList();
+    renderOverlayObjectPathToggles();
+    if (typeof updatePatchControls === "function") updatePatchControls();
   }
 
   function syncCardSelectionClasses() {
@@ -1228,6 +1397,11 @@
 
   function updatePointModeHint() {
     if (!elements.pointModeHint) return;
+    if (state.patchLargeOpen) {
+      elements.pointModeHint.textContent = t("refineOpenHint");
+      elements.pointModeHint.classList.toggle("is-adjusting", false);
+      return;
+    }
     if (state.scenePause) {
       elements.pointModeHint.textContent = t("scenePauseHint");
       elements.pointModeHint.classList.toggle("is-adjusting", true);
@@ -1244,7 +1418,7 @@
       elements.pointModeHint.textContent = t(targetKey, {name: targetGroup.name, frame: state.currentFrame});
       elements.pointModeHint.classList.toggle("is-adjusting", false);
     } else {
-      elements.pointModeHint.textContent = t("addModeHint");
+      elements.pointModeHint.textContent = t("refineEntryHint");
       elements.pointModeHint.classList.toggle("is-adjusting", false);
     }
   }
@@ -1353,6 +1527,9 @@
     var updating = !!state.updateProcess;
     var trackableCount = trackablePoints(null).length;
     elements.clearPointButton.disabled = running || updating || extraBusy || !activeGroup();
+    if (elements.importTrackButton) {
+      elements.importTrackButton.disabled = !state.context || running || updating || extraBusy || !!state.importTrackBusy;
+    }
     elements.trackButton.disabled = (!trackableCount && !scenePause) || !ready || updating || state.aeRenderBusy;
     if (typeof updatePartialButtons === "function") updatePartialButtons();
     if (typeof updateSmoothButtons === "function") updateSmoothButtons();
@@ -1390,12 +1567,13 @@
       return group.enabled && !!window.AIPT_Multi.buildGroupResult(group, state.points);
     });
     elements.applyButton.disabled = !hasResults || running || updating || extraBusy;
+    if (document.body) document.body.classList.toggle("has-track-results", hasResults);
     if (elements.applyButtonLabel) elements.applyButtonLabel.textContent = t("applyObjects", {
       count: state.groups.filter(function (group) {
         return group.enabled && !!window.AIPT_Multi.buildGroupResult(group, state.points);
       }).length
     });
-    elements.refreshButton.disabled = running || updating || extraBusy || !!state.previewProcess || !!state.probeProcess;
+    elements.refreshButton.disabled = running || updating || extraBusy;
     elements.updateButton.disabled = running || updating || extraBusy || !!state.previewProcess || !!state.probeProcess || state.updatePhase === "installed";
     elements.updateButton.classList.toggle("is-update-available", state.updatePhase === "available");
     var hasUpdateBadge = state.updatePhase === "available" && !!state.updateInfo;
@@ -1409,6 +1587,7 @@
     if (document.body) document.body.classList.toggle("has-update-badge", hasUpdateBadge);
     var updateRetryButton = byId("updateRetryButton");
     if (updateRetryButton) updateRetryButton.disabled = elements.updateButton.disabled;
+    if (typeof updateRefineApplyButtons === "function") updateRefineApplyButtons();
     if (elements.gearUpdateDot) elements.gearUpdateDot.hidden = !(state.updatePhase === "available" || state.updatePhase === "installed");
     if (elements.settingsGearButton) elements.settingsGearButton.classList.toggle("has-update", state.updatePhase === "available" || state.updatePhase === "installed");
     var updateLabel;
@@ -1453,6 +1632,485 @@
     if (state.sceneScanDoneOnce && typeof renderSceneCutChips === "function") renderSceneCutChips();
   }
 
+  function groupPositionAtFrame(group, frame) {
+    if (!group) return null;
+    if (group.manualPositions && group.manualPositions[frame]) {
+      return [Number(group.manualPositions[frame][0]), Number(group.manualPositions[frame][1])];
+    }
+    var result = null;
+    try {
+      result = window.AIPT_Multi && window.AIPT_Multi.buildGroupResult ? window.AIPT_Multi.buildGroupResult(group, state.points) : null;
+    } catch (error) { result = null; }
+    if (result && result.tracks && result.tracks[0]) {
+      var idx = window.AIPT_Multi.positionIndex(result, frame);
+      var pos = idx >= 0 ? result.tracks[0].positions[idx] : null;
+      if (pos) return [Number(pos[0]), Number(pos[1])];
+    }
+    var members = pointsForGroup(group.id);
+    for (var i = 0; i < members.length; i++) {
+      var point = members[i];
+      if (point.result && point.result.tracks && point.result.tracks[0]) {
+        var pIdx = window.AIPT_Multi.positionIndex(point.result, frame);
+        var pPos = pIdx >= 0 ? point.result.tracks[0].positions[pIdx] : null;
+        if (pPos) return [Number(pPos[0]), Number(pPos[1])];
+      }
+    }
+    for (i = 0; i < members.length; i++) {
+      if (members[i].frame === frame) return [Number(members[i].x), Number(members[i].y)];
+    }
+    return null;
+  }
+
+  function computeLockedPan(position, sourceWidth, sourceHeight, stageWidth, stageHeight, zoom) {
+    var displayX = Number(position[0]) * stageWidth / Math.max(1, sourceWidth);
+    var displayY = Number(position[1]) * stageHeight / Math.max(1, sourceHeight);
+    var minX = Math.min(0, stageWidth - stageWidth * zoom);
+    var minY = Math.min(0, stageHeight - stageHeight * zoom);
+    return {
+      panX: clamp(stageWidth * 0.5 - displayX * zoom, minX, 0),
+      panY: clamp(stageHeight * 0.5 - displayY * zoom, minY, 0)
+    };
+  }
+
+  function syncLockViewButton() {
+    var group = activeGroup();
+    if (state.lockView && (!group || !state.context)) state.lockView = false;
+    if (!elements.lockViewButton) return;
+    elements.lockViewButton.disabled = !state.context || !group;
+    elements.lockViewButton.classList.toggle("is-active", state.lockView);
+    elements.lockViewButton.setAttribute("aria-pressed", state.lockView ? "true" : "false");
+  }
+
+  function applyLockViewPosition() {
+    if (!state.lockView || !state.context || !elements.videoStage) return;
+    var group = activeGroup();
+    if (!group) { setLockView(false); return; }
+    var position = groupPositionAtFrame(group, state.currentFrame);
+    if (!position) return;
+    var rect = elements.videoStage.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    var pan = computeLockedPan(position, state.context.sourceWidth, state.context.sourceHeight, rect.width, rect.height, state.zoom);
+    state.panX = pan.panX;
+    state.panY = pan.panY;
+    applyZoom();
+  }
+
+  function setLockView(enabled) {
+    var next = !!enabled && !!state.context && !!activeGroup();
+    state.lockView = next;
+    if (next && state.zoom < 2) state.zoom = 2.5;
+    syncLockViewButton();
+    applyLockViewPosition();
+  }
+
+  function patchCropSize() {
+    if (!state.context) return 96;
+    var dimension = Math.min(Number(state.context.sourceWidth) || 1, Number(state.context.sourceHeight) || 1);
+    return clamp(Math.round(dimension * 0.16), 64, 256);
+  }
+
+  function drawPatchCrop(canvas, video, center, sourceCropSize) {
+    if (!canvas || !video || !center || !state.context) return false;
+    var vw = Number(video.videoWidth) || 0;
+    var vh = Number(video.videoHeight) || 0;
+    if (!vw || !vh) return false;
+    var width = canvas.width || 128;
+    var height = canvas.height || 128;
+    var context = canvas.getContext("2d");
+    if (!context) return false;
+    context.clearRect(0, 0, width, height);
+    context.fillStyle = "#080a0d";
+    context.fillRect(0, 0, width, height);
+    var scaleX = vw / Math.max(1, Number(state.context.sourceWidth));
+    var scaleY = vh / Math.max(1, Number(state.context.sourceHeight));
+    var sw = sourceCropSize * scaleX;
+    var sh = sourceCropSize * scaleY;
+    var sx = Number(center[0]) * scaleX - sw * 0.5;
+    var sy = Number(center[1]) * scaleY - sh * 0.5;
+    context.drawImage(video, sx, sy, sw, sh, 0, 0, width, height);
+    context.beginPath();
+    context.moveTo(width * 0.5 - 6, height * 0.5);
+    context.lineTo(width * 0.5 + 6, height * 0.5);
+    context.moveTo(width * 0.5, height * 0.5 - 6);
+    context.lineTo(width * 0.5, height * 0.5 + 6);
+    context.strokeStyle = "rgba(255,255,255,0.72)";
+    context.lineWidth = 1;
+    context.stroke();
+    return true;
+  }
+
+  function clearPatchCanvas(canvas) {
+    if (!canvas || !canvas.getContext) return;
+    var context = canvas.getContext("2d");
+    context.clearRect(0, 0, canvas.width || 128, canvas.height || 128);
+    context.fillStyle = "#080a0d";
+    context.fillRect(0, 0, canvas.width || 128, canvas.height || 128);
+  }
+
+  function copyPatchCanvas(source, target) {
+    if (!source || !target || !target.getContext) return;
+    var context = target.getContext("2d");
+    context.clearRect(0, 0, target.width, target.height);
+    context.drawImage(source, 0, 0, target.width, target.height);
+  }
+
+  function currentPatchVideoSrc() {
+    if (!elements.video) return "";
+    return elements.video.currentSrc || elements.video.src || "";
+  }
+
+  function patchReferenceKey(point) {
+    return [currentPatchVideoSrc(), point.frame, Math.round(point.x * 100) / 100, Math.round(point.y * 100) / 100, patchCropSize()].join("|");
+  }
+
+  function ensurePatchVideo() {
+    var source = currentPatchVideoSrc();
+    if (!source || typeof document === "undefined" || !document.createElement) return null;
+    if (!patchVideo) {
+      patchVideo = document.createElement("video");
+      patchVideo.preload = "auto";
+      patchVideo.muted = true;
+      patchVideo.playsInline = true;
+      patchVideo.setAttribute("playsinline", "");
+      patchVideo.style.position = "fixed";
+      patchVideo.style.left = "-20px";
+      patchVideo.style.top = "-20px";
+      patchVideo.style.width = "2px";
+      patchVideo.style.height = "2px";
+      patchVideo.style.opacity = "0";
+      patchVideo.style.pointerEvents = "none";
+      if (document.body) document.body.appendChild(patchVideo);
+    }
+    if (patchVideo.getAttribute("data-patch-source") !== source) {
+      patchVideo.setAttribute("data-patch-source", source);
+      patchVideo.src = source;
+      patchVideo.load();
+    }
+    return patchVideo;
+  }
+
+  function seekPatchVideo(video, time, timeoutMs) {
+    return new Promise(function (resolve, reject) {
+      var finished = false;
+      var frameScheduled = false;
+      var timer = setTimeout(function () { finish(new Error("patch seek timeout")); }, timeoutMs || 7000);
+      var frameTimer = null;
+      function cleanup() {
+        clearTimeout(timer);
+        if (frameTimer) clearTimeout(frameTimer);
+        video.removeEventListener("seeked", onSeeked);
+        video.removeEventListener("loadedmetadata", onMetadata);
+        video.removeEventListener("error", onError);
+      }
+      function finish(error) {
+        if (finished) return;
+        finished = true;
+        cleanup();
+        if (error) reject(error); else resolve(true);
+      }
+      function readyAtTarget() {
+        return video.readyState >= 2 && Math.abs(Number(video.currentTime) - time) < 0.001;
+      }
+      function onSeeked() {
+        if (!readyAtTarget() || frameScheduled) return;
+        frameScheduled = true;
+        if (typeof video.requestVideoFrameCallback === "function") {
+          video.requestVideoFrameCallback(function () { finish(null); });
+          frameTimer = setTimeout(function () { finish(null); }, 600);
+        } else {
+          setTimeout(function () { finish(null); }, 0);
+        }
+      }
+      function onMetadata() {
+        try { video.currentTime = time; } catch (error) { finish(error); }
+      }
+      function onError() { finish(new Error("patch video error")); }
+      video.addEventListener("seeked", onSeeked);
+      video.addEventListener("loadedmetadata", onMetadata);
+      video.addEventListener("error", onError);
+      try {
+        video.currentTime = time;
+        if (readyAtTarget()) finish(null);
+      } catch (error) { finish(error); }
+    });
+  }
+
+  function storePatchCache(key, canvas) {
+    state.patchCache[key] = canvas;
+    var keys = Object.keys(state.patchCache);
+    while (keys.length > 24) {
+      delete state.patchCache[keys.shift()];
+    }
+  }
+
+  function loadReferencePatch(point) {
+    if (!point || !elements.patchReferenceCanvas || !state.context) return;
+    var key = patchReferenceKey(point);
+    state.patchRequestedReferenceKey = key;
+    var requestId = ++patchReferenceRequestId;
+    state.patchReferenceFailed = false;
+    if (state.patchCache[key]) {
+      copyPatchCanvas(state.patchCache[key], elements.patchReferenceCanvas);
+      state.patchReferencePending = false;
+      if (elements.patchStatus) elements.patchStatus.textContent = "";
+      drawCurrentPatch();
+      return;
+    }
+    state.patchReferencePending = true;
+    if (elements.patchStatus) elements.patchStatus.textContent = t("patchLoadingReference");
+    var video = ensurePatchVideo();
+    if (!video) {
+      state.patchReferencePending = false;
+      state.patchReferenceFailed = true;
+      if (elements.patchStatus) elements.patchStatus.textContent = t("patchReferenceError");
+      return;
+    }
+    var time = (Number(point.frame) - Number(state.previewStartFrame || 0)) / Number(state.context.sourceFrameRate || 25) + 0.00001;
+    seekPatchVideo(video, Math.max(0, time)).then(function () {
+      if (requestId !== patchReferenceRequestId) return;
+      var temp = document.createElement("canvas");
+      temp.width = elements.patchReferenceCanvas.width || 128;
+      temp.height = elements.patchReferenceCanvas.height || 128;
+      if (!drawPatchCrop(temp, video, [Number(point.x), Number(point.y)], patchCropSize())) throw new Error("patch draw failed");
+      storePatchCache(key, temp);
+      if (requestId !== patchReferenceRequestId) return;
+      copyPatchCanvas(temp, elements.patchReferenceCanvas);
+      state.patchReferencePending = false;
+      if (elements.patchStatus) elements.patchStatus.textContent = "";
+      drawCurrentPatch();
+    }).catch(function () {
+      if (requestId !== patchReferenceRequestId) return;
+      state.patchReferencePending = false;
+      state.patchReferenceFailed = true;
+      if (elements.patchStatus) elements.patchStatus.textContent = t("patchReferenceError");
+    });
+  }
+
+  function selectedPatchPoint(group) {
+    if (!group) return null;
+    var members = pointsForGroup(group.id);
+    if (!members.length) return null;
+    var found = null;
+    for (var i = 0; i < members.length; i++) if (members[i].id === state.patchReferencePointId) found = members[i];
+    if (!found) {
+      found = members.filter(function (point) { return point.enabled; })[0] || members[0];
+      state.patchReferencePointId = found.id;
+    }
+    return found;
+  }
+
+  function renderDiffCropTo(targetCanvas, refCanvas, position) {
+    if (!targetCanvas || !refCanvas || !position) return false;
+    var width = targetCanvas.width || 256;
+    var height = targetCanvas.height || 256;
+    if (!patchCurrentScratch) patchCurrentScratch = document.createElement("canvas");
+    patchCurrentScratch.width = width;
+    patchCurrentScratch.height = height;
+    if (!drawPatchCrop(patchCurrentScratch, elements.video, position, patchCropSize())) return false;
+    if (!patchDiffRefScratch) patchDiffRefScratch = document.createElement("canvas");
+    patchDiffRefScratch.width = width;
+    patchDiffRefScratch.height = height;
+    var rctx = patchDiffRefScratch.getContext("2d");
+    rctx.clearRect(0, 0, width, height);
+    rctx.drawImage(refCanvas, 0, 0, width, height);
+    var tctx = targetCanvas.getContext("2d");
+    var rData = rctx.getImageData(0, 0, width, height).data;
+    var cData = patchCurrentScratch.getContext("2d").getImageData(0, 0, width, height).data;
+    var out = tctx.createImageData(width, height);
+    var o = out.data;
+    var gain = Number(state.patchDiffGain) || 3;
+    var sum = 0;
+    for (var i = 0; i < cData.length; i += 4) {
+      var dr = Math.min(255, Math.abs(cData[i] - rData[i]) * gain);
+      var dg = Math.min(255, Math.abs(cData[i + 1] - rData[i + 1]) * gain);
+      var db = Math.min(255, Math.abs(cData[i + 2] - rData[i + 2]) * gain);
+      o[i] = dr; o[i + 1] = dg; o[i + 2] = db; o[i + 3] = 255;
+      sum += (dr + dg + db) / 3;
+    }
+    tctx.putImageData(out, 0, 0);
+    state.patchDiffMeanPercent = (cData.length ? (sum / (cData.length / 4)) : 0) / 255 * 100;
+    return true;
+  }
+
+  function modelPositionAtFrame(group, frame) {
+    if (!group) return null;
+    try {
+      var modelGroup = {};
+      for (var key in group) if (Object.prototype.hasOwnProperty.call(group, key)) modelGroup[key] = group[key];
+      modelGroup.manualPositions = null;
+      modelGroup.smoothedResult = null;
+      modelGroup.smoothHistory = null;
+      var res = window.AIPT_Multi && window.AIPT_Multi.buildGroupResult ? window.AIPT_Multi.buildGroupResult(modelGroup, state.points) : null;
+      if (res && res.tracks && res.tracks[0]) {
+        var idx = window.AIPT_Multi.positionIndex(res, frame);
+        var pos = idx >= 0 ? res.tracks[0].positions[idx] : null;
+        if (pos) return [Number(pos[0]), Number(pos[1])];
+      }
+    } catch (error) {}
+    return groupPositionAtFrame(group, frame);
+  }
+
+  function drawCurrentPatch() {
+    if (patchCachePlayer && patchCachePlayer.active) {
+      drawCachedCurrentFrame(state.currentFrame);
+      return;
+    }
+    if (!(state.patchLargeOpen) || !elements.patchCurrentCanvas || !state.context) return;
+    var group = activeGroup();
+    var refSource = state.patchRefSource === "anchor" ? "anchor" : "model";
+    if (!group) {
+      clearPatchCanvas(elements.patchCurrentCanvas);
+      if (refSource === "model") clearPatchCanvas(elements.patchReferenceCanvas);
+      state.patchDiffMeanPercent = null;
+      if (elements.patchStatus) elements.patchStatus.textContent = t("patchSelectObject");
+    } else {
+      if (refSource === "model") {
+        var mPos = modelPositionAtFrame(group, state.currentFrame);
+        if (mPos) drawPatchCrop(elements.patchReferenceCanvas, elements.video, mPos, patchCropSize());
+      }
+      var position = groupPositionAtFrame(group, state.currentFrame);
+      if (!position) {
+        clearPatchCanvas(elements.patchCurrentCanvas);
+        state.patchDiffMeanPercent = null;
+        if (!state.patchReferencePending && !state.patchReferenceFailed && elements.patchStatus) {
+          elements.patchStatus.textContent = t("patchNoPosition");
+        }
+      } else if (state.patchMode === "diff" && (refSource === "model" || (!state.patchReferencePending && !state.patchReferenceFailed))) {
+        if (renderDiffCropTo(elements.patchCurrentCanvas, elements.patchReferenceCanvas, position) && elements.patchStatus) {
+          elements.patchStatus.textContent = t("patchDiffHint");
+        }
+      } else {
+        state.patchDiffMeanPercent = null;
+        if (drawPatchCrop(elements.patchCurrentCanvas, elements.video, position, patchCropSize()) &&
+            !state.patchReferencePending && !state.patchReferenceFailed && elements.patchStatus) {
+          elements.patchStatus.textContent = "";
+        }
+      }
+    }
+    if (elements.patchDiffMean) {
+      var showMean = state.patchMode === "diff" && typeof state.patchDiffMeanPercent === "number";
+      elements.patchDiffMean.hidden = !showMean;
+      if (showMean) elements.patchDiffMean.textContent = t("patchDiffMeanLabel", {percent: Math.round(state.patchDiffMeanPercent * 10) / 10});
+    }
+    drawPatchEditHandle(elements.patchCurrentCanvas);
+    if (typeof renderExternalPatchViews === "function") renderExternalPatchViews();
+  }
+
+  function installPatchVideoFrameSync() {
+    var video = elements.video;
+    if (!video || video.__otPatchFrameSyncInstalled) return;
+    video.__otPatchFrameSyncInstalled = true;
+    if (typeof video.requestVideoFrameCallback !== "function") return;
+    var onPresentedFrame = function () {
+      if (state.patchLargeOpen) drawCurrentPatch();
+      video.requestVideoFrameCallback(onPresentedFrame);
+    };
+    video.requestVideoFrameCallback(onPresentedFrame);
+  }
+
+  function scheduleCurrentPatchUpdate() {
+    if (!(state.patchLargeOpen) || state.patchCurrentScheduled) return;
+    state.patchCurrentScheduled = true;
+    var run = function () {
+      state.patchCurrentScheduled = false;
+      drawCurrentPatch();
+    };
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(run);
+    else setTimeout(run, 0);
+  }
+
+  function updatePatchControls() {
+    syncLockViewButton();
+    var group = activeGroup();
+    var point = selectedPatchPoint(group);
+    if (elements.patchSummaryStatus) elements.patchSummaryStatus.textContent = group ? (group.name || group.id) : t("patchSummaryEmpty");
+    var members = group ? pointsForGroup(group.id) : [];
+    var signature = (group ? group.id : "") + ":" + minFrame() + ":" + members.map(function (item) { return item.id + "@" + item.frame; }).join(",");
+    var refSource = state.patchRefSource === "anchor" ? "anchor" : "model";
+    if (elements.patchRefSourceSelect) elements.patchRefSourceSelect.value = refSource;
+    if (elements.patchReferenceSelect) {
+      elements.patchReferenceSelect.disabled = refSource === "model" || !members.length;
+      if (signature !== state.patchSelectSignature) {
+        elements.patchReferenceSelect.innerHTML = "";
+        members.forEach(function (item, index) {
+          var option = document.createElement("option");
+          option.value = item.id;
+          option.textContent = t("patchAnchorOption", {index: index + 1, frame: item.frame - minFrame()});
+          elements.patchReferenceSelect.appendChild(option);
+        });
+        state.patchSelectSignature = signature;
+      }
+      if (point) elements.patchReferenceSelect.value = point.id;
+    }
+    var isSide = state.patchMode !== "overlay" && state.patchMode !== "diff";
+    var overlay = state.patchMode === "overlay";
+    var diff = state.patchMode === "diff";
+    if (elements.patchModeSideButton) {
+      elements.patchModeSideButton.classList.toggle("is-active", isSide);
+      elements.patchModeSideButton.setAttribute("aria-pressed", isSide ? "true" : "false");
+    }
+    if (elements.patchModeOverlayButton) {
+      elements.patchModeOverlayButton.classList.toggle("is-active", overlay);
+      elements.patchModeOverlayButton.setAttribute("aria-pressed", overlay ? "true" : "false");
+    }
+    if (elements.patchModeDiffButton) {
+      elements.patchModeDiffButton.classList.toggle("is-active", diff);
+      elements.patchModeDiffButton.setAttribute("aria-pressed", diff ? "true" : "false");
+    }
+    if (elements.patchStage && elements.patchStage.classList) {
+      elements.patchStage.classList.toggle("is-overlay", overlay);
+      elements.patchStage.classList.toggle("is-side", isSide);
+      elements.patchStage.classList.toggle("is-diff", diff);
+      elements.patchStage.classList.toggle("is-edit-mode", !!state.patchEditMode);
+    }
+    if (elements.patchReferenceCanvas && elements.patchReferenceCanvas.style) {
+      elements.patchReferenceCanvas.style.opacity = overlay ? String(state.patchOpacity) : "1";
+    }
+    if (elements.patchReferenceItem && elements.patchReferenceItem.style) {
+      elements.patchReferenceItem.style.display = diff ? "none" : "";
+    }
+    if (elements.patchCurrentCaption) {
+      elements.patchCurrentCaption.textContent = diff ? t("patchDiffCaption") : t("patchCurrentCaption");
+    }
+    if (elements.patchOpacityRow) elements.patchOpacityRow.hidden = !overlay;
+    if (elements.patchOpacitySlider) elements.patchOpacitySlider.value = String(Math.round(state.patchOpacity * 100));
+    if (elements.patchOpacityValue) elements.patchOpacityValue.textContent = Math.round(state.patchOpacity * 100) + "%";
+    if (elements.patchDiffGainRow) elements.patchDiffGainRow.hidden = !diff;
+    if (elements.patchDiffGainSlider) elements.patchDiffGainSlider.value = String(state.patchDiffGain || 3);
+    if (elements.patchDiffGainValue) elements.patchDiffGainValue.textContent = "×" + (state.patchDiffGain || 3);
+    if (elements.patchDiffMean && !diff) elements.patchDiffMean.hidden = true;
+    if (state.patchLargeOpen) {
+      if (!group) {
+        clearPatchCanvas(elements.patchReferenceCanvas);
+        clearPatchCanvas(elements.patchCurrentCanvas);
+        if (elements.patchStatus) elements.patchStatus.textContent = t("patchSelectObject");
+      } else if (refSource === "model") {
+        state.patchRequestedReferenceKey = "";
+        state.patchReferencePending = false;
+        drawCurrentPatch();
+      } else {
+        if (!point) clearPatchCanvas(elements.patchReferenceCanvas);
+        else {
+          var key = patchReferenceKey(point);
+          if (key !== state.patchRequestedReferenceKey) loadReferencePatch(point);
+        }
+        scheduleCurrentPatchUpdate();
+      }
+    }
+    if (typeof syncExternalPatchControls === "function") syncExternalPatchControls();
+  }
+
+  function applyPatchMode(mode) {
+    state.patchMode = mode === "overlay" || mode === "diff" ? mode : "side";
+    try { localStorage.setItem("aipt.patchMode", state.patchMode); } catch (error) {}
+    updatePatchControls();
+  }
+
+  function onPatchFrameChanged() {
+    if (!(state.patchLargeOpen)) { syncLockViewButton(); return; }
+    updatePatchControls();
+  }
+
   function setCurrentFrame(frame, pause) {
     if (!state.context) return;
     if (pause !== false && !elements.video.paused) elements.video.pause();
@@ -1463,6 +2121,930 @@
     }
     updateTimeUI();
   }
+
+  /* External (large modal + detached OS window) patch views and startup overlay */
+
+  function setPatchOpacity(value) {
+    state.patchOpacity = clamp(Number(value) || 0.5, 0.1, 1);
+    try { localStorage.setItem("aipt.patchOpacity", String(state.patchOpacity)); } catch (error) {}
+    updatePatchControls();
+    drawCurrentPatch();
+  }
+
+  function setPatchDiffGain(value) {
+    state.patchDiffGain = clamp(Number(value) || 3, 1, 10);
+    try { localStorage.setItem("aipt.patchDiffGain", String(state.patchDiffGain)); } catch (error) {}
+    updatePatchControls();
+    drawCurrentPatch();
+  }
+
+  function selectPatchReference(id) {
+    state.patchReferencePointId = id || null;
+    state.patchRequestedReferenceKey = "";
+    updatePatchControls();
+  }
+
+  function setPatchRefSource(source) {
+    state.patchRefSource = source === "anchor" ? "anchor" : "model";
+    try { localStorage.setItem("aipt.patchRefSource", state.patchRefSource); } catch (error) {}
+    state.patchRequestedReferenceKey = "";
+    updatePatchControls();
+    drawCurrentPatch();
+  }
+
+  function selectActiveGroup(groupId) {
+    if (!findGroup(groupId)) return;
+    var wasCachePlaying = !!(patchCachePlayer && patchCachePlayer.active);
+    if (wasCachePlaying) stopPatchComparisonPlayback(false);
+    state.activeGroupId = groupId;
+    state.adjustPointId = null;
+    state.patchReferencePointId = null;
+    state.patchRequestedReferenceKey = "";
+    updatePointDisplay();
+    updateButtons();
+    drawOverlay();
+    updatePatchControls();
+    drawCurrentPatch();
+    if (wasCachePlaying) startPatchComparisonPlayback();
+  }
+
+  function stepPatchFrame(delta) {
+    if (patchCachePlayer && patchCachePlayer.active) stopPatchComparisonPlayback(true);
+    setCurrentFrame(state.currentFrame + Number(delta || 0), true);
+    drawCurrentPatch();
+  }
+
+  function patchActionHandlers() {
+    return {
+      onMode: function (mode) { applyPatchMode(mode); drawCurrentPatch(); },
+      onOpacity: function (value) { setPatchOpacity(value); },
+      onDiffGain: function (value) { setPatchDiffGain(value); },
+      onSelectObject: function (id) { selectActiveGroup(id); },
+      onRefSource: function (src) { setPatchRefSource(src); },
+      onReference: function (id) { selectPatchReference(id); },
+      onStepFrame: stepPatchFrame,
+      onScrubStart: onPatchScrubStart,
+      onScrubFrame: onPatchScrubFrame,
+      onScrubEnd: onPatchScrubEnd,
+      onTogglePlay: function () { togglePatchComparisonPlayback(); },
+      onToggleEdit: togglePatchEditMode,
+      onUndoEdit: undoLastPatchManual,
+      onResetFrameEdit: resetPatchManualAtFrame
+    };
+  }
+
+  function buildPatchSnapshot(canvasSize) {
+    var group = activeGroup();
+    var members = group ? pointsForGroup(group.id) : [];
+    var position = null;
+    try { position = group ? groupPositionAtFrame(group, state.currentFrame) : null; } catch (error) { position = null; }
+    var cachedCount = Object.keys(patchFrameCache).length;
+    var cacheText = patchRenderActive
+      ? t("patchCacheRendering", {done: patchRenderProgress.done, total: patchRenderProgress.total})
+      : (cachedCount > 0 ? t("patchCacheCount", {count: cachedCount}) : "");
+    var hasManual = !!(group && group.manualPositions && group.manualPositions[state.currentFrame]);
+    var status = elements.patchStatus ? elements.patchStatus.textContent : "";
+    if (!status && hasManual && !state.patchEditMode) status = t("patchManualBadge");
+    return {
+      mode: state.patchMode,
+      refSource: state.patchRefSource === "anchor" ? "anchor" : "model",
+      opacity: state.patchOpacity,
+      diffGain: state.patchDiffGain || 3,
+      diffMeanPercent: state.patchDiffMeanPercent,
+      referencePointId: state.patchReferencePointId,
+      members: members.map(function (item, index) {
+        return {id: item.id, label: t("patchAnchorOption", {index: index + 1, frame: item.frame - minFrame()})};
+      }),
+      objects: state.groups.map(function (g) { return {id: g.id, label: g.name || g.id, color: g.color}; }),
+      activeObjectId: group ? group.id : "",
+      currentFrame: state.currentFrame,
+      minFrame: minFrame(),
+      maxFrame: maxFrame(),
+      groupName: group ? (group.name || group.id) : "",
+      playing: !!((patchCachePlayer && patchCachePlayer.active) || (elements.video && !elements.video.paused)),
+      cacheText: cacheText,
+      cacheProgress: patchRenderProgress.total ? patchRenderProgress.done / patchRenderProgress.total : 0,
+      cacheBarVisible: patchRenderActive,
+      editMode: !!state.patchEditMode,
+      hasManualOverride: hasManual,
+      canUndoEdit: patchManualUndoStack.length > 0,
+      statusText: status,
+      hasPosition: !!position,
+      canvasSize: canvasSize
+    };
+  }
+
+  function drawPatchEditHandle(canvas) {
+    if (!state.patchEditMode || !canvas || !canvas.getContext) return;
+    var ctx = canvas.getContext("2d");
+    if (!ctx || !ctx.arc) return;
+    var w = canvas.width || 256, h = canvas.height || 256;
+    var r = Math.max(9, Math.round(w * 0.04));
+    ctx.save();
+    ctx.strokeStyle = "#ffd166";
+    ctx.lineWidth = Math.max(2, Math.round(w / 160));
+    ctx.beginPath();
+    ctx.arc(w * 0.5, h * 0.5, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(w * 0.5 - r - 5, h * 0.5); ctx.lineTo(w * 0.5 - r + 2, h * 0.5);
+    ctx.moveTo(w * 0.5 + r - 2, h * 0.5); ctx.lineTo(w * 0.5 + r + 5, h * 0.5);
+    ctx.moveTo(w * 0.5, h * 0.5 - r - 5); ctx.lineTo(w * 0.5, h * 0.5 - r + 2);
+    ctx.moveTo(w * 0.5, h * 0.5 + r - 2); ctx.lineTo(w * 0.5, h * 0.5 + r + 5);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawIntoBigView(view, canvasSize) {
+    if (!view || !view.curCanvas || !state.context) return;
+    var group = activeGroup();
+    var refSource = state.patchRefSource === "anchor" ? "anchor" : "model";
+    try {
+      if (refSource === "model" && group) {
+        var mPos = modelPositionAtFrame(group, state.currentFrame);
+        if (mPos) drawPatchCrop(view.refCanvas, elements.video, mPos, patchCropSize());
+      } else if (view.refCanvas && view.refCanvas !== elements.patchReferenceCanvas) {
+        copyPatchCanvas(elements.patchReferenceCanvas, view.refCanvas);
+      }
+    } catch (error) {}
+    var position = null;
+    try { position = group ? groupPositionAtFrame(group, state.currentFrame) : null; } catch (error) { position = null; }
+    if (!position) {
+      try { clearPatchCanvas(view.curCanvas); } catch (error) {}
+      state.patchDiffMeanPercent = null;
+      return;
+    }
+    try {
+      if (state.patchMode === "diff" && (refSource === "model" || (!state.patchReferencePending && !state.patchReferenceFailed))) {
+        renderDiffCropTo(view.curCanvas, view.refCanvas, position);
+      } else {
+        state.patchDiffMeanPercent = null;
+        drawPatchCrop(view.curCanvas, elements.video, position, patchCropSize());
+      }
+      drawPatchEditHandle(view.curCanvas);
+    } catch (error) {}
+  }
+
+  function renderExternalPatchViews() {
+    if (patchCachePlayer && patchCachePlayer.active) { syncExternalPatchControls(); return; }
+    if (state.patchLargeOpen && patchLargeView) {
+      var size = state.patchMode === "side" ? 256 : 384;
+      try { drawIntoBigView(patchLargeView, size); } catch (error) {}
+      try {
+        patchLargeView.update(buildPatchSnapshot(size), t);
+        if (elements.patchLargeGroupLabel) elements.patchLargeGroupLabel.textContent = buildPatchSnapshot(size).groupName;
+      } catch (error) {}
+    }
+  }
+
+  function syncExternalPatchControls() {
+    if (state.patchLargeOpen && patchLargeView) {
+      try {
+        var snap = buildPatchSnapshot(state.patchMode === "side" ? 256 : 384);
+        patchLargeView.update(snap, t);
+        if (elements.patchLargeGroupLabel) elements.patchLargeGroupLabel.textContent = snap.groupName;
+      } catch (error) {}
+    }
+  }
+
+  function openPatchLarge() {
+    if (!elements.patchLargeModal) return;
+    if (state.process || state.updateProcess) return;
+    // Exit any main-preview quick point-adjust mode so returning from the window never surprises the user
+    if (state.adjustPointId) {
+      state.adjustPointId = null;
+      updatePointDisplay();
+    }
+    state.patchLargeOpen = true;
+    state.refineApplyFeedback = null;
+    if (document.body) document.body.classList.add("patch-large-open");
+    if (elements.adjustModeButton) elements.adjustModeButton.classList.add("is-active");
+    if (typeof updatePointModeHint === "function") updatePointModeHint();
+    state.patchRequestedReferenceKey = "";
+    updatePatchControls();
+    drawCurrentPatch();
+    if (patchLargeView && patchLargeView.curCanvas) {
+      var size = state.patchMode === "side" ? 256 : 384;
+      drawIntoBigView(patchLargeView, size);
+      patchLargeView.update(buildPatchSnapshot(size), t);
+    }
+    syncRefineApplyFeedback();
+    updateRefineApplyButtons();
+  }
+
+  function syncRefineApplyFeedback() {
+    if (!elements.refineApplyStatus) return;
+    var fb = state.refineApplyFeedback;
+    var text = fb ? (fb.raw || t(fb.key, fb.params || {})) : "";
+    if (elements.refineApplyStatus.textContent !== text) elements.refineApplyStatus.textContent = text;
+    var cls = "refine-apply-status" + (fb && fb.type ? " is-" + fb.type : "");
+    if (elements.refineApplyStatus.className !== cls) elements.refineApplyStatus.className = cls;
+  }
+
+  function updateRefineApplyButtons() {
+    if (!elements.refineApplyLayerButton || !elements.refineCreateNullButton) return;
+    var busy = !!state.process || !!state.updateProcess || !!state.refineApplyBusy || !state.context;
+    var group = activeGroup();
+    var hasResult = false;
+    if (group) {
+      try {
+        hasResult = !!window.AIPT_Multi.buildGroupResult(group, state.points);
+      } catch (error) { hasResult = false; }
+    }
+    elements.refineApplyLayerButton.disabled = busy || !hasResult;
+    elements.refineCreateNullButton.disabled = busy || !hasResult;
+  }
+
+  function createNullFromRefineWindow() {
+    if (state.refineApplyBusy || state.process || state.updateProcess || !state.context) return;
+    var group = activeGroup();
+    if (!group) return;
+    var result = window.AIPT_Multi.buildGroupResult(group, state.points);
+    if (!result) {
+      state.refineApplyFeedback = {key: "applyNoResults", type: "error"};
+      syncRefineApplyFeedback();
+      return;
+    }
+    var offsetX = readOffsetValue(elements.nullOffsetX);
+    var offsetY = readOffsetValue(elements.nullOffsetY);
+    var transformOptions = group.transform || {position: true};
+    var props = group.mode === "transform" || group.mode === "twoPoint" ? {
+      position: transformOptions.position !== false,
+      rotation: !!transformOptions.rotation,
+      scale: !!transformOptions.scale
+    } : {position: true, rotation: false, scale: false};
+    props.hiddenMode = group.whenHidden || "model";
+    props.opacity = !!group.writeOpacity;
+    var items = [{
+      name: group.name,
+      label: (group.color && typeof colorLabel === "function") ? colorLabel(group.color) : (group.label || 8),
+      result: result,
+      props: props,
+      offsetX: offsetX,
+      offsetY: offsetY
+    }];
+    state.refineApplyBusy = true;
+    state.refineApplyFeedback = {key: "refineApplyingNull", type: "busy"};
+    syncRefineApplyFeedback();
+    updateRefineApplyButtons();
+    var call = "AIPT_applyTracksToNulls(" + JSON.stringify(JSON.stringify(state.context)) + "," +
+      JSON.stringify(JSON.stringify(items)) + "," + JSON.stringify(state.language) + ");";
+    evalHost(call).then(function (response) {
+      state.refineApplyBusy = false;
+      if (!response || !response.ok) throw new Error((response && response.error) || "Null failed");
+      state.refineApplyFeedback = {
+        key: "refineCreateNullDone", type: "success",
+        params: {name: response.nullName || group.name, object: group.name, keyframes: response.keyframes || 0}
+      };
+      setMessage(response.occludedFrames ? "nullsCompleteOccluded" : "nullsComplete", "success", {
+        count: response.nullCount || 1,
+        keyframes: response.keyframes || 0,
+        occluded: response.occludedFrames || 0
+      });
+      syncRefineApplyFeedback();
+      updateButtons();
+    }).catch(function (error) {
+      state.refineApplyBusy = false;
+      state.refineApplyFeedback = {raw: error.message, type: "error"};
+      syncRefineApplyFeedback();
+      updateButtons();
+    });
+  }
+
+  function collectRefineEditedFrames(group, result) {
+    var map = {};
+    function addFrom(obj) {
+      if (!obj) return;
+      for (var key in obj) {
+        if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key]) {
+          var f = Math.round(Number(key));
+          if (isFinite(f) && window.AIPT_Multi.positionIndex(result, f) >= 0) map[f] = true;
+        }
+      }
+    }
+    addFrom(group.manualPositions);
+    pointsForGroup(group.id).forEach(function (point) {
+      if (point.enabled !== false) addFrom(point.manualFrames);
+    });
+    return Object.keys(map).map(Number).sort(function (a, b) { return a - b; });
+  }
+
+  function applyManualKeysFromRefineWindow() {
+    if (state.refineApplyBusy || state.process || state.updateProcess || !state.context) return;
+    var group = activeGroup();
+    if (!group) return;
+    var result = window.AIPT_Multi.buildGroupResult(group, state.points);
+    if (!result || !result.tracks || !result.tracks[0]) {
+      state.refineApplyFeedback = {key: "applyNoResults", type: "error"};
+      syncRefineApplyFeedback();
+      return;
+    }
+    var positions = result.tracks[0].positions || [];
+    var startFrame = Number(result.start_frame) || 0;
+    var frames = collectRefineEditedFrames(group, result).filter(function (f) {
+      return !!positions[f - startFrame];
+    });
+    if (!frames.length) {
+      state.refineApplyFeedback = {key: "refineApplyNoEdits", type: "error", params: {object: group.name}};
+      syncRefineApplyFeedback();
+      return;
+    }
+    var payload = {
+      result: result,
+      frames: frames,
+      offsetX: readOffsetValue(elements.nullOffsetX),
+      offsetY: readOffsetValue(elements.nullOffsetY)
+    };
+    state.refineApplyBusy = true;
+    state.refineApplyFeedback = {key: "refineApplyingLayer", type: "busy"};
+    syncRefineApplyFeedback();
+    updateRefineApplyButtons();
+    var call = "AIPT_applyManualKeysToSelectedLayer(" + JSON.stringify(JSON.stringify(state.context)) + "," +
+      JSON.stringify(JSON.stringify(payload)) + "," + JSON.stringify(state.language) + ");";
+    evalHost(call).then(function (response) {
+      state.refineApplyBusy = false;
+      if (!response || !response.ok) throw new Error((response && response.error) || "Apply failed");
+      if (!response.keysWritten && response.skippedOutside) {
+        state.refineApplyFeedback = {key: "refineApplyOutside", type: "error"};
+      } else {
+        state.refineApplyFeedback = {
+          key: "refineApplyLayerDone", type: "success",
+          params: {
+            layer: response.layerName || "",
+            added: response.keysAdded || 0,
+            updated: response.keysUpdated || 0,
+            count: response.keysWritten || 0
+          }
+        };
+      }
+      syncRefineApplyFeedback();
+      updateButtons();
+    }).catch(function (error) {
+      state.refineApplyBusy = false;
+      state.refineApplyFeedback = {raw: error.message, type: "error"};
+      syncRefineApplyFeedback();
+      updateButtons();
+    });
+  }
+
+  function closePatchLarge() {
+    if (patchCachePlayer && patchCachePlayer.active) stopPatchComparisonPlayback(true);
+    state.patchLargeOpen = false;
+    state.patchEditMode = false;
+    state.patchEditDragging = false;
+    if (document.body) document.body.classList.remove("patch-large-open");
+    if (elements.adjustModeButton) elements.adjustModeButton.classList.remove("is-active");
+    if (typeof updatePointDisplay === "function") updatePointDisplay();
+    if (typeof updatePointModeHint === "function") updatePointModeHint();
+    updatePatchControls();
+    drawOverlay();
+  }
+
+  /* Manual track correction from the comparison view (uses canonical group.manualPositions) */
+
+  function pushPatchManualUndo(group, frame) {
+    var prev = group.manualPositions && group.manualPositions[frame] ? group.manualPositions[frame].slice() : null;
+    patchManualUndoStack.push({groupId: group.id, frame: frame, prev: prev});
+    if (patchManualUndoStack.length > 60) patchManualUndoStack.shift();
+  }
+
+  function applyManualPositionAtFrame(x, y, lightweight, recordUndo) {
+    var group = activeGroup();
+    if (!group || !state.context) return false;
+    var px = Math.round(clamp(Number(x), 0, Number(state.context.sourceWidth) || 10000) * 10) / 10;
+    var py = Math.round(clamp(Number(y), 0, Number(state.context.sourceHeight) || 10000) * 10) / 10;
+    var prev = group.manualPositions && group.manualPositions[state.currentFrame] ? group.manualPositions[state.currentFrame] : null;
+    if (prev && Math.abs(prev[0] - px) < 0.05 && Math.abs(prev[1] - py) < 0.05) return false;
+    if (recordUndo !== false) pushPatchManualUndo(group, state.currentFrame);
+    if (!group.manualPositions) group.manualPositions = {};
+    group.manualPositions[state.currentFrame] = [px, py];
+    group.smoothedResult = null;
+    group.smoothHistory = [];
+    pointsForGroup(group.id).forEach(function (point) {
+      if (point.frame === state.currentFrame) {
+        point.x = px;
+        point.y = py;
+        if (!point.manualFrames) point.manualFrames = {};
+        point.manualFrames[state.currentFrame] = true;
+      }
+    });
+    if (!lightweight) {
+      setMessage("manualPointAdjusted", "success", {frame: state.currentFrame});
+      updatePointDisplay();
+      updateButtons();
+    }
+    drawOverlay();
+    if (patchCachePlayer && patchCachePlayer.active) startPatchFrameRender(state.currentFrame);
+    drawCurrentPatch();
+    return true;
+  }
+
+  function undoLastPatchManual() {
+    var entry = patchManualUndoStack.pop();
+    if (!entry) return;
+    var group = findGroup(entry.groupId);
+    if (!group) return;
+    if (!group.manualPositions) group.manualPositions = {};
+    if (entry.prev) group.manualPositions[entry.frame] = entry.prev.slice();
+    else delete group.manualPositions[entry.frame];
+    if (patchCachePlayer && patchCachePlayer.active) startPatchFrameRender(state.currentFrame);
+    updatePointDisplay();
+    updateButtons();
+    drawOverlay();
+    updatePatchControls();
+    drawCurrentPatch();
+  }
+
+  function resetPatchManualAtFrame() {
+    var group = activeGroup();
+    if (!group || !group.manualPositions || !group.manualPositions[state.currentFrame]) return;
+    pushPatchManualUndo(group, state.currentFrame);
+    delete group.manualPositions[state.currentFrame];
+    if (patchCachePlayer && patchCachePlayer.active) startPatchFrameRender(state.currentFrame);
+    updatePointDisplay();
+    updateButtons();
+    drawOverlay();
+    updatePatchControls();
+    drawCurrentPatch();
+  }
+
+  function togglePatchEditMode() {
+    state.patchEditMode = !state.patchEditMode;
+    if (!state.patchEditMode) state.patchEditDragging = false;
+    updatePatchControls();
+    drawCurrentPatch();
+  }
+
+  function patchCanvasClientToSource(clientX, clientY) {
+    var canvas = patchLargeView ? patchLargeView.curCanvas : null;
+    var group = activeGroup();
+    if (!canvas || !group || !state.context) return null;
+    var pos = groupPositionAtFrame(group, state.currentFrame);
+    if (!pos) return null;
+    var rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return null;
+    var fx = (clientX - rect.left) / rect.width;
+    var fy = (clientY - rect.top) / rect.height;
+    var span = patchCropSize();
+    return [pos[0] + (fx - 0.5) * span, pos[1] + (fy - 0.5) * span];
+  }
+
+  function installPatchEditInteraction() {
+    if (!patchLargeView || !patchLargeView.curCanvas || patchLargeView.curCanvas.__otEditInstalled) return;
+    var canvas = patchLargeView.curCanvas;
+    canvas.__otEditInstalled = true;
+    canvas.addEventListener("pointerdown", function (event) {
+      if (!state.patchEditMode || (event.button !== undefined && event.button !== 0)) return;
+      event.preventDefault();
+      state.patchEditDragging = true;
+      try { canvas.setPointerCapture(event.pointerId); } catch (error) {}
+      var src = patchCanvasClientToSource(event.clientX, event.clientY);
+      if (src) applyManualPositionAtFrame(src[0], src[1], false, true);
+    });
+    canvas.addEventListener("pointermove", function (event) {
+      if (!state.patchEditMode || !state.patchEditDragging) return;
+      event.preventDefault();
+      var src = patchCanvasClientToSource(event.clientX, event.clientY);
+      if (src) applyManualPositionAtFrame(src[0], src[1], true, false);
+    });
+    function endDrag(event) {
+      if (!state.patchEditDragging) return;
+      state.patchEditDragging = false;
+      try { canvas.releasePointerCapture(event.pointerId); } catch (error) {}
+      updatePointDisplay();
+      updateButtons();
+      drawOverlay();
+    }
+    canvas.addEventListener("pointerup", endDrag);
+    canvas.addEventListener("pointercancel", endDrag);
+
+    document.addEventListener("keydown", function (event) {
+      if (!state.patchLargeOpen || !document.body || !document.body.classList.contains("patch-large-open")) return;
+      var tag = event.target && event.target.tagName;
+      var inputType = (event.target && event.target.type ? String(event.target.type) : "").toLowerCase();
+      var isHorizArrow = event.key === "ArrowLeft" || event.key === "ArrowRight";
+      var withMod = !!(event.ctrlKey || event.metaKey);
+
+      // Ctrl+Arrow: 1 frame, Ctrl+Shift+Arrow: 10 frames — works even in edit mode and when timeline slider is focused
+      if (isHorizArrow && withMod && tag !== "TEXTAREA" && tag !== "SELECT" && !(tag === "INPUT" && inputType !== "range")) {
+        event.preventDefault();
+        var deltaFrames = event.shiftKey ? 10 : 1;
+        stepPatchFrame(event.key === "ArrowLeft" ? -deltaFrames : deltaFrames);
+        return;
+      }
+
+      if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "ArrowDown") {
+        event.preventDefault();
+        if (state.patchEditMode) {
+          var step = event.shiftKey ? 10 : 1;
+          var dx = event.key === "ArrowLeft" ? -step : (event.key === "ArrowRight" ? step : 0);
+          var dy = event.key === "ArrowUp" ? -step : (event.key === "ArrowDown" ? step : 0);
+          var group = activeGroup();
+          var pos = group ? groupPositionAtFrame(group, state.currentFrame) : null;
+          if (pos) applyManualPositionAtFrame(pos[0] + dx, pos[1] + dy, true, !event.repeat);
+          if (state.patchEditMode && patchLargeView) {
+            patchLargeView.update(buildPatchSnapshot(state.patchMode === "side" ? 256 : 384), t);
+          }
+        } else if (isHorizArrow) {
+          stepPatchFrame(event.key === "ArrowLeft" ? -1 : 1);
+        }
+      }
+    });
+  }
+
+  function finishStartupLoading() {
+    if (!state.startupActive) return;
+    state.startupActive = false;
+    if (elements.startupOverlay) elements.startupOverlay.hidden = true;
+    if (startupTimer) { clearTimeout(startupTimer); startupTimer = null; }
+  }
+
+  function syncStartupOverlay() {
+    if (!state.startupActive || !elements.startupOverlay) return;
+    var stage = state.footageLoadingStage;
+    if (!stage) { finishStartupLoading(); return; }
+    var validStages = ["layer", "codec", "preview", "video"];
+    var defaults = {
+      layer: t("bootLoadingLayerDetail"),
+      codec: t("bootLoadingCodecDetail"),
+      preview: t("bootLoadingPreviewDetail"),
+      video: t("bootLoadingVideoDetail")
+    };
+    if (elements.startupDetail) {
+      elements.startupDetail.textContent = state.footageLoadingDetail || defaults[stage] || t("startupSubtitle");
+    }
+    var currentIndex = validStages.indexOf(stage);
+    var steps = [elements.startupStepLayer, elements.startupStepCodec, elements.startupStepPreview, elements.startupStepVideo];
+    steps.forEach(function (step, index) {
+      if (!step || !step.classList) return;
+      step.classList.toggle("is-done", index < currentIndex);
+      step.classList.toggle("is-active", index === currentIndex);
+    });
+  }
+
+  /* Smooth main-video playback sync: updates currentFrame, overlay and crops per rAF instead of 4 Hz timeupdate */
+
+  function updatePlaybackLabelsOnly() {
+    if (!state.context) return;
+    if (elements.frameLabel) elements.frameLabel.textContent = String(state.currentFrame - minFrame());
+    if (elements.timeLabel) elements.timeLabel.textContent = formatTime((state.currentFrame - minFrame()) / state.context.sourceFrameRate, state.context.sourceFrameRate);
+    if (elements.frameSlider) elements.frameSlider.value = String(state.currentFrame);
+  }
+
+  function startVideoPlaybackSync() {
+    if (playbackSyncRaf !== null || !elements.video || typeof requestAnimationFrame !== "function") return;
+    var loop = function () {
+      playbackSyncRaf = null;
+      var video = elements.video;
+      if (!video || video.paused || !state.context || state.process) return;
+      var fps = Number(state.context.sourceFrameRate) || 25;
+      var trimOutTime = (maxFrame() + 1 - state.previewStartFrame) / fps;
+      if (video.currentTime >= trimOutTime - 0.00001) {
+        setCurrentFrame(maxFrame(), true);
+        video.pause();
+        return;
+      }
+      var frame = clamp(state.previewStartFrame + Math.floor(video.currentTime * fps + 0.0001), minFrame(), maxFrame());
+      if (frame !== state.currentFrame) {
+        state.currentFrame = frame;
+        updatePlaybackLabelsOnly();
+        drawOverlay(true);
+        if (state.patchLargeOpen) drawCurrentPatch();
+      }
+      if (!video.paused) playbackSyncRaf = requestAnimationFrame(loop);
+    };
+    playbackSyncRaf = requestAnimationFrame(loop);
+  }
+
+  function stopVideoPlaybackSync() {
+    if (playbackSyncRaf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(playbackSyncRaf);
+    playbackSyncRaf = null;
+  }
+
+  /* Pre-rendered comparison playback: renders sequential crop frames into an offscreen cache and plays every frame at exact fps */
+
+  function getValidCachedPatchFrame(frame, group, position) {
+    var entry = patchFrameCache[frame];
+    if (!entry || !group || !position) return null;
+    if (entry.groupId !== group.id) return null;
+    if (entry.src !== currentPatchVideoSrc()) return null;
+    if (Math.abs(entry.cropSize - patchCropSize()) > 0.01) return null;
+    if (Math.abs(entry.x - position[0]) > 0.5 || Math.abs(entry.y - position[1]) > 0.5) return null;
+    var refSource = state.patchRefSource === "anchor" ? "anchor" : "model";
+    if (entry.refSource !== refSource) return null;
+    if (refSource === "model") {
+      var mPos = modelPositionAtFrame(group, frame);
+      if (!mPos || !entry.refCanvas || Math.abs(entry.mX - mPos[0]) > 0.5 || Math.abs(entry.mY - mPos[1]) > 0.5) return null;
+    }
+    return entry.canvas;
+  }
+
+  function storePatchFrameCache(frame, entry) {
+    patchFrameCache[frame] = entry;
+    var keys = Object.keys(patchFrameCache);
+    if (keys.length > PATCH_CACHE_LIMIT) {
+      var excess = keys.length - PATCH_CACHE_LIMIT;
+      for (var i = 0; i < excess; i++) delete patchFrameCache[keys[i]];
+    }
+  }
+
+  function drawDiffFromCropCanvas(curCropCanvas, refCanvas, targetCanvas) {
+    if (!curCropCanvas || !refCanvas || !targetCanvas) return;
+    var width = targetCanvas.width || 256;
+    var height = targetCanvas.height || 256;
+    var refTemp = document.createElement("canvas");
+    refTemp.width = width; refTemp.height = height;
+    refTemp.getContext("2d").drawImage(refCanvas, 0, 0, width, height);
+    var curTemp = document.createElement("canvas");
+    curTemp.width = width; curTemp.height = height;
+    curTemp.getContext("2d").drawImage(curCropCanvas, 0, 0, width, height);
+    var rData = refTemp.getContext("2d").getImageData(0, 0, width, height).data;
+    var cData = curTemp.getContext("2d").getImageData(0, 0, width, height).data;
+    var tctx = targetCanvas.getContext("2d");
+    var out = tctx.createImageData(width, height);
+    var o = out.data;
+    var gain = Number(state.patchDiffGain) || 3;
+    var sum = 0;
+    for (var i = 0; i < cData.length; i += 4) {
+      var dr = Math.min(255, Math.abs(cData[i] - rData[i]) * gain);
+      var dg = Math.min(255, Math.abs(cData[i + 1] - rData[i + 1]) * gain);
+      var db = Math.min(255, Math.abs(cData[i + 2] - rData[i + 2]) * gain);
+      o[i] = dr; o[i + 1] = dg; o[i + 2] = db; o[i + 3] = 255;
+      sum += (dr + dg + db) / 3;
+    }
+    tctx.putImageData(out, 0, 0);
+    state.patchDiffMeanPercent = (cData.length ? (sum / (cData.length / 4)) : 0) / 255 * 100;
+  }
+
+  function paintCachedCropTo(targetCanvas, sourceCropCanvas, refSourceCanvas) {
+    if (!targetCanvas || !sourceCropCanvas) return;
+    var refCanvas = refSourceCanvas || elements.patchReferenceCanvas;
+    var canDiff = refCanvas && (state.patchRefSource !== "anchor" || (!state.patchReferencePending && !state.patchReferenceFailed));
+    if (state.patchMode === "diff" && canDiff) {
+      drawDiffFromCropCanvas(sourceCropCanvas, refCanvas, targetCanvas);
+    } else {
+      copyPatchCanvas(sourceCropCanvas, targetCanvas);
+    }
+  }
+
+  function drawCachedCurrentFrame(frame) {
+    var group = activeGroup();
+    if (!group || !state.context) return;
+    var position = groupPositionAtFrame(group, frame);
+    var cached = getValidCachedPatchFrame(frame, group, position);
+    if (!cached) { syncExternalPatchControls(); return; }
+    var entry = patchFrameCache[frame];
+    var refCanvasSrc = (state.patchRefSource !== "anchor" && entry && entry.refCanvas) ? entry.refCanvas : elements.patchReferenceCanvas;
+    if (refCanvasSrc !== elements.patchReferenceCanvas) copyPatchCanvas(refCanvasSrc, elements.patchReferenceCanvas);
+    paintCachedCropTo(elements.patchCurrentCanvas, cached, refCanvasSrc);
+    drawPatchEditHandle(elements.patchCurrentCanvas);
+    if (elements.patchDiffMean) {
+      var showMean = state.patchMode === "diff" && typeof state.patchDiffMeanPercent === "number";
+      elements.patchDiffMean.hidden = !showMean;
+      if (showMean) elements.patchDiffMean.textContent = t("patchDiffMeanLabel", {percent: Math.round(state.patchDiffMeanPercent * 10) / 10});
+    }
+    if (state.patchLargeOpen && patchLargeView) {
+      drawIntoBigViewFromCache(patchLargeView, cached, refCanvasSrc);
+      patchLargeView.update(buildPatchSnapshot(state.patchMode === "side" ? 256 : 384), t);
+    }
+    syncExternalPatchControls();
+  }
+
+  function drawIntoBigViewFromCache(view, cachedCanvas, refCanvasSrc) {
+    if (!view) return;
+    var src = refCanvasSrc || elements.patchReferenceCanvas;
+    if (view.refCanvas && view.refCanvas !== src) {
+      copyPatchCanvas(src, view.refCanvas);
+    }
+    paintCachedCropTo(view.curCanvas, cachedCanvas, view.refCanvas || src);
+    drawPatchEditHandle(view.curCanvas);
+  }
+
+  function seekVideoForRender(video, time) {
+    return new Promise(function (resolve, reject) {
+      if (!video) { reject(new Error("no render video")); return; }
+      var done = false;
+      function finish(err) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        video.removeEventListener("seeked", onSeeked);
+        video.removeEventListener("loadedmetadata", onMeta);
+        video.removeEventListener("error", onErr);
+        if (err) reject(err); else resolve(true);
+      }
+      function atTarget() {
+        return video.readyState >= 2 && Math.abs(Number(video.currentTime) - time) < 0.002;
+      }
+      function onSeeked() {
+        if (atTarget()) setTimeout(function () { finish(null); }, 0);
+        else setTimeout(function () { if (!done && atTarget()) finish(null); }, 30);
+      }
+      function onMeta() { try { video.currentTime = time; } catch (e) { finish(e); } }
+      function onErr() { finish(new Error("render video error")); }
+      var timer = setTimeout(function () { finish(new Error("render seek timeout")); }, 1500);
+      video.addEventListener("seeked", onSeeked);
+      video.addEventListener("loadedmetadata", onMeta);
+      video.addEventListener("error", onErr);
+      try {
+        video.currentTime = time;
+        if (atTarget()) setTimeout(function () { finish(null); }, 0);
+      } catch (e) { finish(e); }
+    });
+  }
+
+  function startPatchFrameRender(fromFrame) {
+    var generation = ++patchRenderGeneration;
+    var group = activeGroup();
+    if (!group || !state.context) return;
+    var video = ensurePatchVideo();
+    if (!video) return;
+    var fps = Number(state.context.sourceFrameRate) || 25;
+    var start = clamp(fromFrame, minFrame(), maxFrame());
+    var end = maxFrame();
+    patchRenderActive = true;
+    patchRenderProgress = {done: 0, total: Math.max(1, end - start + 1)};
+    var cursor = start;
+    syncExternalPatchControls();
+
+    function finishRender() {
+      if (generation !== patchRenderGeneration) return;
+      patchRenderActive = false;
+      syncExternalPatchControls();
+    }
+
+    function step() {
+      if (generation !== patchRenderGeneration || !patchCachePlayer || !patchCachePlayer.active) { finishRender(); return; }
+      if (cursor > end) { finishRender(); return; }
+      var frame = cursor++;
+      var position = groupPositionAtFrame(group, frame);
+      if (!position) {
+        patchRenderProgress.done++;
+        setTimeout(step, 0);
+        return;
+      }
+      if (getValidCachedPatchFrame(frame, group, position)) {
+        patchRenderProgress.done++;
+        if (patchRenderProgress.done % 5 === 0) syncExternalPatchControls();
+        setTimeout(step, 0);
+        return;
+      }
+      var time = Math.max(0, (frame - state.previewStartFrame) / fps + 0.00001);
+      seekVideoForRender(video, time).then(function () {
+        if (generation !== patchRenderGeneration) return;
+        var canvas = document.createElement("canvas");
+        canvas.width = PATCH_CACHE_RES;
+        canvas.height = PATCH_CACHE_RES;
+        if (drawPatchCrop(canvas, video, position, patchCropSize())) {
+          var refSource = state.patchRefSource === "anchor" ? "anchor" : "model";
+          var refCanvas = null, mX = 0, mY = 0;
+          if (refSource === "model") {
+            var mPos = modelPositionAtFrame(group, frame);
+            if (mPos) {
+              refCanvas = document.createElement("canvas");
+              refCanvas.width = PATCH_CACHE_RES;
+              refCanvas.height = PATCH_CACHE_RES;
+              drawPatchCrop(refCanvas, video, mPos, patchCropSize());
+              mX = mPos[0]; mY = mPos[1];
+            }
+          }
+          storePatchFrameCache(frame, {
+            canvas: canvas, x: position[0], y: position[1], refCanvas: refCanvas, mX: mX, mY: mY, refSource: refSource,
+            groupId: group.id, src: currentPatchVideoSrc(), cropSize: patchCropSize()
+          });
+        }
+        patchRenderProgress.done++;
+        syncExternalPatchControls();
+        setTimeout(step, 0);
+      }).catch(function () {
+        if (generation !== patchRenderGeneration) return;
+        patchRenderProgress.done++;
+        setTimeout(step, 20);
+      });
+    }
+    step();
+  }
+
+  function startPatchComparisonPlayback() {
+    if (!state.context || state.process) return;
+    var group = activeGroup();
+    if (!group) return;
+    if (elements.video && !elements.video.paused) elements.video.pause();
+    stopVideoPlaybackSync();
+    stopPatchComparisonPlayback(false);
+    var startFrame = state.currentFrame >= maxFrame() ? minFrame() : clamp(state.currentFrame, minFrame(), maxFrame());
+    setCurrentFrame(startFrame, true);
+    drawCurrentPatch();
+    patchCachePlayer = {active: true, frame: startFrame, nextDue: 0, timerId: null, groupId: group.id, waitingSince: 0};
+    startPatchFrameRender(startFrame);
+    syncExternalPatchControls();
+
+    var tick = function () {
+      var player = patchCachePlayer;
+      if (!player || !player.active) return;
+      if (state.process || !state.context) { stopPatchComparisonPlayback(false); return; }
+      var now = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
+      var fps = Number(state.context.sourceFrameRate) || 25;
+      var stepMs = 1000 / fps;
+      if (!player.nextDue) player.nextDue = now;
+      var guard = 0;
+      while (now >= player.nextDue && guard < 2) {
+        guard++;
+        var frameGroup = findGroup(player.groupId) || activeGroup();
+        var position = frameGroup ? groupPositionAtFrame(frameGroup, player.frame) : null;
+        var cached = position && getValidCachedPatchFrame(player.frame, frameGroup, position);
+        if (!cached) {
+          // Never skip unrendered frames: hold current frame and wait for the render queue
+          if (!player.waitingSince) player.waitingSince = now;
+          if (!patchRenderActive && now - player.waitingSince > 400) {
+            player.waitingSince = now;
+            startPatchFrameRender(player.frame);
+          }
+          player.nextDue = now + Math.min(stepMs, 16);
+          break;
+        }
+        player.waitingSince = 0;
+        drawCachedCurrentFrame(player.frame);
+        state.currentFrame = player.frame;
+        updatePlaybackLabelsOnly();
+        drawOverlay(true);
+        player.frame++;
+        if (player.frame > maxFrame()) {
+          player.frame = minFrame();
+          player.nextDue = now + stepMs;
+          startPatchFrameRender(minFrame());
+          break;
+        }
+        player.nextDue += stepMs;
+        if (now - player.nextDue > stepMs * 4) player.nextDue = now + stepMs;
+      }
+      syncExternalPatchControls();
+      if (patchCachePlayer && patchCachePlayer.active) {
+        var delay = Math.max(4, Math.min(50, Math.round(player.nextDue - now)));
+        patchCachePlayer.timerId = setTimeout(tick, delay);
+      }
+    };
+    patchCachePlayer.timerId = setTimeout(tick, 0);
+  }
+
+  function stopPatchComparisonPlayback(syncVideo) {
+    var wasActive = !!(patchCachePlayer && patchCachePlayer.active);
+    if (patchCachePlayer) {
+      patchCachePlayer.active = false;
+      if (patchCachePlayer.timerId) clearTimeout(patchCachePlayer.timerId);
+      patchCachePlayer = null;
+    }
+    patchRenderGeneration++;
+    patchRenderActive = false;
+    if (wasActive && syncVideo && state.context) setCurrentFrame(state.currentFrame, true);
+    if (typeof syncExternalPatchControls === "function") syncExternalPatchControls();
+  }
+
+  function togglePatchComparisonPlayback() {
+    if (patchCachePlayer && patchCachePlayer.active) stopPatchComparisonPlayback(true);
+    else startPatchComparisonPlayback();
+  }
+
+  function onPatchScrubStart() {
+    if (patchScrubState) return;
+    patchScrubState = {wasCachePlaying: !!(patchCachePlayer && patchCachePlayer.active)};
+    if (patchCachePlayer && patchCachePlayer.active) stopPatchComparisonPlayback(false);
+    if (elements.video && !elements.video.paused) elements.video.pause();
+    stopVideoPlaybackSync();
+  }
+
+  function onPatchScrubFrame(frame) {
+    pendingScrubFrame = frame;
+    if (patchScrubRaf !== null) return;
+    if (typeof requestAnimationFrame !== "function") {
+      setCurrentFrame(frame, true);
+      drawCurrentPatch();
+      return;
+    }
+    patchScrubRaf = requestAnimationFrame(function () {
+      patchScrubRaf = null;
+      if (pendingScrubFrame !== null) {
+        setCurrentFrame(pendingScrubFrame, true);
+        drawCurrentPatch();
+      }
+    });
+  }
+
+  function onPatchScrubEnd(frame) {
+    if (patchScrubRaf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(patchScrubRaf);
+    patchScrubRaf = null;
+    var target = frame !== null && frame !== undefined ? frame : pendingScrubFrame;
+    pendingScrubFrame = null;
+    if (target !== null && target !== undefined) {
+      setCurrentFrame(target, true);
+      drawCurrentPatch();
+    }
+    var resume = !!(patchScrubState && patchScrubState.wasCachePlaying);
+    patchScrubState = null;
+    if (resume) startPatchComparisonPlayback();
+  }
+
 
   function resizeVideoStage() {
     var winWidth = (typeof window !== "undefined" && window.innerWidth) ? window.innerWidth : 0;
@@ -1569,7 +3151,7 @@
     context.stroke();
   }
 
-  function drawOverlayTrack(result, manualMap, color, isActive, label, width, cross, frameColors, hiddenMode) {
+  function drawOverlayTrack(result, manualMap, color, isActive, label, width, cross, frameColors, hiddenMode, drawLine) {
     if (!result || !result.tracks || !result.tracks[0]) return;
     var context = elements.overlay.getContext("2d");
     var track = result.tracks[0];
@@ -1585,45 +3167,49 @@
     var lsTrack = (state.overlayLineScale && isFinite(state.overlayLineScale)) ? state.overlayLineScale : 1;
     context.lineWidth = Math.max(isActive ? 2.5 : 1.8, width / (isActive ? 280 : 380)) * lsTrack;
     var hasDash = typeof context.setLineDash === "function";
-    for (var i = 1; i < positions.length; i++) {
-      if (!positions[i] || !positions[i - 1]) continue;
-      var hiddenSegment = !!(occluded[i] || occluded[i - 1]);
-      var manualSegment = manualAt(start + i, i) || manualAt(start + i - 1, i - 1);
-      context.beginPath();
-      context.moveTo(positions[i - 1][0], positions[i - 1][1]);
-      context.lineTo(positions[i][0], positions[i][1]);
-      if (hiddenSegment) {
-        context.globalAlpha = useHiddenPositions ? (isActive ? 0.92 : 0.6) : (isActive ? 0.42 : 0.28);
-        if (hasDash) context.setLineDash([Math.max(5, width / 85), Math.max(4, width / 110)]);
-        context.strokeStyle = manualSegment ? MANUAL_COLOR : OCCLUDED_COLOR;
-      } else {
-        context.globalAlpha = isActive ? 0.96 : 0.62;
-        if (hasDash) context.setLineDash([]);
-        context.strokeStyle = manualSegment ? MANUAL_COLOR : (frameColors && frameColors[i] ? frameColors[i] : color);
+    if (drawLine !== false) {
+      for (var i = 1; i < positions.length; i++) {
+        if (!positions[i] || !positions[i - 1]) continue;
+        var hiddenSegment = !!(occluded[i] || occluded[i - 1]);
+        var manualSegment = manualAt(start + i, i) || manualAt(start + i - 1, i - 1);
+        context.beginPath();
+        context.moveTo(positions[i - 1][0], positions[i - 1][1]);
+        context.lineTo(positions[i][0], positions[i][1]);
+        if (hiddenSegment) {
+          context.globalAlpha = useHiddenPositions ? (isActive ? 0.92 : 0.6) : (isActive ? 0.42 : 0.28);
+          if (hasDash) context.setLineDash([Math.max(5, width / 85), Math.max(4, width / 110)]);
+          context.strokeStyle = manualSegment ? MANUAL_COLOR : OCCLUDED_COLOR;
+        } else {
+          context.globalAlpha = isActive ? 0.96 : 0.62;
+          if (hasDash) context.setLineDash([]);
+          context.strokeStyle = manualSegment ? MANUAL_COLOR : (frameColors && frameColors[i] ? frameColors[i] : color);
+        }
+        context.stroke();
       }
-      context.stroke();
     }
     if (hasDash) context.setLineDash([]);
     context.lineWidth = Math.max(isActive ? 2.5 : 1.8, width / (isActive ? 280 : 380)) * lsTrack;
     context.globalAlpha = isActive ? 0.96 : 0.62;
 
-    for (i = 0; i < positions.length; i++) {
-      if (!positions[i]) continue;
-      var frameNumber = start + i;
-      if (window.AIPT_Multi.isJumpAt(result, i, width, state.context.sourceHeight)) {
-        context.globalAlpha = 0.95;
-        context.beginPath();
-        context.arc(positions[i][0], positions[i][1], Math.max(3, width / 500) * lsTrack, 0, Math.PI * 2);
-        context.lineWidth = Math.max(1.5, width / 900);
-        context.strokeStyle = JUMP_COLOR;
-        context.stroke();
-      }
-      if (manualAt(frameNumber, i)) {
-        context.globalAlpha = 1;
-        context.beginPath();
-        context.arc(positions[i][0], positions[i][1], Math.max(3, width / 420) * lsTrack, 0, Math.PI * 2);
-        context.fillStyle = MANUAL_COLOR;
-        context.fill();
+    if (drawLine !== false) {
+      for (i = 0; i < positions.length; i++) {
+        if (!positions[i]) continue;
+        var frameNumber = start + i;
+        if (window.AIPT_Multi.isJumpAt(result, i, width, state.context.sourceHeight)) {
+          context.globalAlpha = 0.95;
+          context.beginPath();
+          context.arc(positions[i][0], positions[i][1], Math.max(3, width / 500) * lsTrack, 0, Math.PI * 2);
+          context.lineWidth = Math.max(1.5, width / 900);
+          context.strokeStyle = JUMP_COLOR;
+          context.stroke();
+        }
+        if (manualAt(frameNumber, i)) {
+          context.globalAlpha = 1;
+          context.beginPath();
+          context.arc(positions[i][0], positions[i][1], Math.max(3, width / 420) * lsTrack, 0, Math.PI * 2);
+          context.fillStyle = MANUAL_COLOR;
+          context.fill();
+        }
       }
     }
 
@@ -1665,8 +3251,10 @@
     }
   }
 
-  function drawOverlay() {
-    if (typeof drawTrajectoryGraph === "function") drawTrajectoryGraph();
+  function drawOverlay(playbackTick) {
+    if (typeof applyLockViewPosition === "function") applyLockViewPosition();
+    if (!playbackTick && typeof onPatchFrameChanged === "function") onPatchFrameChanged();
+    if (!playbackTick && typeof drawTrajectoryGraph === "function") drawTrajectoryGraph();
     if (!state.context || !elements.overlay) return;
     var canvas = elements.overlay;
     var width = state.context.sourceWidth;
@@ -1677,7 +3265,6 @@
     }
     var context = canvas.getContext("2d");
     context.clearRect(0, 0, width, height);
-    if (!state.showTrajectories) return;
 
     var cross = Math.max(9, width / 90) * ((state.overlayLineScale && isFinite(state.overlayLineScale)) ? state.overlayLineScale : 1);
     context.lineCap = "round";
@@ -1702,7 +3289,7 @@
             var toIdx = Math.min(chainColors.length, iv.end - chainResult.start_frame);
             for (var ci = fromIdx; ci < toIdx; ci++) chainColors[ci] = segColor;
           });
-          drawOverlayTrack(chainResult, null, group.color, isActive, label, width, cross, chainColors, group.whenHidden || "model");
+          drawOverlayTrack(chainResult, null, group.color, isActive, label, width, cross, chainColors, group.whenHidden || "model", group.pathVisible !== false);
         }
         members.forEach(function (point) {
           if (!point.enabled) return;
@@ -1722,7 +3309,7 @@
       var transformPositions = [];
       members.forEach(function (point) {
         if (!point.enabled) return;
-        drawOverlayTrack(point.result, point.manualFrames, point.color || group.color, isActive, "", width, cross, null, group.whenHidden || "model");
+        drawOverlayTrack(point.result, point.manualFrames, point.color || group.color, isActive, "", width, cross, null, group.whenHidden || "model", group.pathVisible !== false);
         if (point.result && state.currentFrame !== point.frame) {
           var pIdx = window.AIPT_Multi.positionIndex(point.result, state.currentFrame);
           var pTrack = point.result.tracks[0];
@@ -1736,7 +3323,7 @@
           drawQueryCrosshair(point.x, point.y, point.color || group.color, cross, width, roleTag);
         }
       });
-      if (transformPositions.length >= 2) {
+      if (transformPositions.length >= 2 && group.pathVisible !== false) {
         context.globalAlpha = 0.78;
         context.beginPath();
         context.moveTo(transformPositions[0][0], transformPositions[0][1]);
@@ -1746,7 +3333,7 @@
         context.stroke();
       }
       var groupResult = window.AIPT_Multi.buildGroupResult(group, state.points);
-      drawOverlayTrack(groupResult, null, group.color, isActive, label, width, cross, null, group.whenHidden || "model");
+      drawOverlayTrack(groupResult, null, group.color, isActive, label, width, cross, null, group.whenHidden || "model", group.pathVisible !== false);
     });
     context.globalAlpha = 1;
 
@@ -1814,6 +3401,9 @@
   }
 
   function cancelPreview() {
+    if (typeof stopPatchComparisonPlayback === "function") stopPatchComparisonPlayback(false);
+    patchFrameCache = {};
+    if (typeof setFootageLoading === "function") setFootageLoading("");
     state.previewRequestId++;
     clearDirectPreviewTimer();
     state.directDecoding = false;
@@ -1848,6 +3438,7 @@
   }
 
   function attachPreview(filePath, previewStartFrame, isConverted) {
+    if (typeof setFootageLoading === "function") setFootageLoading("video");
     clearDirectPreviewTimer();
     state.previewStartFrame = Number(previewStartFrame) || 0;
     state.previewError = false;
@@ -1948,15 +3539,18 @@
   }
 
   function preparePreview(context, automaticFallback) {
+    if (typeof setFootageLoading === "function") setFootageLoading("preview");
     clearDirectPreviewTimer();
     var api = getNode();
     if (!api) {
+      if (typeof setFootageLoading === "function") setFootageLoading("");
       setMessage("nodeUnavailable", "error");
       return;
     }
     var backend = resolveBackend(api);
     var mediaPath = api.path.join(backend.root, "backend", "media.py");
     if (!backend.root || !api.fs.existsSync(mediaPath)) {
+      if (typeof setFootageLoading === "function") setFootageLoading("");
       setMessage("mediaBackendMissing", "error");
       return;
     }
@@ -1999,6 +3593,7 @@
         }())
       });
     } catch (error) {
+      if (typeof setFootageLoading === "function") setFootageLoading("");
       setMessage("pythonLaunchError", "error", {error: error.message});
       setProgress(0, false);
       return;
@@ -2025,6 +3620,7 @@
         if (event.type === "progress") {
           setProgress(event.percent, true);
           setMessage("previewProgress", "", {percent: Math.round(event.percent)});
+          if (typeof setFootageLoading === "function") setFootageLoading("preview", t("previewProgress", {percent: Math.round(event.percent)}));
         } else if (event.type === "preview") {
           attached = true;
           attachPreview(event.path, event.previewStartFrame, true);
@@ -2039,6 +3635,7 @@
       settled = true;
       state.previewProcess = null;
       state.previewError = true;
+      if (typeof setFootageLoading === "function") setFootageLoading("");
       setProgress(0, false);
       setMessage("pythonNotStarted", "error", {error: error.message});
       updateEmptyPrompt();
@@ -2049,6 +3646,7 @@
       settled = true;
       state.previewProcess = null;
       if (code !== 0 || !attached) {
+        if (typeof setFootageLoading === "function") setFootageLoading("");
         state.previewError = true;
         elements.videoStage.classList.add("is-empty");
         setProgress(0, false);
@@ -2061,6 +3659,7 @@
   }
 
   function prepareSourcePreview(context) {
+    if (typeof setFootageLoading === "function" && !context.requiresFFmpegPreview && context.sourceKind !== "sequence") setFootageLoading("codec");
     if (context.requiresFFmpegPreview || context.sourceKind === "sequence") {
       preparePreview(context, false);
       return;
@@ -2086,6 +3685,7 @@
   function refreshFootage() {
     if (state.process || state.updateProcess) return;
     cancelPreview();
+    if (typeof setFootageLoading === "function") setFootageLoading("layer");
     setMessage("refreshing");
     evalHost("AIPT_getFootageContext(" + JSON.stringify(state.language) + ");").then(function (context) {
       if (!context.ok) throw new Error(context.error);
@@ -2132,10 +3732,8 @@
     if (!document.body) return;
     var open = typeof forceOpen === "boolean" ? forceOpen : !document.body.classList.contains("settings-open");
     document.body.classList.toggle("settings-open", open);
-    if (open) {
-      document.body.classList.remove("credits-open");
-      if (elements.creditsButton) elements.creditsButton.classList.remove("is-active");
-    }
+    document.body.classList.remove("credits-open");
+    if (elements.creditsButton) elements.creditsButton.classList.remove("is-active");
     if (elements.settingsGearButton) elements.settingsGearButton.classList.toggle("is-active", open);
     if (open && elements.settingsModalClose && elements.settingsModalClose.focus) {
       try { elements.settingsModalClose.focus(); } catch (focusErr) {}
@@ -2146,14 +3744,12 @@
     if (!document.body) return;
     var open = typeof forceOpen === "boolean" ? forceOpen : !document.body.classList.contains("credits-open");
     document.body.classList.toggle("credits-open", open);
-    if (open) {
-      document.body.classList.remove("settings-open");
-      if (elements.settingsGearButton) elements.settingsGearButton.classList.remove("is-active");
-      renderCreditsList();
-    }
+    if (open) renderCreditsList();
     if (elements.creditsButton) elements.creditsButton.classList.toggle("is-active", open);
     if (open && elements.creditsModalClose && elements.creditsModalClose.focus) {
       try { elements.creditsModalClose.focus(); } catch (focusErr) {}
+    } else if (!open && document.body.classList.contains("settings-open") && elements.creditsButton && elements.creditsButton.focus) {
+      try { elements.creditsButton.focus(); } catch (focusErr) {}
     }
   }
 
@@ -2182,7 +3778,7 @@
     },
     {
       name: "Nikita Shilov",
-      role: {ru: "Распространение и тестирование", en: "Promotion & testing"},
+      role: {ru: "Тестирование", en: "Testing"},
       links: [{type: "telegram", url: "https://t.me/motionxamon", label: "Telegram — @motionxamon"}]
     }
   ];
@@ -2497,6 +4093,7 @@
 
   function handleVideoClick(event) {
     if (!state.context || state.process || state.previewProcess || elements.videoStage.classList.contains("is-empty")) return;
+    if (state.lockView && typeof setLockView === "function") setLockView(false);
     if (!elements.video.paused) elements.video.pause();
     /* The transformed canvas rect includes both pan and zoom, so this still
        converts the click directly to original source pixels. */
@@ -3766,6 +5363,90 @@
     });
   }
 
+  function importTracksFromHost() {
+    if (state.importTrackBusy || state.process || state.updateProcess || !state.context) return;
+    state.importTrackBusy = true;
+    updateButtons();
+    setMessage("importTrackBusy");
+    var call = "AIPT_importTracksFromSelectedLayers(" + JSON.stringify(JSON.stringify(state.context)) + "," + JSON.stringify(state.language) + ");";
+    evalHost(call).then(function (response) {
+      state.importTrackBusy = false;
+      if (!response || !response.ok) throw new Error((response && response.error) || "Import failed");
+      var items = response.layers || [];
+      if (!items.length) {
+        setMessage("importTrackEmpty", "error");
+        updateButtons();
+        return;
+      }
+      state.adjustPointId = null;
+      state.addTargetGroupId = null;
+      state.groupSelection = [];
+      var firstGroupId = null;
+      var totalFrames = 0;
+      var createdCount = 0;
+      items.forEach(function (item) {
+        if (!item.positions || !item.positions.length) return;
+        var groupId = "g" + (state.nextGroupId++);
+        var pointId = "p" + (state.nextPointId++);
+        var objectNumber = nextObjectNumber();
+        var color = colorForAELabel(item.label) || nextColor();
+        var start = Number(item.start_frame) || 0;
+        var end = start + item.positions.length - 1;
+        var anchorFrame = (state.currentFrame >= start && state.currentFrame <= end) ? state.currentFrame : start;
+        var anchorPos = item.positions[anchorFrame - start] || item.positions[0];
+        var occluded = item.occluded || item.positions.map(function () { return false; });
+        var manual = item.positions.map(function () { return false; });
+        var pointResult = {
+          start_frame: start,
+          fps: Number(item.fps) || state.context.sourceFrameRate,
+          resolution: [state.context.sourceWidth, state.context.sourceHeight],
+          tracks: [{point: 0, positions: item.positions, occluded: occluded, manual: manual}]
+        };
+        var group = {
+          id: groupId, number: objectNumber, name: item.name || t("objectName", {number: objectNumber}),
+          color: color, label: item.label || colorLabel(color), enabled: true, pathVisible: true,
+          mode: "chain", referenceFrame: anchorFrame, whenHidden: "model",
+          transform: {position: true, rotation: false, scale: false}, manualPositions: {}
+        };
+        var point = {
+          id: pointId, groupId: groupId, color: color, x: anchorPos[0], y: anchorPos[1],
+          frame: anchorFrame, enabled: true, result: pointResult, manualFrames: {}
+        };
+        state.groups.push(group);
+        state.points.push(point);
+        state.groupSelection.push(groupId);
+        if (!firstGroupId) firstGroupId = groupId;
+        totalFrames += item.positions.length;
+        createdCount++;
+      });
+      if (!createdCount) {
+        setMessage("importTrackEmpty", "error");
+        updateButtons();
+        return;
+      }
+      state.activeGroupId = firstGroupId || state.activeGroupId;
+      state.patchRequestedReferenceKey = "";
+      updatePointDisplay();
+      updatePointModeHint();
+      updateButtons();
+      updateTimeUI();
+      drawOverlay();
+      if (state.patchLargeOpen) {
+        updatePatchControls();
+        drawCurrentPatch();
+      }
+      if (response.skippedCount) {
+        setMessage("importTrackDoneSkipped", "success", {count: createdCount, skipped: response.skippedCount});
+      } else {
+        setMessage("importTrackDone", "success", {count: createdCount, frames: totalFrames});
+      }
+    }).catch(function (error) {
+      state.importTrackBusy = false;
+      setRawMessage(error.message, "error");
+      updateButtons();
+    });
+  }
+
   function applyToNull() {
     if (state.process || state.updateProcess || !state.context) return;
     var offsetX = readOffsetValue(elements.nullOffsetX);
@@ -3853,6 +5534,12 @@
     var savedOvScale = parseFloat(localStorage.getItem("aipt.overlayLineScale") || "1");
     state.overlayOpacity = isFinite(savedOvAlpha) ? Math.min(1, Math.max(0.15, savedOvAlpha)) : 1;
     state.overlayLineScale = isFinite(savedOvScale) ? Math.min(3, Math.max(0.5, savedOvScale)) : 1;
+    var savedPatchOpacity = parseFloat(localStorage.getItem("aipt.patchOpacity") || "0.5");
+    var savedPatchMode = localStorage.getItem("aipt.patchMode");
+    state.patchMode = savedPatchMode === "overlay" || savedPatchMode === "diff" ? savedPatchMode : "side";
+    state.patchOpacity = isFinite(savedPatchOpacity) ? Math.min(1, Math.max(0.1, savedPatchOpacity)) : 0.5;
+    var savedDiffGain = parseFloat(localStorage.getItem("aipt.patchDiffGain") || "3");
+    state.patchDiffGain = isFinite(savedDiffGain) ? Math.min(10, Math.max(1, savedDiffGain)) : 3;
     applyOverlayDisplaySettings();
   }
 
@@ -4201,7 +5888,8 @@
     elements.overlay.addEventListener("contextmenu", handleVideoContextMenu);
     elements.clearPointButton.addEventListener("click", clearPoint);
     elements.addPointModeButton.addEventListener("click", setAddMode);
-    elements.adjustModeButton.addEventListener("click", function () { toggleAdjustMode(); });
+    elements.adjustModeButton.addEventListener("click", function () { openPatchLarge(); });
+    if (elements.importTrackButton) elements.importTrackButton.addEventListener("click", importTracksFromHost);
     elements.mergeGroupsButton.addEventListener("click", mergeSelectedGroups);
     if (elements.settingsGearButton) elements.settingsGearButton.addEventListener("click", function () { toggleSettingsPanel(); });
     if (elements.creditsButton) elements.creditsButton.addEventListener("click", function () { toggleCreditsPanel(); });
@@ -4217,12 +5905,11 @@
     });
     document.addEventListener("keydown", function (event) {
       if (event.key !== "Escape" || !document.body) return;
+      if (state.startupActive) { finishStartupLoading(); return; }
       if (document.getElementById("whatsNewDialog")) return;
-      if (document.body.classList.contains("credits-open")) {
-        toggleCreditsPanel(false);
-      } else if (document.body.classList.contains("settings-open")) {
-        toggleSettingsPanel(false);
-      }
+      if (document.body.classList.contains("patch-large-open")) closePatchLarge();
+      else if (document.body.classList.contains("credits-open")) toggleCreditsPanel(false);
+      else if (document.body.classList.contains("settings-open")) toggleSettingsPanel(false);
     });
     if (elements.tabPointsButton) elements.tabPointsButton.addEventListener("click", function () { setPointPanelTab("points"); });
     if (elements.tabGraphButton) elements.tabGraphButton.addEventListener("click", function () { setPointPanelTab("graph"); });
@@ -4266,8 +5953,59 @@
       drawOverlay();
     });
     elements.showPathsCheckbox.addEventListener("change", function () {
-      state.showTrajectories = elements.showPathsCheckbox.checked;
-      drawOverlay();
+      setAllTrajectoryLinesVisible(elements.showPathsCheckbox.checked);
+    });
+    if (elements.overlayObjectPathsList) elements.overlayObjectPathsList.addEventListener("change", function (event) {
+      var input = event.target;
+      if (!input || !input.getAttribute) return;
+      var groupId = input.getAttribute("data-path-group-id");
+      if (groupId) setGroupTrajectoryLineVisible(groupId, input.checked);
+    });
+    if (elements.lockViewButton) elements.lockViewButton.addEventListener("click", function () { setLockView(!state.lockView); });
+
+    if (elements.patchReferenceSelect) elements.patchReferenceSelect.addEventListener("change", function () {
+      state.patchReferencePointId = elements.patchReferenceSelect.value || null;
+      state.patchRequestedReferenceKey = "";
+      updatePatchControls();
+    });
+    if (elements.patchRefSourceSelect) elements.patchRefSourceSelect.addEventListener("change", function () {
+      setPatchRefSource(elements.patchRefSourceSelect.value);
+    });
+    if (elements.patchModeSideButton) elements.patchModeSideButton.addEventListener("click", function () { applyPatchMode("side"); drawCurrentPatch(); });
+    if (elements.patchModeOverlayButton) elements.patchModeOverlayButton.addEventListener("click", function () { applyPatchMode("overlay"); drawCurrentPatch(); });
+    if (elements.patchModeDiffButton) elements.patchModeDiffButton.addEventListener("click", function () { applyPatchMode("diff"); drawCurrentPatch(); });
+    if (elements.patchOpacitySlider) elements.patchOpacitySlider.addEventListener("input", function () {
+      setPatchOpacity(Number(elements.patchOpacitySlider.value) / 100);
+    });
+    if (elements.patchDiffGainSlider) elements.patchDiffGainSlider.addEventListener("input", function () {
+      setPatchDiffGain(Number(elements.patchDiffGainSlider.value));
+    });
+    if (elements.patchExpandButton) elements.patchExpandButton.addEventListener("click", openPatchLarge);
+    if (elements.patchBackButton) elements.patchBackButton.addEventListener("click", closePatchLarge);
+    if (elements.refineApplyLayerButton) elements.refineApplyLayerButton.addEventListener("click", applyManualKeysFromRefineWindow);
+    if (elements.refineCreateNullButton) elements.refineCreateNullButton.addEventListener("click", createNullFromRefineWindow);
+    if (elements.patchLargeModal) elements.patchLargeModal.addEventListener("click", function (event) {
+      if (event.target === elements.patchLargeModal) closePatchLarge();
+    });
+    if (elements.startupSkipButton) elements.startupSkipButton.addEventListener("click", finishStartupLoading);
+    if (elements.video) {
+      elements.video.addEventListener("play", function () {
+        startVideoPlaybackSync();
+        if (typeof syncExternalPatchControls === "function") syncExternalPatchControls();
+      });
+      elements.video.addEventListener("pause", function () {
+        stopVideoPlaybackSync();
+        if (state.context && !(patchCachePlayer && patchCachePlayer.active)) updateTimeUI();
+        if (typeof syncExternalPatchControls === "function") syncExternalPatchControls();
+      });
+      elements.video.addEventListener("ended", function () {
+        stopVideoPlaybackSync();
+        if (state.context) updateTimeUI();
+      });
+    }
+    installPatchVideoFrameSync();
+    elements.video.addEventListener("seeked", function () {
+      if ((state.patchLargeOpen) && typeof elements.video.requestVideoFrameCallback !== "function") drawCurrentPatch();
     });
     elements.trackButton.addEventListener("click", runTracking);
     window.addEventListener("aipt:cancel-tracking", cancelActiveTrackingFromOverlay);
@@ -4337,6 +6075,7 @@
     if (elements.scenePauseCancel) elements.scenePauseCancel.addEventListener("click", function () { resolveScenePause("cancel"); });
 
     elements.playButton.addEventListener("click", function () {
+      if (patchCachePlayer && patchCachePlayer.active) stopPatchComparisonPlayback(false);
       if (elements.video.paused) {
         if (state.currentFrame >= maxFrame()) setCurrentFrame(minFrame());
         elements.video.play();
@@ -4398,11 +6137,20 @@
       state.previewError = false;
       elements.videoStage.classList.remove("is-empty");
       setCurrentFrame(state.currentFrame, true);
+      if (typeof setFootageLoading === "function") setFootageLoading("");
       setMessage("videoLoaded");
       updateButtons();
     });
     elements.video.addEventListener("timeupdate", function () {
       if (!state.context || state.process) return;
+      if (!elements.video.paused && typeof requestAnimationFrame === "function") {
+        var trimOutPlaybackTime = (maxFrame() + 1 - state.previewStartFrame) / state.context.sourceFrameRate;
+        if (elements.video.currentTime >= trimOutPlaybackTime - 0.00001) {
+          setCurrentFrame(maxFrame(), true);
+          elements.video.pause();
+        }
+        return;
+      }
       var trimOutTime = (maxFrame() + 1 - state.previewStartFrame) / state.context.sourceFrameRate;
       if (elements.video.currentTime >= trimOutTime - 0.00001) {
         setCurrentFrame(maxFrame(), true);
@@ -4435,6 +6183,7 @@
         return;
       }
       state.previewError = true;
+      if (typeof setFootageLoading === "function") setFootageLoading("");
       elements.videoStage.classList.add("is-empty");
       updateEmptyPrompt();
       setMessage("decodeError", "error");
@@ -4495,10 +6244,11 @@
 
   function init() {
     [
-      "refreshButton", "updateButton", "sourceStatus", "layerName", "compName", "sourceMeta",
+      "refreshButton", "updateButton", "sourceStatus", "layerName", "compName", "sourceMeta", "sourceMetaFormat", "sourceMetaRange",
+      "footageLoadingPanel", "footageLoadingDetail", "footageStepLayer", "footageStepCodec", "footageStepPreview", "footageStepVideo",
       "viewerSection", "videoStage", "video", "overlay", "emptyState", "resetZoomButton", "playButton",
       "previousButton", "nextButton", "timeLabel", "frameSlider", "frameLabel",
-      "pointLabel", "pointList", "pointModeHint", "addPointModeButton", "adjustModeButton", "mergeGroupsButton",
+      "pointLabel", "pointList", "pointModeHint", "addPointModeButton", "importTrackButton", "adjustModeButton", "mergeGroupsButton",
       "showPathsCheckbox", "previousProblemButton", "nextProblemButton", "problemSummary", "applyButtonLabel",
       "legendOccludedButton", "legendJumpButton", "legendManualButton", "brandAuthorLink",
       "clearPointButton", "trackButton", "trackButtonLabel", "applyButton", "message",
@@ -4511,11 +6261,24 @@
       "frameEngine", "sceneMode", "sceneThreshold", "patchMinScore", "sceneScanButton", "sceneScanSummary",
       "sceneCutChips", "scenePausePanel", "scenePauseCaption", "scenePauseContinue", "scenePauseSkip", "scenePauseCancel",
       "scenePauseReason", "smoothStartCheckbox", "driftSensitivity", "cropRefineCheckbox", "settingsGearButton", "gearUpdateDot",
-      "creditsButton", "creditsList", "settingsModalClose", "creditsModalClose", "tabPointsButton", "tabGraphButton",
+      "creditsButton", "creditsList", "settingsModalClose", "creditsModalClose", "overlayObjectPathsList", "overlayPathsEmpty", "overlaySettingsButton",
+      "tabPointsButton", "tabGraphButton",
       "trajectoryGraphPanel", "graphPointChips", "graphEditButton", "trajectoryCanvas",
       "trackRangeIn", "trackRangeOut", "setRangeInButton", "setRangeOutButton", "resetRangeButton", "trackRangeCount",
-      "overlayOpacitySlider", "overlayOpacityValue", "overlayThicknessSlider", "overlayThicknessValue", "updateBadgeButton"
+      "overlayOpacitySlider", "overlayOpacityValue", "overlayThicknessSlider", "overlayThicknessValue", "updateBadgeButton",
+      "lockViewButton", "patchLargeModal", "patchLargeBody", "patchLargeGroupLabel",
+      "patchBackButton", "refineActionsBar", "refineApplyStatus", "refineApplyLayerButton", "refineCreateNullButton",
+      "startupOverlay", "startupDetail", "startupStepLayer",
+      "startupStepCodec", "startupStepPreview", "startupStepVideo", "startupSkipButton"
     ].forEach(function (id) { elements[id] = byId(id); });
+    // Offscreen working buffers (inline comparison block was removed; large window renders into patchLargeView)
+    elements.patchReferenceCanvas = document.createElement("canvas");
+    elements.patchReferenceCanvas.width = 256;
+    elements.patchReferenceCanvas.height = 256;
+    elements.patchCurrentCanvas = document.createElement("canvas");
+    elements.patchCurrentCanvas.width = 256;
+    elements.patchCurrentCanvas.height = 256;
+    elements.patchStatus = document.createElement("div");
     elements.progressWrap = document.querySelector(".progress-wrap");
     elements.updateChannelButtons = Array.prototype.slice.call(
       document.querySelectorAll("[data-update-channel]")
@@ -4538,11 +6301,25 @@
     resizeVideoStage();
     ensureMinimumWindowWidth();
     setTimeout(ensureMinimumWindowWidth, 300);
+    if (window.AIPT_PatchBigView && elements.patchLargeBody) {
+      patchLargeView = window.AIPT_PatchBigView.mount(elements.patchLargeBody, "patchLarge", patchActionHandlers());
+    }
+    if (elements.refineActionsBar && elements.patchLargeBody) {
+      elements.patchLargeBody.appendChild(elements.refineActionsBar);
+    }
+    installPatchEditInteraction();
     if (isCEP) {
+      state.startupActive = true;
+      if (elements.startupOverlay) elements.startupOverlay.hidden = false;
+      if (elements.startupDetail) elements.startupDetail.textContent = t("startupSubtitle");
+      startupTimer = setTimeout(function () { finishStartupLoading(); }, 30000);
       state.extensionPath = csInterface.getSystemPath(CSInterface.SystemPath.EXTENSION);
+      setFootageLoading("layer", t("bootLoadingStartDetail"));
       refreshFootage();
       scheduleAutoUpdateCheck();
     } else {
+      state.startupActive = true;
+      finishStartupLoading();
       setMessage("openInAE", "error");
     }
   }

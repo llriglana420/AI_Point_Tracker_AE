@@ -43,17 +43,11 @@ for (const language of ["ru", "en"]) {
   }
 }
 
-const russianMeta = i18n.t("ru", "sourceMeta", {
-  width: 3840,
-  height: 2160,
-  fps: 25,
-  min: 10,
-  max: 99,
-  count: 90
-});
-assert.ok(russianMeta.includes("3840×2160"));
-assert.ok(russianMeta.includes("10–99"));
-assert.ok(!russianMeta.includes("{width}"));
+const russianMetaFormat = i18n.t("ru", "sourceMetaFormat", {width: 3840, height: 2160, fps: 25});
+const russianMetaRange = i18n.t("ru", "sourceMetaRange", {min: 10, max: 99, count: 90});
+assert.strictEqual(russianMetaFormat, "3840×2160 · 25 fps");
+assert.ok(russianMetaRange.includes("10–99") && russianMetaRange.includes("90"));
+assert.ok(!russianMetaFormat.includes("{width}") && !russianMetaRange.includes("{min}"));
 assert.strictEqual(
   i18n.t("en", "pythonLaunchError", {error: "spawn failed"}),
   "Could not start Python: spawn failed"
@@ -75,15 +69,17 @@ assert.ok(app.includes('data-language="ru"') && app.includes('data-language="en"
 const sourceMetaPosition = app.indexOf('id="sourceMeta"');
 const hintPosition = app.indexOf('className="navigation-hint"');
 const viewerPosition = app.indexOf('className="viewer-section"');
-assert.ok(sourceMetaPosition >= 0 && sourceMetaPosition < hintPosition && hintPosition < viewerPosition,
-  "Navigation hint must sit inside the source card below source metadata");
 const videoStagePosition = app.indexOf('id="videoStage"');
+assert.ok(sourceMetaPosition >= 0 && sourceMetaPosition < viewerPosition && viewerPosition < hintPosition && hintPosition < videoStagePosition,
+  "Navigation hint sits in the viewer toolbar immediately above the video");
 const refreshPosition = app.indexOf('id="refreshButton"');
+assert.ok(sourceMetaPosition < refreshPosition, "Source metadata comes before the swapped refresh button");
+assert.ok(app.includes('id="sourceMetaFormat"') && app.includes('id="sourceMetaRange"'), "Source metadata uses separate format and range lines");
 const transportPosition = app.indexOf('className="transport"');
 const directionPosition = app.indexOf('className="direction-control"');
 assert.ok(
-  videoStagePosition >= 0 && videoStagePosition < refreshPosition && refreshPosition < transportPosition && transportPosition < directionPosition,
-  "Green footage refresh button must sit directly below the video window and above transport"
+  refreshPosition >= 0 && refreshPosition < viewerPosition && viewerPosition < videoStagePosition && videoStagePosition < transportPosition && transportPosition < directionPosition,
+  "Footage refresh stays at the source; transport and persistent direction controls follow the viewer"
 );
 assert.ok(app.includes('id="partialTrackPanel"') && app.includes('id="partialForwardButton"') && app.includes('id="partialBackwardButton"'));
 assert.ok(app.includes("whatsNew.history.map") && app.includes("whats-new-current"));
@@ -95,7 +91,7 @@ assert.ok(panel.includes('restartPanelAfterUpdate') && panel.includes('window.lo
 assert.ok(!panel.includes('openWhatsNew(payload.version, false)'), "Whats new must open after the panel reload, not before it");
 assert.ok(panel.includes('openWhatsNew(CURRENT_VERSION, true)'));
 for (const language of ["ru", "en"]) {
-  for (const v of ["1.0.9b", "1.0.9c", "1.0.10a", "1.0.10b", "1.0.10", "1.0.11a", "1.0.11", "1.0.12a", "1.0.12", "1.0.13", "1.0.14", "1.0.15a", "1.0.15b", "1.0.16", "1.0.16a", "1.0.17a", "1.0.17b"]) assert.ok(i18n.notes(language, v).length >= 4, `Missing localized ${v} release notes: ${language}`);
+  for (const v of ["1.0.9b", "1.0.9c", "1.0.10a", "1.0.10b", "1.0.10", "1.0.11a", "1.0.11", "1.0.12a", "1.0.12", "1.0.13", "1.0.14", "1.0.15a", "1.0.15b", "1.0.16", "1.0.16a", "1.0.17a", "1.0.17b", "1.0.18"]) assert.ok(i18n.notes(language, v).length >= 4, `Missing localized ${v} release notes: ${language}`);
 }
 assert.ok(fs.existsSync(path.join(extensionRoot, "backend", "media.py")), "Missing FFmpeg media backend");
 assert.ok(

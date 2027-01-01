@@ -178,7 +178,7 @@
         if (abs < anchors[i].frame) { owner = anchors[i - 1]; break; }
       }
       var chosen = null;
-      if (owner) {
+      if (owner && owner.result && owner.result.tracks && owner.result.tracks[0]) {
         var oIdx = positionIndex(owner.result, abs);
         var oTrack = owner.result.tracks[0];
         if (oIdx >= 0 && oTrack.positions[oIdx]) {
@@ -410,7 +410,7 @@
       if (ce > end) end = ce;
     }
     var anchors = chainAnchors(group, allPoints);
-    if (!anchors.length) return [{pointId: allEnabled[0].id, start: start, end: end}];
+    if (!anchors.length) return [];
     var intervals = [];
     for (var a = 0; a < anchors.length; a++) {
       var from = a === 0 ? start : Math.max(start, anchors[a].frame);

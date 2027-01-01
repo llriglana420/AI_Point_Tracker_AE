@@ -74,19 +74,23 @@ vm.runInContext(openSrc, cepCtx);
 assert.strictEqual(cepCtx.openExternalLink("https://t.me/example", {preventDefault() {}}), true);
 assert.strictEqual(bridgeUrl, "https://t.me/example", "CEP fallback opens in system default browser");
 
-/* 3) Narrow layout: no sticky overlap of tracking actions; predictable vertical order */
+/* 3) Narrow layout: workspace scrolls independently; persistent action dock cannot cover cards */
 const narrowStart = css.indexOf("@media (max-width: 899px)");
 const narrowEnd = css.indexOf("@media (min-width: 900px)");
-const narrowActionRules = (css.match(/\.workspace-grid \.actions\s*\{[^}]*\}/g) || []).join("\n");
-assert.ok(narrowActionRules && !/position:\s*sticky/.test(narrowActionRules), "Tracking buttons are not sticky over cards in narrow mode");
-assert.ok(/order:\s*7/.test(narrowActionRules), "Actions have narrow order 7 (after diagnostics order 6, before cards order 9)");
+const foundationStart = css.indexOf("/* ---------- UI Foundation:");
+const narrowFoundation = css.slice(css.indexOf("@media (max-width: 899px)", foundationStart));
+assert.ok(/\.workspace-grid\s*\{[^}]*overflow-y:\s*auto/.test(narrowFoundation), "Narrow workspace owns vertical scrolling");
+assert.ok(/\.action-dock-main\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/.test(narrowFoundation), "Direction and actions stack inside the dock");
+assert.ok(!/\.actions\.action-dock\s*\{[^}]*position:\s*(?:fixed|sticky)/.test(css), "Action dock uses panel grid rather than overlapping sticky positioning");
 assert.ok(/\.multi-point-card #pointList\s*\{[^}]*overflow-y:\s*auto/.test(css.slice(narrowStart, narrowEnd)), "Point list scrolls internally in narrow mode");
 
-/* Wide DOM order inside viewerSection: range & timeline above actions */
+/* DOM order: range & timeline remain in viewer; options and shared actions follow the workspace */
 const rangeIdx = app.indexOf('className="track-range-bar"');
 const sliderIdx = app.indexOf('id="frameSlider"');
 const diagIdx = app.indexOf('className="viewer-diagnostics"');
-const actIdx = app.indexOf('<section className="actions"');
-assert.ok(rangeIdx < sliderIdx && sliderIdx < diagIdx && diagIdx < actIdx, "In DOM range -> slider -> diagnostics -> actions");
+const optionsIdx = app.indexOf('className="track-options"');
+const actIdx = app.indexOf('<section className="actions action-dock"');
+assert.ok(rangeIdx < sliderIdx && sliderIdx < diagIdx && diagIdx < optionsIdx && optionsIdx < actIdx,
+  "In DOM range -> slider -> diagnostics -> track options -> persistent actions");
 
 console.log("Label colors, external links & narrow layout smoke test: OK");

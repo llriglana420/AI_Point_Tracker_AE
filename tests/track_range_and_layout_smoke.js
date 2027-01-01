@@ -10,16 +10,18 @@ const panel = fs.readFileSync(path.join(root, "cep", "js", "panel.js"), "utf8");
 /* 1) Markup placement and IDs */
 const viewerIdx = app.indexOf('id="viewerSection"');
 const serviceIdx = app.indexOf('<div className="service-area">');
-const viewerEnd = app.indexOf("</section>", app.indexOf('className="viewer-diagnostics"'));
-const actionsIdx = app.indexOf('<section className="actions"');
+const actionsIdx = app.indexOf('<section className="actions action-dock"');
 const transportIdx = app.indexOf('className="transport-and-refresh"');
-assert.ok(viewerIdx > 0 && actionsIdx > transportIdx && actionsIdx < viewerEnd,
-  "Actions block sits inside viewerSection right after transport row, above range bar and slider");
+const workspaceIdx = app.indexOf('className="workspace-grid"');
+const rightColIdx = app.indexOf('className="layout-col layout-col-right"');
+assert.ok(viewerIdx > workspaceIdx && viewerIdx < rightColIdx && actionsIdx > rightColIdx,
+  "Viewer stays in the workspace while the persistent action dock follows both columns");
 const rangeBarIdx = app.indexOf('className="track-range-bar"');
 const sliderIdx = app.indexOf('id="frameSlider"');
-assert.ok(rangeBarIdx > viewerIdx && rangeBarIdx < viewerEnd, "Range bar sits inside viewer section");
-assert.ok(transportIdx < rangeBarIdx && rangeBarIdx < sliderIdx && sliderIdx < actionsIdx,
-  "Range bar, slider and timeline sit right below transport/preview and above tracking action buttons");
+const diagnosticsIdx = app.indexOf('className="viewer-diagnostics"');
+assert.ok(rangeBarIdx > viewerIdx && rangeBarIdx < actionsIdx, "Range bar sits inside viewer section");
+assert.ok(transportIdx < rangeBarIdx && rangeBarIdx < sliderIdx && sliderIdx < diagnosticsIdx && diagnosticsIdx < actionsIdx,
+  "Range, timeline and diagnostics stay below preview; primary actions remain outside the scroll region");
 
 for (const id of ["trackRangeIn", "trackRangeOut", "setRangeInButton", "setRangeOutButton", "resetRangeButton", "trackRangeCount"]) {
   assert.strictEqual((app.match(new RegExp(`id="${id}"`, "g")) || []).length, 1, `${id} once in JSX`);
@@ -43,7 +45,7 @@ const ctx = {
     trackRangeIn: {value: "0", max: "0", disabled: false},
     trackRangeOut: {value: "0", max: "0", disabled: false},
     trackRangeCount: {textContent: "", title: "", classList: {toggle() {}}},
-    layerName: {}, compName: {}, sourceMeta: {}
+    layerName: {}, compName: {}, sourceMeta: {}, sourceMetaFormat: {}, sourceMetaRange: {}
   },
   clamp: (v, a, b) => Math.max(a, Math.min(b, v)),
   t: (k, p) => (p ? `${k}:${p.count}` : k),

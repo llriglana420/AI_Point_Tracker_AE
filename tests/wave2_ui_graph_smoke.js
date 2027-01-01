@@ -9,7 +9,9 @@ const app = fs.readFileSync(path.join(root, "ui", "app.jsx"), "utf8");
 const css = fs.readFileSync(path.join(root, "cep", "css", "panel.css"), "utf8");
 
 /* 1) Markup & CSS contracts */
-for (const id of ["settingsGearButton", "gearUpdateDot", "creditsButton", "tabPointsButton", "tabGraphButton", "trajectoryGraphPanel", "trajectoryCanvas", "graphEditButton"]) {
+const creditsButtonIdx = app.indexOf('id="creditsButton"');
+assert.ok(creditsButtonIdx > app.indexOf("function SettingsModal()") && creditsButtonIdx < app.indexOf("function CreditsModal()"), "Compact credits trigger lives inside settings, not header");
+for (const id of ["settingsGearButton", "gearUpdateDot", "creditsButton", "creditsModalClose", "tabPointsButton", "tabGraphButton", "trajectoryGraphPanel", "trajectoryCanvas", "graphEditButton"]) {
   assert.strictEqual((app.match(new RegExp(`id="${id}"`, "g")) || []).length, 1, `ID ${id} must appear once in app.jsx`);
 }
 assert.ok(!app.includes("uiModeSimpleButton") && !app.includes('className="ui-mode-switch"'), "Simple/Advanced switch removed");
