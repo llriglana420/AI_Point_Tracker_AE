@@ -4,6 +4,15 @@
 
 ## Русский
 
+### [1.0.19a] — 2027-01-01 (Beta)
+
+Предварительная бета **1.0.19a** в канал **Beta** (на базе стабильной **1.0.18**). Канал **Main** и стабильная `1.0.18` не меняются:
+
+- **Восстановление сессии:** автосохранение групп, точек, результатов треков, ручных правок, сглаживания, диапазона I/O, направления, видимости линий и zoom/pan в `%LOCALAPPDATA%\OpenTrack\sessions\` (атомарная запись, последние 8 сессий, пустое состояние не затирает сохранённый файл). Баннер «Сохранённая работа» с кнопками «Восстановить», «Скрыть» и «Удалить»; восстановление проверяет исходный слой в AE и при необходимости само переподключает превью.
+- **Горячие клавиши главной панели** (по физическим клавишам, работают при русской раскладке): `Space` — плей/пауза, `←/→` — кадр (`Shift` — 10 кадров), `I`/`O` — начало/конец диапазона, `N` — следующая проблема (`Shift+N` — предыдущая), `A` — добавить точку, `E` — «Точная правка», `Esc` — выйти из режима правки / пауза. Защищены поля ввода, модальные окна, открытое окно правки и сочетания с `Ctrl`/`Alt`.
+- **Единая лента диагностики** под ползунком кадров: дорожки опор (в цветах объектов), качества (скрытие и скачки совпадают с чипами) и правок (золотой), отметки склеек, playhead, скраббинг кликом/тягой, тултип кадра при наведении и сворачивание с сохранением настройки.
+- **Исправлен прогресс при уточнении кропом:** в событиях `progress` добавлены `phase` (`main` / `crop_refine`) и реальные `processed_work`/`total_work` во втором проходе; заголовки «Отслеживание · проход 1 из 2» и «Уточнение на кропах (проход 2)» больше не затираются, полоса идёт монотонно вперёд (0–50% и 50–100%), вместо «шаг 21 из 100» показывается «Готовность прохода кропами: 21% · текущий кадр …», а ETA оставшегося времени не сбрасывается на переходе между проходами.
+
 ### [1.0.18] — 2027-01-01 (Stable)
 
 Стабильный релиз **1.0.18** в канал **Main** — полный цикл проверки и точечной правки трека, импорт готовых ключей из слоёв After Effects и обновлённый спокойный интерфейс:
@@ -480,6 +489,15 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.19a] — 2027-01-01 (Beta)
+
+Pre-release beta **1.0.19a** on the **Beta** channel (built on top of stable **1.0.18**). The **Main** channel and stable `1.0.18` are unchanged:
+
+- **Session restore:** automatic atomic saving of groups, points, track results, manual edits, smoothing, I/O range, direction, line visibility and zoom/pan to `%LOCALAPPDATA%\OpenTrack\sessions\` (last 8 sessions kept, empty state never overwrites a saved session). Banner with Restore / Dismiss / Delete; revalidates the source layer in AE and reloads preview if needed.
+- **Main panel hotkeys** (physical-key based, layout-independent): `Space` play/pause, `Left/Right` frame (`Shift` = 10), `I/O` range in/out, `N` next problem (`Shift+N` previous), `A` add point, `E` Refine Track, `Esc` exit edit mode / pause. Ignored in text fields, open modals, Refine Track window and with `Ctrl`/`Alt`.
+- **Unified diagnostic timeline** below the frame slider: anchor lane (object colors), quality lane (occlusion & jumps matching the chips) and edits lane (gold), scene cut ticks, playhead, click/drag scrubbing, hover tooltip and persisted collapse toggle.
+- **Two-pass progress fix:** `progress` events now carry `phase` (`main` / `crop_refine`) and real work counts in pass 2; separate pass 1 / pass 2 titles stay visible, progress bar advances monotonically (0–50% / 50–100%), confusing "step 21 of 100" replaced by crop-pass percentage + current frame, and ETA no longer resets between passes.
 
 ### [1.0.18] — 2027-01-01 (Stable)
 

@@ -39,7 +39,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-VERSION = "1.0.18"
+VERSION = "1.0.19a"
 LANGUAGE = "ru"
 MESSAGES = {
     "ru": {
@@ -763,7 +763,7 @@ def crop_refine_tracks(
                     pct = min(99, int(round(processed_work * 100.0 / max(1, total_work))))
                     if pct != last_pct and pct % 3 == 0:
                         last_pct = pct
-                        emit("progress", current=pct, total=100, frame=int(f), direction="forward" if not reverse else "backward", percent=pct)
+                        emit("progress", current=processed_work, total=max(1, total_work), frame=int(f), direction="forward" if not reverse else "backward", percent=pct, phase="crop_refine")
 
                 for ci, pi in enumerate(cluster):
                     for k in range(K):
@@ -1029,6 +1029,7 @@ def run(args: argparse.Namespace) -> dict:
                         frame=frame_index,
                         direction=direction_name,
                         percent=round(processed * 100 / total_steps, 1),
+                        phase="main",
                     )
 
             smoothed_positions = smooth_startup_positions(visit_positions, fade_frames)
@@ -1077,7 +1078,7 @@ def run(args: argparse.Namespace) -> dict:
         )
         track_array[anchor_index] = points
         crop_done = True
-        emit("progress", current=100, total=100, frame=args.start_frame, direction="forward", percent=100.0)
+        emit("progress", current=100, total=100, frame=args.start_frame, direction="forward", percent=100.0, phase="crop_refine")
 
     drift_flags = None
     if drift_cfg is not None and sharp_by_frame:

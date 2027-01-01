@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.18";
+  var CURRENT_VERSION = "1.0.19a";
   var UPDATE_REPO = "llriglana420/Open_tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -37,6 +37,14 @@
     patchDiffGain: 3,
     patchDiffMeanPercent: null,
     patchLargeOpen: false,
+    diagTimelineCollapsed: (function () { try { return localStorage.getItem("aipt.diagTimelineCollapsed") === "1"; } catch (e) { return false; } })(),
+    diagTimelineDragging: false,
+    sessionSaveTimer: null,
+    sessionDirty: false,
+    lastSessionCoreJson: "",
+    sessionCandidate: null,
+    sessionBannerDismissed: false,
+    sessionRestoring: false,
     importTrackBusy: false,
     refineApplyBusy: false,
     refineApplyFeedback: null,
@@ -201,6 +209,8 @@
     renderCreditsList();
     if (typeof updatePatchControls === "function") updatePatchControls();
     if (typeof syncRefineApplyFeedback === "function") syncRefineApplyFeedback();
+    if (typeof renderSessionBanner === "function") renderSessionBanner();
+    if (typeof drawDiagnosticTimeline === "function") drawDiagnosticTimeline();
   }
 
   function setFootageLoading(stage, detail) {
@@ -1304,6 +1314,7 @@
     state.groups.forEach(function (group) { group.pathVisible = !!visible; });
     syncOverlayPathControls();
     drawOverlay();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
   }
 
   function setGroupTrajectoryLineVisible(groupId, visible) {
@@ -1312,12 +1323,15 @@
     group.pathVisible = !!visible;
     syncOverlayPathControls();
     drawOverlay();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
   }
 
   function updatePointDisplay() {
     renderPointList();
     renderOverlayObjectPathToggles();
     if (typeof updatePatchControls === "function") updatePatchControls();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+    if (typeof drawDiagnosticTimeline === "function") drawDiagnosticTimeline();
   }
 
   function syncCardSelectionClasses() {
@@ -1429,7 +1443,10 @@
   }
 
   function updateDiagnosticsUI() {
-    if (!elements.problemSummary || !state.context) return;
+    if (!elements.problemSummary || !state.context) {
+      if (typeof clearDiagnosticTimeline === "function") clearDiagnosticTimeline();
+      return;
+    }
     var problems = window.AIPT_Multi.collectProblems(state.points, state.groups, state.context.sourceWidth, state.context.sourceHeight);
     var totalCount = problems.problemCount || problems.manualCount || 0;
     elements.problemSummary.textContent = totalCount ? t("problemSummaryTotal", {count: totalCount}) : t("noProblems");
@@ -1446,6 +1463,7 @@
     });
     elements.previousProblemButton.disabled = !problems.frames.length || !!state.process;
     elements.nextProblemButton.disabled = !problems.frames.length || !!state.process;
+    if (typeof drawDiagnosticTimeline === "function") drawDiagnosticTimeline(problems);
   }
 
   function jumpToProblemKind(kind) {
@@ -1588,6 +1606,8 @@
     var updateRetryButton = byId("updateRetryButton");
     if (updateRetryButton) updateRetryButton.disabled = elements.updateButton.disabled;
     if (typeof updateRefineApplyButtons === "function") updateRefineApplyButtons();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+    if (state.sessionCandidate && typeof renderSessionBanner === "function") renderSessionBanner();
     if (elements.gearUpdateDot) elements.gearUpdateDot.hidden = !(state.updatePhase === "available" || state.updatePhase === "installed");
     if (elements.settingsGearButton) elements.settingsGearButton.classList.toggle("has-update", state.updatePhase === "available" || state.updatePhase === "installed");
     var updateLabel;
@@ -3708,6 +3728,7 @@
       prepareSourcePreview(context);
       updateButtons();
       updateTimeUI();
+      if (typeof renderSessionBanner === "function") renderSessionBanner();
     }).catch(function (error) {
       cancelPreview();
       state.context = null;
@@ -4287,6 +4308,29 @@
     return args;
   }
 
+  function buildTrackingProgressState(event, info) {
+    var phase = (event.phase === "crop_refine" || info.phase === "crop_refine") ? "crop_refine" : "main";
+    var cropOn = !!info.cropRefineEnabled;
+    var pFrac = Math.max(0, Math.min(1, (Number(event.percent) || 0) / 100));
+    var passFrac = cropOn ? (phase === "crop_refine" ? 0.5 + 0.5 * pFrac : 0.5 * pFrac) : pFrac;
+    var overall = ((Number(info.batchIndex) || 0) + passFrac) / Math.max(1, Number(info.batchCount) || 1) * 100;
+    var batchEst = Math.max(1, Number(info.batchEst) || 1);
+    var doneEst = (Number(info.completedEstimatedFrames) || 0) + batchEst * (cropOn ? (phase === "crop_refine" ? 1 + pFrac : pFrac) : pFrac);
+    var totalWork = Number(info.totalWorkFrames) || Number(info.totalEstimatedFrames) || 1;
+    var fraction = totalWork > 0 ? doneEst / totalWork : overall / 100;
+    var isCrop = phase === "crop_refine";
+    var title = info.partialMode ? t("overlayPartialTitle") : (isCrop ? t("overlayCropTitle") : (cropOn ? t("overlayPass1Title") : t("overlayTrackingTitle")));
+    var detail = isCrop ?
+      t("overlayCropProgressDetail", {percent: Math.round(pFrac * 100), frame: event.frame}) :
+      t("overlayFrameDetail", {frame: event.frame, current: event.current, total: event.total});
+    var msgKey = isCrop ? "progressCrop" : "progress";
+    var msgParams = isCrop ? {percent: Math.round(pFrac * 100)} : {
+      direction: t(event.direction === "backward" ? "directionBackward" : "directionForward"),
+      frame: event.frame, current: event.current, total: event.total
+    };
+    return {phase: phase, overall: overall, fraction: fraction, title: title, detail: detail, msgKey: msgKey, msgParams: msgParams};
+  }
+
   function estimateBatchFrames(batch) {
     var start = Number(batch.trimStart !== undefined ? batch.trimStart : minFrame()) || 0;
     var end = Number(batch.trimEnd !== undefined ? batch.trimEnd : maxFrame() + 1) || (start + 1);
@@ -4641,8 +4685,10 @@
               var span = 1 / Math.max(1, intervals.length);
               var pct = (basePct + span * (Number(event.percent) || 0) / 100) * 100;
               setProgress(pct, true, false, "", {
-                title: t("overlaySceneTrackTitle"),
-                detail: t("overlayFrameDetail", {frame: event.frame, current: event.current, total: event.total}),
+                title: event.phase === "crop_refine" ? t("overlayCropTitle") : t("overlaySceneTrackTitle"),
+                detail: event.phase === "crop_refine" ?
+                  t("overlayCropProgressDetail", {percent: Math.round(Number(event.percent) || 0), frame: event.frame}) :
+                  t("overlayFrameDetail", {frame: event.frame, current: event.current, total: event.total}),
                 cancelLabel: t("cancelTracking")
               });
             }
@@ -5031,6 +5077,8 @@
     var objectCount = Object.keys(uniqueGroups).length;
     var completedPoints = 0;
     var totalEstimatedFrames = batches.reduce(function (sum, item) { return sum + estimateBatchFrames(item); }, 0);
+    var cropRefineEnabled = !!(elements.cropRefineCheckbox && elements.cropRefineCheckbox.checked);
+    var totalWorkFrames = totalEstimatedFrames * (cropRefineEnabled ? 2 : 1);
     var completedEstimatedFrames = 0;
     var etaTracker = window.AIPT_Multi && window.AIPT_Multi.createEtaTracker ? window.AIPT_Multi.createEtaTracker() : null;
 
@@ -5064,6 +5112,7 @@
       else setMessage("trackingGroup", "", {current: batchIndex + 1, total: batches.length, count: batch.points.length});
 
       var child;
+      var batchPhase = "main";
       try {
         child = api.spawn(pythonPath, args, {
           cwd: api.path.dirname(scriptPath),
@@ -5105,10 +5154,13 @@
             setProgress(0, true, true, "", {title: t("overlayInitTitle"), detail: event.message || "", cancelLabel: t("cancelTracking")});
             setMessage("videoPrepared");
           } else if (event.type === "stage") {
+            if (event.stage === "crop_refine") batchPhase = "crop_refine";
             if (event.stage === "downloading_checkpoint") {
               setProgress(0, true, true, "", {title: t("overlayCheckpointTitle"), detail: event.message || "", cancelLabel: t("cancelTracking")});
             } else {
-              setProgress((batchIndex / batches.length) * 100, true, event.stage === "initializing", "", {
+              var stageBarPct = event.stage === "crop_refine" && cropRefineEnabled ?
+                ((batchIndex + 0.5) / batches.length) * 100 : ((batchIndex / batches.length) * 100);
+              setProgress(stageBarPct, true, event.stage === "initializing", "", {
                 title: event.stage === "initializing" ? t("overlayInitTitle") : (event.stage === "crop_refine" ? t("overlayCropTitle") : t("overlayTrackingTitle")),
                 detail: event.message || "",
                 cancelLabel: t("cancelTracking")
@@ -5116,21 +5168,23 @@
             }
             setRawMessage(event.message);
           } else if (event.type === "progress") {
-            var overall = ((batchIndex + (Number(event.percent) || 0) / 100) / batches.length) * 100;
             var batchEst = estimateBatchFrames(batch);
-            var doneEst = completedEstimatedFrames + Math.min(batchEst, Number(event.current) || 0);
-            var fraction = totalEstimatedFrames > 0 ? doneEst / totalEstimatedFrames : overall / 100;
+            var view = buildTrackingProgressState(event, {
+              batchIndex: batchIndex, batchCount: batches.length, batchEst: batchEst,
+              completedEstimatedFrames: completedEstimatedFrames, totalWorkFrames: totalWorkFrames,
+              totalEstimatedFrames: totalEstimatedFrames, cropRefineEnabled: cropRefineEnabled,
+              phase: batchPhase, partialMode: partialMode
+            });
+            batchPhase = view.phase;
+            var fraction = view.fraction;
             var etaSec = window.AIPT_Multi && window.AIPT_Multi.updateEtaTracker ? window.AIPT_Multi.updateEtaTracker(etaTracker, fraction, Date.now()) : null;
             var etaText = fraction > 0.002 ? (etaSec === null ? t("etaEstimating") : t("etaRemaining", {time: formatEtaTime(etaSec)})) : "";
-            setProgress(overall, true, false, etaText, {
-              title: partialMode ? t("overlayPartialTitle") : t("overlayTrackingTitle"),
-              detail: t("overlayFrameDetail", {frame: event.frame, current: event.current, total: event.total}),
+            setProgress(view.overall, true, false, etaText, {
+              title: view.title,
+              detail: view.detail,
               cancelLabel: t("cancelTracking")
             });
-            setMessage("progress", "", {
-              direction: t(event.direction === "backward" ? "directionBackward" : "directionForward"),
-              frame: event.frame, current: event.current, total: event.total
-            });
+            setMessage(view.msgKey, "", view.msgParams);
           } else if (event.type === "log") {
             setRawMessage(event.message);
           } else if (event.type === "error") {
@@ -5244,6 +5298,7 @@
         aeTempDir = rendered.dir || api.path.dirname(rendered.manifestPath);
         batches.forEach(function (item) { item.imageManifest = rendered.manifestPath; });
         totalEstimatedFrames = batches.reduce(function (sum, item) { return sum + estimateBatchFrames(item); }, 0);
+        totalWorkFrames = totalEstimatedFrames * (cropRefineEnabled ? 2 : 1);
         setProgress(0, true, true, "");
         runBatch(0);
       }).catch(function (error) {
@@ -6242,6 +6297,599 @@
     }
   }
 
+  /* Session persistence, main panel hotkeys and unified diagnostic timeline */
+
+  function sessionLocalDir(api) {
+    var env = (api.process && api.process.env) || {};
+    var base = env.LOCALAPPDATA || (env.USERPROFILE ? api.path.join(env.USERPROFILE, "AppData", "Local") : "") || api.os.tmpdir();
+    return api.path.join(base, "OpenTrack", "sessions");
+  }
+
+  function sessionHashString(text) {
+    var s = String(text || ""), h1 = 2166136261, h2 = 2246822519;
+    for (var i = 0; i < s.length; i++) {
+      var c = s.charCodeAt(i);
+      h1 = Math.imul ? Math.imul(h1 ^ c, 16777619) : ((h1 ^ c) * 16777619);
+      h2 = Math.imul ? Math.imul(h2 ^ c, 3266489917) : ((h2 ^ c) * 3266489917);
+    }
+    return (h1 >>> 0).toString(16) + (h2 >>> 0).toString(16);
+  }
+
+  function sessionFilePathForContext(api, context) {
+    var key = [context.compId || context.compName || "", context.layerId || context.layerIndex || "", context.sourcePath || ""].join("|");
+    return api.path.join(sessionLocalDir(api), "session_" + sessionHashString(key) + ".json");
+  }
+
+  function countSessionManualEdits(groups, points) {
+    var frames = {};
+    (groups || []).forEach(function (g) {
+      var mp = g.manualPositions || {};
+      for (var k in mp) { if (Object.prototype.hasOwnProperty.call(mp, k) && mp[k]) frames[g.id + ":" + k] = true; }
+    });
+    (points || []).forEach(function (p) {
+      var mf = p.manualFrames || {};
+      for (var k2 in mf) { if (Object.prototype.hasOwnProperty.call(mf, k2) && mf[k2]) frames[p.groupId + ":" + k2] = true; }
+    });
+    return Object.keys(frames).length;
+  }
+
+  function sanitizeGroupForSession(group) {
+    var copy = {};
+    for (var key in group) {
+      if (!Object.prototype.hasOwnProperty.call(group, key)) continue;
+      if (key === "smoothHistory" || key === "partialBackup" || key === "diagnostics") continue;
+      copy[key] = group[key];
+    }
+    return JSON.parse(JSON.stringify(copy));
+  }
+
+  function sanitizePointForSession(point) {
+    var copy = {};
+    for (var key in point) {
+      if (!Object.prototype.hasOwnProperty.call(point, key)) continue;
+      if (key === "partialBackup" || key === "partialTrack") continue;
+      copy[key] = point[key];
+    }
+    return JSON.parse(JSON.stringify(copy));
+  }
+
+  function buildSessionPayload() {
+    return {
+      format: 1,
+      appVersion: CURRENT_VERSION,
+      savedAt: Date.now(),
+      context: JSON.parse(JSON.stringify(state.context)),
+      groups: state.groups.map(sanitizeGroupForSession),
+      points: state.points.map(sanitizePointForSession),
+      customTrimIn: typeof state.customTrimIn === "number" ? state.customTrimIn : null,
+      customTrimOut: typeof state.customTrimOut === "number" ? state.customTrimOut : null,
+      direction: state.direction || "forward",
+      currentFrame: state.currentFrame,
+      activeGroupId: state.activeGroupId,
+      groupSelection: (state.groupSelection || []).slice(),
+      zoom: Number(state.zoom) || 1,
+      panX: Number(state.panX) || 0,
+      panY: Number(state.panY) || 0,
+      manualEditCount: countSessionManualEdits(state.groups, state.points)
+    };
+  }
+
+  function pruneOldSessionFiles(api, dir, keepPath) {
+    try {
+      var names = api.fs.readdirSync(dir).filter(function (n) { return /\.json$/.test(n); });
+      var items = names.map(function (n) {
+        var full = api.path.join(dir, n);
+        var mtime = 0;
+        try { mtime = api.fs.statSync(full).mtimeMs || 0; } catch (e) {}
+        return {path: full, mtime: mtime};
+      }).sort(function (a, b) { return b.mtime - a.mtime; });
+      for (var i = 8; i < items.length; i++) {
+        if (items[i].path !== keepPath) { try { api.fs.unlinkSync(items[i].path); } catch (e2) {} }
+      }
+    } catch (error) {}
+  }
+
+  function saveSessionNow() {
+    if (!state.context || state.restoringSession || state.process || state.updateProcess) return false;
+    if (!state.groups.length && !state.points.length) return false;
+    var api = getNode();
+    if (!api || !api.fs || !api.path || !api.os) return false;
+    try {
+      var payload = buildSessionPayload();
+      var fullJson = JSON.stringify(payload);
+      if (fullJson.length > 30 * 1024 * 1024) return false;
+      var coreObj = {};
+      for (var k in payload) if (Object.prototype.hasOwnProperty.call(payload, k) && k !== "savedAt") coreObj[k] = payload[k];
+      var coreJson = JSON.stringify(coreObj);
+      var dir = sessionLocalDir(api);
+      var finalPath = sessionFilePathForContext(api, state.context);
+      if (state.lastSessionCoreJson !== coreJson || !api.fs.existsSync(finalPath)) {
+        api.fs.mkdirSync(dir, {recursive: true});
+        var tmpPath = finalPath + ".tmp";
+        api.fs.writeFileSync(tmpPath, fullJson, "utf8");
+        try { api.fs.renameSync(tmpPath, finalPath); }
+        catch (renameErr) {
+          api.fs.copyFileSync(tmpPath, finalPath);
+          try { api.fs.unlinkSync(tmpPath); } catch (uErr) {}
+        }
+        state.lastSessionCoreJson = coreJson;
+        pruneOldSessionFiles(api, dir, finalPath);
+      }
+      state.sessionDirty = false;
+      return true;
+    } catch (error) { return false; }
+  }
+
+  function scheduleSessionSave() {
+    if (state.restoringSession || state.updateProcess || state.sceneSessionActive) return;
+    state.sessionDirty = true;
+    if (state.sessionSaveTimer) clearTimeout(state.sessionSaveTimer);
+    state.sessionSaveTimer = setTimeout(function () {
+      state.sessionSaveTimer = null;
+      if (state.process || state.updateProcess) { scheduleSessionSave(); return; }
+      saveSessionNow();
+    }, 1200);
+  }
+
+  function listSessionCandidates(api) {
+    var out = [];
+    try {
+      var dir = sessionLocalDir(api);
+      if (!api.fs.existsSync(dir)) return out;
+      var names = api.fs.readdirSync(dir).filter(function (n) { return /\.json$/.test(n); });
+      for (var i = 0; i < names.length; i++) {
+        var full = api.path.join(dir, names[i]);
+        try {
+          var data = JSON.parse(api.fs.readFileSync(full, "utf8"));
+          if (!data || data.format !== 1 || !data.context || !data.context.sourcePath || !Array.isArray(data.groups) || !data.groups.length) continue;
+          out.push({data: data, path: full});
+        } catch (parseErr) {}
+      }
+      out.sort(function (a, b) { return (b.data.savedAt || 0) - (a.data.savedAt || 0); });
+    } catch (error) {}
+    return out;
+  }
+
+  function sessionMatchesCurrentContext(s, ctx) {
+    if (!s || !s.context || !ctx) return false;
+    var a = String(s.context.sourcePath || "").toLowerCase();
+    var b = String(ctx.sourcePath || "").toLowerCase();
+    if (!a || a !== b) return false;
+    var layerMatch = (s.context.layerId && ctx.layerId) ?
+      Number(s.context.layerId) === Number(ctx.layerId) :
+      Number(s.context.layerIndex || 0) === Number(ctx.layerIndex || -1);
+    var compMatch = !s.context.compId || !ctx.compId || Number(s.context.compId) === Number(ctx.compId);
+    return layerMatch && compMatch;
+  }
+
+  function renderSessionBanner() {
+    if (!elements.sessionBanner) return;
+    var candidate = state.sessionCandidate;
+    var s = candidate && candidate.data;
+    var show = !!(s && !state.sessionBannerDismissed && s.groups && s.groups.length);
+    elements.sessionBanner.hidden = !show;
+    if (!show) return;
+    var timeStr = "";
+    try {
+      timeStr = new Date(s.savedAt || Date.now()).toLocaleString(state.language === "ru" ? "ru-RU" : "en-US", {
+        day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+      });
+    } catch (e) { timeStr = String(s.savedAt || ""); }
+    if (elements.sessionBannerText) {
+      elements.sessionBannerText.textContent = t("sessionBannerSummary", {
+        objects: s.groups.length, points: (s.points || []).length, time: timeStr
+      });
+    }
+    if (elements.sessionBannerSub) {
+      var matches = sessionMatchesCurrentContext(s, state.context);
+      var baseName = String((s.context && s.context.sourcePath) || "").split(/[\\/]/).pop();
+      elements.sessionBannerSub.textContent = matches ? t("sessionBannerSameSource") : t("sessionBannerOtherSource", {source: baseName});
+    }
+    if (elements.sessionRestoreButton) {
+      elements.sessionRestoreButton.disabled = !!(state.process || state.updateProcess || state.restoringSession);
+      elements.sessionRestoreButton.textContent = state.restoringSession ? t("sessionRestoring") : t("sessionRestoreButton");
+    }
+  }
+
+  function maybeOfferSessionRestore() {
+    if (state.sessionCandidate || state.sessionBannerDismissed || state.restoringSession || !isCEP) return;
+    var api = getNode();
+    if (!api) return;
+    var list = listSessionCandidates(api);
+    if (!list.length) return;
+    var chosen = list[0];
+    for (var i = 0; i < list.length; i++) {
+      if (sessionMatchesCurrentContext(list[i].data, state.context)) { chosen = list[i]; break; }
+    }
+    state.sessionCandidate = chosen;
+    renderSessionBanner();
+  }
+
+  function numericIdSuffix(id) {
+    var m = /^[gp](\d+)$/.exec(String(id || ""));
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
+  function restoreSessionFromBanner() {
+    var candidate = state.sessionCandidate;
+    if (!candidate || !candidate.data || state.restoringSession || state.process || state.updateProcess) return;
+    var s = candidate.data;
+    state.restoringSession = true;
+    renderSessionBanner();
+    setMessage("sessionRestoring");
+    var call = "AIPT_revalidateSessionContext(" + JSON.stringify(JSON.stringify(s.context)) + "," + JSON.stringify(state.language) + ");";
+    evalHost(call).then(function (response) {
+      if (!response || !response.ok || !response.context) throw new Error((response && response.error) || t("sessionRestoreNoContext"));
+      cancelPreview();
+      state.context = response.context;
+      state.customTrimIn = typeof s.customTrimIn === "number" ? s.customTrimIn : null;
+      state.customTrimOut = typeof s.customTrimOut === "number" ? s.customTrimOut : null;
+      state.direction = ["forward", "backward", "both"].indexOf(s.direction) !== -1 ? s.direction : "forward";
+      state.groups = JSON.parse(JSON.stringify(s.groups || []));
+      state.points = JSON.parse(JSON.stringify(s.points || []));
+      var maxG = 0, maxP = 0;
+      state.groups.forEach(function (g) {
+        maxG = Math.max(maxG, numericIdSuffix(g.id));
+        if (typeof g.pathVisible !== "boolean") g.pathVisible = true;
+        if (g.enabled === undefined) g.enabled = true;
+        if (!g.manualPositions) g.manualPositions = {};
+      });
+      state.points.forEach(function (p) {
+        maxP = Math.max(maxP, numericIdSuffix(p.id));
+        if (p.enabled === undefined) p.enabled = true;
+        if (!p.manualFrames) p.manualFrames = {};
+      });
+      state.nextGroupId = Math.max(state.nextGroupId || 1, maxG + 1);
+      state.nextPointId = Math.max(state.nextPointId || 1, maxP + 1);
+      var groupIds = state.groups.map(function (g) { return g.id; });
+      state.activeGroupId = groupIds.indexOf(s.activeGroupId) !== -1 ? s.activeGroupId : (groupIds[0] || null);
+      state.groupSelection = Array.isArray(s.groupSelection) && s.groupSelection.length ? s.groupSelection.filter(function (id) { return groupIds.indexOf(id) !== -1; }) : (state.activeGroupId ? [state.activeGroupId] : []);
+      state.adjustPointId = null;
+      state.addTargetGroupId = null;
+      state.scenePause = null;
+      state.sessionPauseReason = null;
+      state.currentFrame = clamp(Math.round(Number(s.currentFrame) || minFrame()), minFrame(), maxFrame());
+      state.previewError = false;
+      resizeVideoStage();
+      resetZoom();
+      state.zoom = clamp(Number(s.zoom) || 1, 0.25, 8);
+      state.panX = Number(s.panX) || 0;
+      state.panY = Number(s.panY) || 0;
+      applyZoom();
+      state.lockView = false;
+      syncLockViewButton();
+
+      state.restoringSession = false;
+      state.sessionCandidate = null;
+      state.sessionBannerDismissed = true;
+      state.lastSessionCoreJson = "";
+      state.sessionDirty = true;
+      renderSessionBanner();
+
+      updateSourceDisplay();
+      if (elements.sourceStatus) elements.sourceStatus.classList.add("is-ready");
+      syncTrackRangeUI();
+      updatePointDisplay();
+      updatePointModeHint();
+      updateButtons();
+      updateTimeUI();
+      drawOverlay();
+      scheduleSessionSave();
+      prepareSourcePreview(state.context);
+      setMessage("sessionRestored", "success", {count: state.groups.length});
+    }).catch(function (error) {
+      state.restoringSession = false;
+      renderSessionBanner();
+      setRawMessage(error.message || String(error), "error");
+      updateButtons();
+    });
+  }
+
+  function deleteSessionCandidate() {
+    var candidate = state.sessionCandidate;
+    var api = getNode();
+    if (candidate && api && api.fs) {
+      try { if (candidate.path && api.fs.existsSync(candidate.path)) api.fs.unlinkSync(candidate.path); } catch (e) {}
+      try {
+        var defaultPath = sessionFilePathForContext(api, candidate.data.context);
+        if (api.fs.existsSync(defaultPath)) api.fs.unlinkSync(defaultPath);
+      } catch (e2) {}
+    }
+    state.sessionCandidate = null;
+    state.lastSessionCoreJson = "";
+    renderSessionBanner();
+    setMessage("sessionDeleted", "");
+  }
+
+  function installSessionPersistence() {
+    var flush = function () {
+      if (state.sessionSaveTimer) { clearTimeout(state.sessionSaveTimer); state.sessionSaveTimer = null; }
+      saveSessionNow();
+    };
+    if (window.addEventListener) {
+      window.addEventListener("beforeunload", flush);
+      window.addEventListener("pagehide", flush);
+    }
+    if (elements.sessionRestoreButton) elements.sessionRestoreButton.addEventListener("click", restoreSessionFromBanner);
+    if (elements.sessionDismissButton) elements.sessionDismissButton.addEventListener("click", function () {
+      state.sessionBannerDismissed = true;
+      renderSessionBanner();
+    });
+    if (elements.sessionDeleteButton) elements.sessionDeleteButton.addEventListener("click", deleteSessionCandidate);
+    renderSessionBanner();
+    setTimeout(maybeOfferSessionRestore, 2600);
+    setTimeout(maybeOfferSessionRestore, 6000);
+  }
+
+  /* Unified diagnostic timeline */
+
+  var diagTimelineCache = {key: "", canvas: null, info: null};
+
+  function updateDiagnosticTimelineCollapseUI() {
+    if (!elements.diagnosticTimeline) return;
+    var collapsed = !!state.diagTimelineCollapsed;
+    elements.diagnosticTimeline.classList.toggle("is-collapsed", collapsed);
+    if (elements.diagnosticTimelineBody) elements.diagnosticTimelineBody.hidden = collapsed;
+    if (elements.diagnosticTimelineToggle) elements.diagnosticTimelineToggle.setAttribute("aria-expanded", collapsed ? "false" : "true");
+    if (!collapsed) drawDiagnosticTimeline();
+  }
+
+  function clearDiagnosticTimeline() {
+    diagTimelineCache.key = "";
+    diagTimelineCache.info = null;
+    if (elements.diagnosticTimelineCanvas && elements.diagnosticTimelineCanvas.getContext) {
+      try {
+        var c = elements.diagnosticTimelineCanvas;
+        c.getContext("2d").clearRect(0, 0, c.width || 320, c.height || 52);
+      } catch (e) {}
+    }
+  }
+
+  function drawDiagnosticTimeline(problems) {
+    var canvas = elements.diagnosticTimelineCanvas;
+    if (!canvas || state.diagTimelineCollapsed) return;
+    if (!state.context || !window.AIPT_Multi || !canvas.getContext) { clearDiagnosticTimeline(); return; }
+    if (!problems) problems = window.AIPT_Multi.collectProblems(state.points, state.groups, state.context.sourceWidth, state.context.sourceHeight);
+    var cssW = canvas.clientWidth || (canvas.parentNode && canvas.parentNode.clientWidth) || 320;
+    var cssH = 52;
+    var dpr = Math.min(2, (typeof window !== "undefined" && window.devicePixelRatio) || 1);
+    var minF = minFrame(), maxF = maxFrame();
+    var span = Math.max(1, maxF - minF + 1);
+
+    var anchorList = [], cutList = [];
+    state.groups.forEach(function (g) {
+      if (!g.enabled) return;
+      pointsForGroup(g.id).forEach(function (p) {
+        if (p.enabled && Number(p.frame) >= minF && Number(p.frame) <= maxF) anchorList.push({frame: Number(p.frame), color: g.color || p.color || "#9699e6"});
+      });
+      (g.sceneCuts || []).forEach(function (cf) { cutList.push(Number(cf)); });
+    });
+
+    function mapHash(map) {
+      var h = 0, c = 0;
+      if (!map) return "0";
+      for (var k in map) if (map[k]) { h = (h * 31 + Number(k)) | 0; c++; }
+      return c + ":" + h;
+    }
+    var sig = [minF, maxF, cssW, dpr, mapHash(problems.occludedMap), mapHash(problems.jumpMap), mapHash(problems.manualMap),
+      anchorList.map(function (a) { return a.frame + ":" + a.color; }).join(","), cutList.join(",")].join("|");
+
+    var pad = 3, innerW = Math.max(1, cssW - pad * 2), slot = innerW / span;
+    var ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    try {
+      if (diagTimelineCache.key !== sig || !diagTimelineCache.canvas) {
+        var off = document.createElement("canvas");
+        off.width = Math.max(1, Math.round(cssW * dpr));
+        off.height = Math.round(cssH * dpr);
+        var octx = off.getContext("2d");
+        octx.scale(dpr, dpr);
+        octx.fillStyle = "#1b1b1f";
+        octx.fillRect(0, 0, cssW, cssH);
+        octx.fillStyle = "#242429";
+        octx.fillRect(pad, 1, innerW, 11);
+        octx.fillRect(pad, 14, innerW, 12);
+        octx.fillRect(pad, 28, innerW, 12);
+        octx.fillRect(pad, 42, innerW, 8);
+
+        function xAt(frame) { return pad + (frame - minF) * slot; }
+        function drawMapBars(map, color, y, h) {
+          if (!map) return;
+          octx.fillStyle = color;
+          for (var k in map) {
+            if (!map[k]) continue;
+            var f = Number(k);
+            if (f < minF || f > maxF) continue;
+            var bx = xAt(f);
+            octx.fillRect(bx, y, Math.max(1, slot + 0.55), h);
+          }
+        }
+        drawMapBars(problems.occludedMap, "#ff5964", 14, 12);
+        drawMapBars(problems.jumpMap, "#ff9f43", 14, 12);
+        drawMapBars(problems.manualMap, "#ffd166", 28, 12);
+
+        for (var a = 0; a < anchorList.length; a++) {
+          var item = anchorList[a];
+          var ax = xAt(item.frame);
+          octx.fillStyle = item.color;
+          octx.fillRect(Math.max(pad, ax - 0.8), 1, Math.max(1.8, slot * 0.6), 11);
+          octx.fillRect(Math.max(pad, ax - 1.5), 0, 3, 3);
+        }
+        for (var ci = 0; ci < cutList.length; ci++) {
+          if (cutList[ci] < minF || cutList[ci] > maxF) continue;
+          octx.fillStyle = "rgba(110, 168, 255, 0.75)";
+          octx.fillRect(xAt(cutList[ci]), 0, 1, cssH - 1);
+        }
+        canvas.width = off.width;
+        canvas.height = off.height;
+        diagTimelineCache.canvas = off;
+        diagTimelineCache.key = sig;
+      }
+      canvas.width = Math.max(1, Math.round(cssW * dpr));
+      canvas.height = Math.round(cssH * dpr);
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.clearRect(0, 0, cssW, cssH);
+      ctx.drawImage(diagTimelineCache.canvas, 0, 0, cssW, cssH);
+      var px = pad + (state.currentFrame - minF + 0.5) * slot;
+      px = clamp(px, pad, cssW - pad);
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(Math.round(px) - 0.75, 0, 1.5, cssH);
+      ctx.fillStyle = "#b9bbf2";
+      ctx.beginPath();
+      ctx.moveTo(px - 4, 0);
+      ctx.lineTo(px + 4, 0);
+      ctx.lineTo(px, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      diagTimelineCache.info = {
+        minF: minF, maxF: maxF, span: span, pad: pad, innerW: innerW, cssW: cssW,
+        occMap: problems.occludedMap || {}, jumpMap: problems.jumpMap || {}, manualMap: problems.manualMap || {},
+        anchors: anchorList
+      };
+    } catch (error) {}
+  }
+
+  function diagTimelineFrameFromEvent(event) {
+    var info = diagTimelineCache.info;
+    if (!info || !elements.diagnosticTimelineCanvas) return null;
+    var rect = elements.diagnosticTimelineCanvas.getBoundingClientRect();
+    if (!rect || !rect.width) return null;
+    var ratio = clamp(((event.clientX - rect.left) - info.pad) / Math.max(1, info.cssW - info.pad * 2), 0, 0.999999);
+    return clamp(info.minF + Math.floor(ratio * info.span), info.minF, info.maxF);
+  }
+
+  function bindDiagnosticTimelineEvents() {
+    var canvas = elements.diagnosticTimelineCanvas;
+    updateDiagnosticTimelineCollapseUI();
+    if (elements.diagnosticTimelineToggle) {
+      elements.diagnosticTimelineToggle.addEventListener("click", function () {
+        state.diagTimelineCollapsed = !state.diagTimelineCollapsed;
+        try { localStorage.setItem("aipt.diagTimelineCollapsed", state.diagTimelineCollapsed ? "1" : "0"); } catch (e) {}
+        updateDiagnosticTimelineCollapseUI();
+      });
+    }
+    if (!canvas) return;
+    var scrubRaf = false, pendingEvent = null;
+    var scrubToEvent = function (event) {
+      if (state.process) return;
+      var frame = diagTimelineFrameFromEvent(event);
+      if (frame !== null) setCurrentFrame(frame, true);
+    };
+    canvas.addEventListener("pointerdown", function (event) {
+      if (!state.context || state.process) return;
+      event.preventDefault();
+      state.diagTimelineDragging = true;
+      try { canvas.setPointerCapture(event.pointerId); } catch (e) {}
+      scrubToEvent(event);
+    });
+    canvas.addEventListener("pointermove", function (event) {
+      var info = diagTimelineCache.info;
+      var frame = diagTimelineFrameFromEvent(event);
+      if (info && frame !== null) {
+        var anchorsAt = 0;
+        info.anchors.forEach(function (a) { if (a.frame === frame) anchorsAt++; });
+        canvas.title = t("diagTimelineTip", {
+          frame: frame, anchors: anchorsAt,
+          occ: info.occMap[frame] ? 1 : 0, jump: info.jumpMap[frame] ? 1 : 0, manual: info.manualMap[frame] ? 1 : 0
+        });
+      }
+      if (!state.diagTimelineDragging) return;
+      pendingEvent = event;
+      if (!scrubRaf) {
+        scrubRaf = true;
+        var run = function () {
+          scrubRaf = false;
+          if (pendingEvent) scrubToEvent(pendingEvent);
+          pendingEvent = null;
+        };
+        if (typeof requestAnimationFrame === "function") requestAnimationFrame(run); else setTimeout(run, 16);
+      }
+    });
+    var endScrub = function (event) {
+      state.diagTimelineDragging = false;
+      try { canvas.releasePointerCapture(event.pointerId); } catch (e) {}
+    };
+    canvas.addEventListener("pointerup", endScrub);
+    canvas.addEventListener("pointercancel", endScrub);
+    canvas.addEventListener("pointerleave", function () {
+      if (!state.diagTimelineDragging) canvas.title = t("diagTimelineToggleTitle");
+    });
+  }
+
+  /* Main panel hotkeys (layout-independent via event.code) */
+
+  function installMainPanelHotkeys() {
+    document.addEventListener("keydown", function (event) {
+      if (state.patchLargeOpen || (document.body && document.body.classList.contains("patch-large-open"))) return;
+      if (document.body && (document.body.classList.contains("settings-open") || document.body.classList.contains("credits-open"))) return;
+      if (document.getElementById && document.getElementById("whatsNewDialog")) return;
+
+      var target = event.target;
+      var tag = target && target.tagName;
+      var inputType = target && target.type ? String(target.type).toLowerCase() : "";
+      var isField = tag === "SELECT" || tag === "TEXTAREA" || (target && target.isContentEditable) || (tag === "INPUT" && inputType !== "range");
+      if (isField) {
+        if (event.key === "Escape" && target && typeof target.blur === "function") target.blur();
+        return;
+      }
+
+      if (event.key === "Escape") {
+        var didSomething = false;
+        if (state.adjustPointId || state.addTargetGroupId) {
+          state.adjustPointId = null;
+          state.addTargetGroupId = null;
+          updatePointDisplay();
+          updateButtons();
+          drawOverlay();
+          didSomething = true;
+        }
+        if (elements.video && !elements.video.paused && typeof elements.video.pause === "function") {
+          elements.video.pause();
+          didSomething = true;
+        }
+        if (didSomething) event.preventDefault();
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey || !state.context || state.process) return;
+
+      var code = event.code || "";
+      if ((code === "Space" || event.key === " ") && !event.repeat) {
+        if (elements.playButton && !elements.playButton.disabled) {
+          event.preventDefault();
+          elements.playButton.click();
+        }
+        return;
+      }
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        if (event.shiftKey || tag !== "INPUT") {
+          event.preventDefault();
+          var step = event.shiftKey ? 10 : 1;
+          setCurrentFrame(state.currentFrame + (event.key === "ArrowLeft" ? -step : step), true);
+        }
+        return;
+      }
+      if (event.repeat) return;
+      if (code === "KeyI" && elements.setRangeInButton && !elements.setRangeInButton.disabled) {
+        event.preventDefault();
+        elements.setRangeInButton.click();
+      } else if (code === "KeyO" && elements.setRangeOutButton && !elements.setRangeOutButton.disabled) {
+        event.preventDefault();
+        elements.setRangeOutButton.click();
+      } else if (code === "KeyN") {
+        var btn = event.shiftKey ? elements.previousProblemButton : elements.nextProblemButton;
+        if (btn && !btn.disabled) { event.preventDefault(); btn.click(); }
+      } else if (code === "KeyA" && elements.addPointModeButton && !elements.addPointModeButton.disabled) {
+        event.preventDefault();
+        elements.addPointModeButton.click();
+      } else if (code === "KeyE" && elements.adjustModeButton && !elements.adjustModeButton.disabled) {
+        event.preventDefault();
+        elements.adjustModeButton.click();
+      }
+    });
+  }
+
   function init() {
     [
       "refreshButton", "updateButton", "sourceStatus", "layerName", "compName", "sourceMeta", "sourceMetaFormat", "sourceMetaRange",
@@ -6268,6 +6916,8 @@
       "overlayOpacitySlider", "overlayOpacityValue", "overlayThicknessSlider", "overlayThicknessValue", "updateBadgeButton",
       "lockViewButton", "patchLargeModal", "patchLargeBody", "patchLargeGroupLabel",
       "patchBackButton", "refineActionsBar", "refineApplyStatus", "refineApplyLayerButton", "refineCreateNullButton",
+      "sessionBanner", "sessionBannerText", "sessionBannerSub", "sessionRestoreButton", "sessionDismissButton", "sessionDeleteButton",
+      "diagnosticTimeline", "diagnosticTimelineToggle", "diagnosticTimelineBody", "diagnosticTimelineCanvas", "diagTimelineCaret",
       "startupOverlay", "startupDetail", "startupStepLayer",
       "startupStepCodec", "startupStepPreview", "startupStepVideo", "startupSkipButton"
     ].forEach(function (id) { elements[id] = byId(id); });
@@ -6293,6 +6943,9 @@
     loadSettings();
     elements.versionLabel.textContent = "v" + CURRENT_VERSION;
     bindEvents();
+    if (typeof installSessionPersistence === "function") installSessionPersistence();
+    if (typeof installMainPanelHotkeys === "function") installMainPanelHotkeys();
+    if (typeof bindDiagnosticTimelineEvents === "function") bindDiagnosticTimelineEvents();
     applyLanguage(state.language);
     setPointPanelTab(localStorage.getItem("aipt.pointPanelTab") === "graph" ? "graph" : "points");
     if (localStorage.getItem(WHATS_NEW_STORAGE_KEY) !== CURRENT_VERSION) {

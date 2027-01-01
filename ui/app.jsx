@@ -655,6 +655,25 @@ function App() {
               <p className="footage-loading-hint" data-i18n="bootLoadingManualHint">Можно выбрать другой слой и нажать «Обновить футаж» — загрузка перезапустится сразу.</p>
             </section>
 
+            <section id="sessionBanner" className="session-banner" hidden aria-live="polite">
+              <div className="session-banner-info">
+                <strong data-i18n="sessionBannerTitle">Сохранённая работа</strong>
+                <span id="sessionBannerText"></span>
+                <span id="sessionBannerSub" className="session-banner-sub"></span>
+              </div>
+              <div className="session-banner-actions">
+                <button id="sessionRestoreButton" className="session-restore-button" type="button"
+                  data-i18n="sessionRestoreButton" data-i18n-title="sessionRestoreTitle"
+                  title="Восстановить объекты, точки и правки из сохранённой сессии">Восстановить</button>
+                <button id="sessionDismissButton" className="session-banner-close-button" type="button"
+                  aria-label="Скрыть" data-i18n-aria="sessionDismissLabel" data-i18n-title="sessionDismissTitle"
+                  title="Скрыть предложение до следующего открытия панели">✕</button>
+                <button id="sessionDeleteButton" className="session-banner-delete-button" type="button"
+                  data-i18n="sessionDeleteButton" data-i18n-title="sessionDeleteTitle"
+                  title="Удалить файл сохранённой сессии с диска">Удалить</button>
+              </div>
+            </section>
+
             <section id="viewerSection" className="viewer-section" aria-label="Preview">
               <div className="viewer-toolbar">
                 <span className="navigation-hint" data-i18n="navigationHint">Колесико — zoom · средняя кнопка — сдвиг · клик — точка</span>
@@ -706,6 +725,24 @@ function App() {
               </div>
               <input id="frameSlider" className="frame-slider" type="range" min="0" max="0" defaultValue="0" step="1" disabled
                 data-i18n-aria="frameTimeline" aria-label="Кадры видео" />
+              <div id="diagnosticTimeline" className="diagnostic-timeline">
+                <div className="diagnostic-timeline-header">
+                  <button id="diagnosticTimelineToggle" className="diag-timeline-toggle" type="button" aria-expanded="true"
+                    data-i18n-title="diagTimelineToggleTitle" title="Свернуть или развернуть ленту диагностики">
+                    <span id="diagTimelineCaret" className="diag-timeline-caret" aria-hidden="true">▾</span>
+                    <span data-i18n="diagTimelineTitle">Диагностика</span>
+                  </button>
+                  <div className="diag-timeline-legend">
+                    <span className="diag-key diag-key-anchor" data-i18n="diagLaneAnchorShort">Опоры</span>
+                    <span className="diag-key diag-key-occluded" data-i18n="diagLaneOccShort">Скрытие</span>
+                    <span className="diag-key diag-key-jump" data-i18n="diagLaneJumpShort">Скачок</span>
+                    <span className="diag-key diag-key-manual" data-i18n="diagLaneManualShort">Правка</span>
+                  </div>
+                </div>
+                <div id="diagnosticTimelineBody" className="diagnostic-timeline-body">
+                  <canvas id="diagnosticTimelineCanvas" className="diagnostic-timeline-canvas" height="52"></canvas>
+                </div>
+              </div>
               <div className="frame-row">
                 <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
               </div>
@@ -913,7 +950,7 @@ function App() {
           <TrackingProgress />
         </section>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.18</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.19a</span></footer>
       </main>
       <WhatsNewDialog />
       <SettingsModal />

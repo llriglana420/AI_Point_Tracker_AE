@@ -267,6 +267,90 @@ function AIPT_clampCompTime(comp, time) {
     return time;
 }
 
+/* Revalidates a saved session context without changing AE selection or composition time. */
+function AIPT_revalidateSessionContext(contextText, language) {
+    AIPT_setLanguage(language);
+    try {
+        var context = AIPT_parse(contextText);
+        var comp = AIPT_resolveContextComp(context);
+        if (!comp) return AIPT_result(false, {error: AIPT_text("compChanged")});
+        var layer = AIPT_findLayerById(comp, context.layerId);
+        if (!layer && context.layerIndex >= 1 && context.layerIndex <= comp.numLayers) {
+            layer = comp.layer(context.layerIndex);
+        }
+        if (!AIPT_isVideoLayer(layer) || layer.source.file.fsName !== context.sourcePath) {
+            return AIPT_result(false, {error: AIPT_text("layerChanged")});
+        }
+        if (layer.timeRemapEnabled) return AIPT_result(false, {error: AIPT_text("timeRemap")});
+        if (layer.stretch <= 0) return AIPT_result(false, {error: AIPT_text("reverseStretch")});
+
+        var source = layer.source;
+        var sourceFPS = 1 / source.frameDuration;
+        var sourceFrameCount = Math.round(source.duration * sourceFPS);
+        var stretch = layer.stretch;
+        var trimSourceIn = Math.max(0, (layer.inPoint - layer.startTime) * stretch / 100);
+        var trimSourceOut = Math.min(source.duration, (layer.outPoint - layer.startTime) * stretch / 100);
+        if (trimSourceOut <= trimSourceIn) return AIPT_result(false, {error: AIPT_text("emptyRange")});
+        var trimInFrame = Math.max(0, Math.ceil(trimSourceIn * sourceFPS - 0.0001));
+        var trimOutFrame = Math.min(
+            sourceFrameCount,
+            Math.max(trimInFrame + 1, Math.ceil(trimSourceOut * sourceFPS - 0.0001))
+        );
+        var compTimeNow = comp.time;
+        var sourceTime = (compTimeNow - layer.startTime) * stretch / 100;
+        sourceTime = Math.max(trimSourceIn, Math.min(trimSourceOut, sourceTime));
+        var currentSourceFrame = Math.max(
+            trimInFrame,
+            Math.min(trimOutFrame - 1, Math.floor(sourceTime * sourceFPS + 0.0001))
+        );
+        var file = source.file;
+        var extension = AIPT_extension(file.fsName);
+        var isSequence = AIPT_isSequenceExtension(extension);
+        var sequence = isSequence ? AIPT_sequenceDescriptor(file.fsName) : null;
+        var directPreview = extension === "mp4" || extension === "m4v";
+        return AIPT_result(true, {context: {
+            ok: true,
+            layerIndex: layer.index,
+            layerId: (typeof layer.id === "number" ? layer.id : 0),
+            layerName: layer.name,
+            compName: comp.name,
+            compId: (typeof comp.id === "number" ? comp.id : 0),
+            compWidth: comp.width,
+            compHeight: comp.height,
+            compDuration: comp.duration,
+            compTime: compTimeNow,
+            sourcePath: file.fsName,
+            sourceMediaPath: sequence ? sequence.firstPath : file.fsName,
+            sourceInputPath: sequence ? sequence.pattern : file.fsName,
+            sourceKind: isSequence ? "sequence" : "movie",
+            sourceSequenceStart: sequence ? sequence.start : 0,
+            sourceColorSpace: extension === "exr" ? "linear" : "srgb",
+            requiresFFmpegPreview: context.requiresFFmpegPreview || !directPreview,
+            sourceExtension: extension,
+            sourceName: source.name,
+            sourceWidth: source.width,
+            sourceHeight: source.height,
+            sourceDuration: source.duration,
+            sourceFrameRate: sourceFPS,
+            sourceFrameCount: sourceFrameCount,
+            sourceTrimInFrame: trimInFrame,
+            sourceTrimOutFrameExclusive: trimOutFrame,
+            sourceTrimInTime: trimSourceIn,
+            sourceTrimOutTime: trimSourceOut,
+            currentSourceTime: sourceTime,
+            currentSourceFrame: currentSourceFrame,
+            layerStartTime: layer.startTime,
+            layerInPoint: layer.inPoint,
+            layerOutPoint: layer.outPoint,
+            layerStretch: layer.stretch,
+            threeDLayer: layer.threeDLayer,
+            pixelAspect: source.pixelAspect
+        }});
+    } catch (error) {
+        return AIPT_result(false, {error: error.toString()});
+    }
+}
+
 function AIPT_sourceTimeToCompTime(comp, layer, sourceTime) {
     var stretch = layer.stretch ? Number(layer.stretch) : 100;
     return AIPT_clampCompTime(comp, layer.startTime + sourceTime * stretch / 100);

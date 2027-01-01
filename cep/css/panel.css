@@ -1430,3 +1430,60 @@ body.patch-large-open #patchLargeModal { display: flex; z-index: 910; }
 .refine-create-null-button:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); }
 .refine-apply-button:disabled, .refine-create-null-button:disabled { opacity: 0.42; cursor: default; }
 .point-mode-actions .mode-button { min-width: 0; padding: 5px 6px; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* Session restore banner */
+.session-banner {
+  display: flex; flex-direction: column; gap: 8px; margin-bottom: 10px;
+  padding: 10px 11px; border: 1px solid rgba(150, 153, 230, 0.45);
+  border-radius: 8px; background: rgba(150, 153, 230, 0.07); color: var(--text);
+}
+.session-banner[hidden] { display: none; }
+.session-banner-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.session-banner-info strong { font-size: 11.5px; color: var(--accent-bright); }
+.session-banner-info span { font-size: 11px; line-height: 1.35; color: var(--text); word-break: break-word; }
+.session-banner-info .session-banner-sub { color: var(--muted); font-size: 10.5px; }
+.session-banner-sub:empty { display: none; }
+.session-banner-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.session-restore-button {
+  min-height: 27px; padding: 4px 12px; border: 1px solid var(--accent); border-radius: 6px;
+  background: var(--accent); color: var(--bg); font-size: 11px; font-weight: 650; cursor: pointer;
+}
+.session-restore-button:hover:not(:disabled) { background: var(--accent-hover); border-color: var(--accent-hover); }
+.session-restore-button:disabled { opacity: 0.45; cursor: default; }
+.session-banner-close-button {
+  margin-left: auto; width: 26px; height: 26px; padding: 0; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--muted); font-size: 11px; cursor: pointer;
+}
+.session-banner-close-button:hover { border-color: var(--line); color: var(--text); }
+.session-banner-delete-button {
+  min-height: 26px; padding: 3px 8px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; color: var(--muted); font-size: 10.5px; cursor: pointer;
+}
+.session-banner-delete-button:hover { color: var(--error); border-color: var(--line); }
+
+/* Unified diagnostic timeline strip */
+.diagnostic-timeline {
+  margin-top: 7px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface);
+  overflow: hidden;
+}
+.diagnostic-timeline-header {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  min-height: 24px; padding: 2px 7px; flex-wrap: wrap;
+}
+.diag-timeline-toggle {
+  display: inline-flex; align-items: center; gap: 5px; padding: 1px 2px; border: 0; background: transparent;
+  color: var(--muted); font-size: 10.5px; cursor: pointer;
+}
+.diag-timeline-toggle:hover { color: var(--text); }
+.diag-timeline-caret { display: inline-block; width: 10px; font-size: 10px; transition: transform 120ms ease; }
+.diagnostic-timeline.is-collapsed .diag-timeline-caret { transform: rotate(-90deg); }
+.diag-timeline-legend { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.diag-key { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 9.5px; white-space: nowrap; }
+.diag-key::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 1px; background: var(--accent); }
+.diag-key-anchor::before { background: #9699e6; }
+.diag-key-occluded::before { background: #ff5964; }
+.diag-key-jump::before { background: #ff9f43; }
+.diag-key-manual::before { background: #ffd166; }
+.diagnostic-timeline-body { padding: 0 4px 4px; }
+.diagnostic-timeline-body[hidden] { display: none; }
+.diagnostic-timeline-canvas { display: block; width: 100%; height: 52px; cursor: crosshair; touch-action: none; }
