@@ -650,25 +650,44 @@ function AIPT_applyManualKeysToSelectedLayer(contextText, payloadText, language)
             throw new Error(AIPT_text("sourceLayerSelected"));
         }
         var positionProp = targetLayer.property("Transform").property("Position");
-        if (!positionProp || typeof positionProp.setValueAtTime !== "function") {
+        var transformGroup = targetLayer.property("Transform");
+        var rotationProp = transformGroup ? transformGroup.property("Rotation") : null;
+        var scaleProp = transformGroup ? transformGroup.property("Scale") : null;
+        var canPos = (payload.channels && payload.channels.position !== undefined) ? !!payload.channels.position : true;
+        var canRot = !!(payload.channels && payload.channels.rotation);
+        var canScale = !!(payload.channels && payload.channels.scale);
+        if (canPos && (!positionProp || typeof positionProp.setValueAtTime !== "function")) {
             throw new Error(AIPT_text("selectTargetLayer"));
         }
         var positions = result.tracks[0].positions;
+        var rotArr = result.rotation || [];
+        var scaleArr = result.scale || [];
         var startFrame = Number(result.start_frame) || 0;
         var fps = result.fps || context.sourceFrameRate;
         var offX = isFinite(Number(payload.offsetX)) ? Number(payload.offsetX) : 0;
         var offY = isFinite(Number(payload.offsetY)) ? Number(payload.offsetY) : 0;
-        var sortedFrames = [];
-        var seen = {};
-        for (var fIndex = 0; fIndex < frames.length; fIndex++) {
-            var absFrame = Math.round(Number(frames[fIndex]));
-            var posIndex = absFrame - startFrame;
-            if (posIndex < 0 || posIndex >= positions.length || !positions[posIndex] || seen[absFrame]) continue;
-            seen[absFrame] = true;
-            sortedFrames.push(absFrame);
+        function sortedValidFrames(list, checkFn) {
+            var out = [];
+            var seen = {};
+            for (var fi = 0; fi < (list || []).length; fi++) {
+                var af = Math.round(Number(list[fi]));
+                var vi = af - startFrame;
+                if (vi < 0 || vi >= positions.length || seen[af]) continue;
+                if (checkFn && !checkFn(vi)) continue;
+                seen[af] = true;
+                out.push(af);
+            }
+            out.sort(function (a, b) { return a - b; });
+            return out;
         }
-        sortedFrames.sort(function (a, b) { return a - b; });
-        if (!sortedFrames.length) throw new Error(AIPT_text("noVisible"));
+        var posFrames = canPos ? sortedValidFrames(payload.frames || [], function (vi) { return !!positions[vi]; }) : [];
+        var rotFrames = canRot ? sortedValidFrames(payload.rotationFrames || [], function (vi) {
+            return vi < rotArr.length && rotArr[vi] !== null && rotArr[vi] !== undefined;
+        }) : [];
+        var scaleFrames = canScale ? sortedValidFrames(payload.scaleFrames || [], function (vi) {
+            return vi < scaleArr.length && !!scaleArr[vi];
+        }) : [];
+        if (!posFrames.length && !rotFrames.length && !scaleFrames.length) throw new Error(AIPT_text("noVisible"));
 
         originalCompTime = comp.time;
         app.beginUndoGroup("OpenTrack: apply refined keys to layer");
@@ -676,35 +695,58 @@ function AIPT_applyManualKeysToSelectedLayer(contextText, payloadText, language)
         var keysAdded = 0;
         var keysUpdated = 0;
         var skippedOutside = 0;
+        var posKeysCount = 0, rotKeysCount = 0, scaleKeysCount = 0;
         var tol = 0.0001;
-        for (var k = 0; k < sortedFrames.length; k++) {
-            var sourceTime = sortedFrames[k] / fps;
-            var rawCompTime = layer.startTime + sourceTime * layer.stretch / 100;
-            if (rawCompTime < layer.inPoint - 0.00001 || rawCompTime > layer.outPoint + 0.00001 ||
-                    rawCompTime < -0.00001 || rawCompTime > comp.duration + 0.00001) {
-                skippedOutside++;
-                continue;
+        var tasks = [];
+        if (posFrames.length) tasks.push({prop: positionProp, kind: "pos", frames: posFrames});
+        if (rotFrames.length && rotationProp && typeof rotationProp.setValueAtTime === "function") tasks.push({prop: rotationProp, kind: "rot", frames: rotFrames});
+        if (scaleFrames.length && scaleProp && typeof scaleProp.setValueAtTime === "function") tasks.push({prop: scaleProp, kind: "scale", frames: scaleFrames});
+
+        for (var tIdx = 0; tIdx < tasks.length; tIdx++) {
+            var task = tasks[tIdx];
+            var prop = task.prop;
+            for (var k = 0; k < task.frames.length; k++) {
+                var absF = task.frames[k];
+                var sourceTime = absF / fps;
+                var rawCompTime = layer.startTime + sourceTime * layer.stretch / 100;
+                if (rawCompTime < layer.inPoint - 0.00001 || rawCompTime > layer.outPoint + 0.00001 ||
+                        rawCompTime < -0.00001 || rawCompTime > comp.duration + 0.00001) {
+                    skippedOutside++;
+                    continue;
+                }
+                var compTime = AIPT_sourceTimeToCompTime(comp, layer, sourceTime);
+                var valIdx = absF - startFrame;
+                var value = null;
+                if (task.kind === "pos") {
+                    var srcPos = positions[valIdx];
+                    var point = AIPT_sourceToComp(comp, layer, srcPos[0], srcPos[1], compTime);
+                    value = [point[0] + offX, point[1] + offY];
+                    var curPos = prop.valueAtTime(compTime, true);
+                    if (curPos && curPos.length === 3) value.push(curPos[2]);
+                } else if (task.kind === "rot") {
+                    value = Number(rotArr[valIdx]);
+                } else {
+                    var srcScale = scaleArr[valIdx];
+                    value = [Number(srcScale[0]), Number(srcScale[1])];
+                    var curScale = prop.valueAtTime(compTime, true);
+                    if (curScale && curScale.length === 3) value.push(Number(curScale[2]));
+                }
+                var nearest = prop.numKeys > 0 ? prop.nearestKeyIndex(compTime) : 0;
+                var existed = nearest > 0 && Math.abs(prop.keyTime(nearest) - compTime) < tol;
+                prop.setValueAtTime(compTime, value);
+                var writtenIndex = prop.nearestKeyIndex(compTime);
+                if (writtenIndex >= 1 && prop.numKeys >= 1 &&
+                        Math.abs(prop.keyTime(writtenIndex) - compTime) < tol) {
+                    prop.setInterpolationTypeAtKey(
+                        writtenIndex, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR
+                    );
+                }
+                if (existed) keysUpdated++;
+                else keysAdded++;
+                if (task.kind === "pos") posKeysCount++;
+                else if (task.kind === "rot") rotKeysCount++;
+                else scaleKeysCount++;
             }
-            var compTime = AIPT_sourceTimeToCompTime(comp, layer, sourceTime);
-            var srcPos = positions[sortedFrames[k] - startFrame];
-            var point = AIPT_sourceToComp(comp, layer, srcPos[0], srcPos[1], compTime);
-            var value = [point[0] + offX, point[1] + offY];
-            var curValue = positionProp.valueAtTime(compTime, true);
-            if (curValue && curValue.length === 3) {
-                value.push(curValue[2]);
-            }
-            var nearest = positionProp.numKeys > 0 ? positionProp.nearestKeyIndex(compTime) : 0;
-            var existed = nearest > 0 && Math.abs(positionProp.keyTime(nearest) - compTime) < tol;
-            positionProp.setValueAtTime(compTime, value);
-            var writtenIndex = positionProp.nearestKeyIndex(compTime);
-            if (writtenIndex >= 1 && positionProp.numKeys >= 1 &&
-                    Math.abs(positionProp.keyTime(writtenIndex) - compTime) < tol) {
-                positionProp.setInterpolationTypeAtKey(
-                    writtenIndex, KeyframeInterpolationType.LINEAR, KeyframeInterpolationType.LINEAR
-                );
-            }
-            if (existed) keysUpdated++;
-            else keysAdded++;
         }
         comp.time = originalCompTime;
         app.endUndoGroup();
@@ -715,6 +757,9 @@ function AIPT_applyManualKeysToSelectedLayer(contextText, payloadText, language)
             keysWritten: keysAdded + keysUpdated,
             keysAdded: keysAdded,
             keysUpdated: keysUpdated,
+            positionKeys: posKeysCount,
+            rotationKeys: rotKeysCount,
+            scaleKeys: scaleKeysCount,
             skippedOutside: skippedOutside
         });
     } catch (error) {

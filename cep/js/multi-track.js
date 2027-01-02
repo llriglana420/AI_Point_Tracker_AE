@@ -104,19 +104,61 @@
     if (!result || !result.tracks || !result.tracks[0]) return result;
     var track = result.tracks[0];
     var start = Number(result.start_frame) || 0;
+    var len = track.positions.length;
     var groupManual = group.manualPositions || {};
+    var manualRot = group.manualRotations || {};
+    var manualScale = group.manualScales || {};
     var manualArr = track.manual ? track.manual.slice() : track.positions.map(function () { return false; });
     var driftArr = track.drift ? track.drift.slice() : null;
-    for (var manualKey in groupManual) {
+    var mOff, manualKey;
+    for (manualKey in groupManual) {
       if (!Object.prototype.hasOwnProperty.call(groupManual, manualKey) || !groupManual[manualKey]) continue;
-      var mOff = Math.round(Number(manualKey)) - start;
-      if (mOff >= 0 && mOff < track.positions.length) {
+      mOff = Math.round(Number(manualKey)) - start;
+      if (mOff >= 0 && mOff < len) {
         track.positions[mOff] = [Number(groupManual[manualKey][0]), Number(groupManual[manualKey][1])];
         track.occluded[mOff] = false;
         manualArr[mOff] = true;
         if (driftArr) driftArr[mOff] = false;
       }
     }
+    /* Manual Rotation / Scale corrections sit on top of model / twoPoint / smoothed channels.
+       If the group has no computed R/S channel, a sparse array (null on non-manual frames)
+       keeps keys ONLY on manually corrected frames for Null export and Apply to layer. */
+    var rotArr = null, scaleArr = null, hasRot = false, hasScale = false;
+    for (manualKey in manualRot) {
+      if (!Object.prototype.hasOwnProperty.call(manualRot, manualKey)) continue;
+      mOff = Math.round(Number(manualKey)) - start;
+      if (mOff >= 0 && mOff < len && manualRot[manualKey] !== null && isFinite(Number(manualRot[manualKey]))) {
+        if (!rotArr) {
+          rotArr = new Array(len);
+          for (var r0 = 0; r0 < len; r0++) rotArr[r0] = (result.rotation && result.rotation[r0] !== undefined) ? result.rotation[r0] : null;
+        }
+        hasRot = true;
+        rotArr[mOff] = Math.round(Number(manualRot[manualKey]) * 100) / 100;
+        manualArr[mOff] = true;
+      }
+    }
+    for (manualKey in manualScale) {
+      if (!Object.prototype.hasOwnProperty.call(manualScale, manualKey) || !manualScale[manualKey]) continue;
+      mOff = Math.round(Number(manualKey)) - start;
+      var msVal = manualScale[manualKey];
+      if (mOff >= 0 && mOff < len) {
+        var sx, sy;
+        if (typeof msVal === "number") { sx = sy = Number(msVal); }
+        else if (msVal.length >= 2) { sx = Number(msVal[0]); sy = Number(msVal[1]); }
+        else continue;
+        if (!isFinite(sx) || !isFinite(sy)) continue;
+        if (!scaleArr) {
+          scaleArr = new Array(len);
+          for (var s0 = 0; s0 < len; s0++) scaleArr[s0] = (result.scale && result.scale[s0]) ? [Number(result.scale[s0][0]), Number(result.scale[s0][1])] : null;
+        }
+        hasScale = true;
+        scaleArr[mOff] = [Math.round(sx * 10) / 10, Math.round(sy * 10) / 10];
+        manualArr[mOff] = true;
+      }
+    }
+    if (hasRot) result.rotation = rotArr;
+    if (hasScale) result.scale = scaleArr;
     track.manual = manualArr;
     if (driftArr) track.drift = driftArr;
     return result;
@@ -211,9 +253,34 @@
     for (var key in members[0].result) {
       if (Object.prototype.hasOwnProperty.call(members[0].result, key)) result[key] = members[0].result[key];
     }
+    /* Guided reanchor (Track Center Append analog): a chain anchor with reanchorOffset=true
+       continues the path with its local motion, offsetting the whole segment so there is no
+       position jump at handoff from the previous segment. */
+    var reanchorInfo = [];
+    for (var ai = 1; ai < anchors.length; ai++) {
+      var anch = anchors[ai];
+      if (!anch.reanchorOffset) continue;
+      var faOff = anch.frame - start;
+      if (faOff < 1 || faOff >= length) continue;
+      var prev1 = positions[faOff - 1];
+      var prev0 = faOff >= 2 ? positions[faOff - 2] : prev1;
+      var rawStart = positions[faOff];
+      if (!prev1 || !prev0 || !rawStart) continue;
+      var vx = prev1[0] - prev0[0], vy = prev1[1] - prev0[1];
+      var targetX = prev1[0] + vx, targetY = prev1[1] + vy;
+      var dx = Math.round((targetX - rawStart[0]) * 100) / 100;
+      var dy = Math.round((targetY - rawStart[1]) * 100) / 100;
+      var segEndFrame = (ai + 1 < anchors.length) ? anchors[ai + 1].frame : end;
+      var endOff = Math.min(length, segEndFrame - start);
+      for (var so = faOff; so < endOff; so++) {
+        if (positions[so]) positions[so] = [Math.round((positions[so][0] + dx) * 100) / 100, Math.round((positions[so][1] + dy) * 100) / 100];
+      }
+      reanchorInfo.push({pointId: anch.id, frame: anch.frame, dx: dx, dy: dy});
+    }
     result.start_frame = start;
     result.frame_count = length;
     result.tracks = [{point: 0, positions: positions, occluded: occluded, manual: manual, drift: drift}];
+    if (reanchorInfo.length) result.reanchorOffsets = reanchorInfo;
     return applyGroupManualOverrides(group, result);
   }
 
@@ -439,6 +506,8 @@
       }
     }
     addKeys(group.manualPositions);
+    addKeys(group.manualRotations);
+    addKeys(group.manualScales);
     enabledMembers(group, allPoints).forEach(function (p) { addKeys(p.manualFrames); });
     var ct = group.customTrack && group.customTrack.tracks && group.customTrack.tracks[0];
     if (ct && ct.manual) {
@@ -884,9 +953,14 @@
     var clean = {};
     for (var k in group) if (Object.prototype.hasOwnProperty.call(group, k)) clean[k] = group[k];
     clean.manualPositions = {};
+    clean.manualRotations = {};
+    clean.manualScales = {};
     clean.smoothedResult = null;
     clean.trackOffset = null;
-    return buildBaseGroupResult(clean, allPoints);
+    var cleanPoints = (allPoints || []).map(function (p) {
+      return (p && p.reanchorOffset) ? Object.assign({}, p, {reanchorOffset: false}) : p;
+    });
+    return buildBaseGroupResult(clean, cleanPoints);
   }
 
   function buildGroupResult(group, allPoints) {
@@ -929,7 +1003,10 @@
       var s = Number(point.result.start_frame) || 0;
       var len = point.result.tracks[0].positions.length;
       var manualMap = {};
-      var pm = point.manualFrames || {};
+      var pm = {};
+      [point.manualFrames, group.manualPositions, group.manualRotations, group.manualScales].forEach(function (src) {
+        for (var sk in (src || {})) if (Object.prototype.hasOwnProperty.call(src, sk) && src[sk]) pm[sk] = true;
+      });
       for (var key in pm) {
         if (Object.prototype.hasOwnProperty.call(pm, key) && pm[key]) {
           var f = Math.round(Number(key));

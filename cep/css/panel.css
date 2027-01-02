@@ -1508,6 +1508,32 @@ body.patch-large-open #patchLargeModal { display: flex; z-index: 910; }
   border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 11px;
 }
 .model-preset-hint { color: var(--muted); font-size: 10.5px; line-height: 1.35; margin: 3px 0 8px; }
+.patch-channel-bar {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 2px 0 8px;
+}
+.patch-channel-bar button {
+  min-height: 30px; padding: 5px 8px; border: 1px solid var(--line-strong); border-radius: 7px;
+  background: var(--surface-2); color: var(--muted); font-size: 11.5px; font-weight: 600; cursor: pointer;
+}
+.patch-channel-bar button.is-active { border-color: var(--accent-bright); background: var(--accent-soft); color: var(--text); }
+.patch-channel-value-row { display: flex; justify-content: center; gap: 14px; margin: 0 0 6px; flex-wrap: wrap; }
+.patch-channel-value-row[hidden] { display: none !important; }
+.patch-channel-value-row label { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-size: 11.5px; }
+.patch-channel-value-row label[hidden] { display: none !important; }
+.patch-channel-value-row input {
+  width: 96px; min-height: 28px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: 6px;
+  background: var(--bg); color: var(--text); font-size: 12px;
+}
+.refine-apply-channels {
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px;
+  margin: 0 auto 4px; color: var(--muted); font-size: 11.5px;
+}
+.refine-apply-channels label { display: inline-flex; align-items: center; gap: 5px; color: var(--text); cursor: pointer; }
+.refine-apply-channels input { accent-color: var(--accent); margin: 0; }
+.member-reanchor.is-active {
+  border-color: rgba(126, 224, 255, 0.8) !important; color: #7ee0ff !important;
+  background: rgba(126, 224, 255, 0.14) !important;
+}
 .track-options .track-offset-row { margin-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
 .track-offset-reset { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; }
 .session-file-section { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }

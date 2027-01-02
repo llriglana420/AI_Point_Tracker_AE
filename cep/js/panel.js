@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.19";
+  var CURRENT_VERSION = "1.0.20a";
   var UPDATE_REPO = "llriglana420/Open_tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -32,6 +32,7 @@
     footageLoadingDetail: "",
     patchReferencePointId: null,
     patchMode: "side",
+    patchEditChannel: (localStorage.getItem("aipt.patchEditChannel") || "pos"),
     patchOpacity: 0.5,
     patchRefSource: localStorage.getItem("aipt.patchRefSource") === "anchor" ? "anchor" : "model",
     patchDiffGain: 3,
@@ -1172,6 +1173,26 @@
         }
         memberRow.appendChild(resultLabel);
         var memberActionsGroup = createElement("span", "member-actions-group");
+        if (!group.mode || group.mode === "chain") {
+          var hasEarlierAnchor = pointsForGroup(group.id).some(function (pt) {
+            return pt.enabled !== false && Number(pt.frame) < Number(point.frame);
+          });
+          if (hasEarlierAnchor) {
+            var reanchorToggleBtn = createActionButton("↪", "member-action member-reanchor" + (point.reanchorOffset ? " is-active" : ""), function () {
+              if (typeof pushStructureUndoSnapshot === "function") pushStructureUndoSnapshot();
+              point.reanchorOffset = !point.reanchorOffset;
+              updatePointDisplay();
+              updateButtons();
+              drawOverlay();
+              if (typeof refreshPatchDiagGraph === "function") refreshPatchDiagGraph();
+              if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+              setMessage(point.reanchorOffset ? "reanchorEnabledMsg" : "reanchorDisabledMsg", "success", {frame: point.frame - minFrame()});
+            }, t("reanchorPointTitle"));
+            reanchorToggleBtn.disabled = busy;
+            reanchorToggleBtn.setAttribute("data-reanchor-point", point.id);
+            memberActionsGroup.appendChild(reanchorToggleBtn);
+          }
+        }
         memberActionsGroup.appendChild(rowAdjustButton);
         memberActionsGroup.appendChild(removeButton);
         memberRow.appendChild(memberActionsGroup);
@@ -2661,6 +2682,10 @@
       onToggleEdit: togglePatchEditMode,
       onUndoEdit: undoLastPatchManual,
       onResetFrameEdit: resetPatchManualAtFrame,
+      onResetAllEdits: function () { clearAllManualEditsForGroup(activeGroup()); },
+      onChannelChange: setPatchEditChannel,
+      onRotationChange: function (val) { applyManualRotationAtFrame(val, false, true); },
+      onScaleChange: function (val) { applyManualScaleAtFrame(val, false, true); },
       onDiagGraphSeek: function (frame) {
         setCurrentFrame(clamp(Math.round(Number(frame) || 0), minFrame(), maxFrame()), true);
         drawOverlay();
@@ -2680,7 +2705,16 @@
     var cacheText = patchRenderActive
       ? t("patchCacheRendering", {done: patchRenderProgress.done, total: patchRenderProgress.total})
       : (cachedCount > 0 ? t("patchCacheCount", {count: cachedCount}) : "");
-    var hasManual = !!(group && group.manualPositions && group.manualPositions[state.currentFrame]);
+    var editCh = state.patchEditChannel || "pos";
+    var chMap = group ? (editCh === "rot" ? group.manualRotations : editCh === "scale" ? group.manualScales : group.manualPositions) : null;
+    var hasManual = !!(chMap && chMap[state.currentFrame]);
+    var hasAnyGroupManual = !!(group && (
+      Object.keys(group.manualPositions || {}).length ||
+      Object.keys(group.manualRotations || {}).length ||
+      Object.keys(group.manualScales || {}).length
+    ));
+    var curRot = (typeof groupRotationAtFrame === "function" && group) ? groupRotationAtFrame(group, state.currentFrame) : 0;
+    var curScale = (typeof groupScaleAtFrame === "function" && group) ? groupScaleAtFrame(group, state.currentFrame) : [100, 100];
     var status = elements.patchStatus ? elements.patchStatus.textContent : "";
     if (!status && hasManual && !state.patchEditMode) status = t("patchManualBadge");
     return {
@@ -2704,6 +2738,10 @@
       cacheProgress: patchRenderProgress.total ? patchRenderProgress.done / patchRenderProgress.total : 0,
       cacheBarVisible: patchRenderActive,
       editMode: !!state.patchEditMode,
+      editChannel: editCh,
+      curRotation: Math.round(curRot * 100) / 100,
+      curScale: Math.round((curScale && curScale[0] !== undefined ? Number(curScale[0]) : 100) * 10) / 10,
+      hasAnyGroupManual: hasAnyGroupManual,
       hasManualOverride: hasManual,
       canUndoEdit: patchManualUndoStack.length > 0,
       statusText: status,
@@ -2716,6 +2754,47 @@
     if (!state.patchEditMode || !canvas || !canvas.getContext) return;
     var ctx = canvas.getContext("2d");
     if (!ctx || !ctx.arc) return;
+    var ch = state.patchEditChannel || "pos";
+    var grp = typeof activeGroup === "function" ? activeGroup() : null;
+    if (ch === "rot" && grp) {
+      var deg = typeof groupRotationAtFrame === "function" ? groupRotationAtFrame(grp, state.currentFrame) : 0;
+      var rad = (-90 + deg) * Math.PI / 180;
+      var cw = canvas.width || 256, chh = canvas.height || 256;
+      var cx = cw * 0.5, cy = chh * 0.5;
+      var rr = Math.max(16, Math.round(cw * 0.22));
+      ctx.save();
+      ctx.strokeStyle = "#7ee0ff";
+      ctx.lineWidth = Math.max(2, Math.round(cw / 160));
+      ctx.beginPath();
+      ctx.arc(cx, cy, rr, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(cx + Math.cos(rad) * rr * 1.2, cy + Math.sin(rad) * rr * 1.2);
+      ctx.stroke();
+      ctx.fillStyle = "#7ee0ff";
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(rad) * rr, cy + Math.sin(rad) * rr, Math.max(4, rr * 0.13), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "bold " + Math.max(11, Math.round(cw / 18)) + "px sans-serif";
+      ctx.fillText((Math.round(deg * 10) / 10) + "°", 8, 18);
+      ctx.restore();
+      return;
+    }
+    if (ch === "scale" && grp) {
+      var sc = typeof groupScaleAtFrame === "function" ? groupScaleAtFrame(grp, state.currentFrame)[0] : 100;
+      var sw = canvas.width || 256, sh = canvas.height || 256;
+      var half = Math.max(12, Math.min(sw * 0.46, (sw * 0.25) * (sc / 100)));
+      ctx.save();
+      ctx.strokeStyle = "#5ee59b";
+      ctx.lineWidth = Math.max(2, Math.round(sw / 160));
+      ctx.strokeRect(sw * 0.5 - half, sh * 0.5 - half, half * 2, half * 2);
+      ctx.font = "bold " + Math.max(11, Math.round(sw / 18)) + "px sans-serif";
+      ctx.fillStyle = "#5ee59b";
+      ctx.fillText((Math.round(sc * 10) / 10) + "%", 8, 18);
+      ctx.restore();
+      return;
+    }
     var w = canvas.width || 256, h = canvas.height || 256;
     var r = Math.max(9, Math.round(w * 0.04));
     ctx.save();
@@ -2855,6 +2934,12 @@
       rotation: !!transformOptions.rotation,
       scale: !!transformOptions.scale
     } : {position: true, rotation: false, scale: false};
+    for (var mrKey in (group.manualRotations || {})) {
+      if (Object.prototype.hasOwnProperty.call(group.manualRotations, mrKey)) { props.rotation = true; break; }
+    }
+    for (var msKey in (group.manualScales || {})) {
+      if (Object.prototype.hasOwnProperty.call(group.manualScales, msKey)) { props.scale = true; break; }
+    }
     props.hiddenMode = group.whenHidden || "model";
     props.opacity = !!group.writeOpacity;
     var items = [{
@@ -2893,21 +2978,27 @@
     });
   }
 
-  function collectRefineEditedFrames(group, result) {
+  function collectRefineEditedFrames(group, result, channel) {
     var map = {};
     function addFrom(obj) {
       if (!obj) return;
       for (var key in obj) {
-        if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key]) {
+        if (Object.prototype.hasOwnProperty.call(obj, key) && obj[key] !== undefined && obj[key] !== null) {
           var f = Math.round(Number(key));
           if (isFinite(f) && window.AIPT_Multi.positionIndex(result, f) >= 0) map[f] = true;
         }
       }
     }
-    addFrom(group.manualPositions);
-    pointsForGroup(group.id).forEach(function (point) {
-      if (point.enabled !== false) addFrom(point.manualFrames);
-    });
+    if (channel === "rot") {
+      addFrom(group.manualRotations);
+    } else if (channel === "scale") {
+      addFrom(group.manualScales);
+    } else {
+      addFrom(group.manualPositions);
+      pointsForGroup(group.id).forEach(function (point) {
+        if (point.enabled !== false) addFrom(point.manualFrames);
+      });
+    }
     return Object.keys(map).map(Number).sort(function (a, b) { return a - b; });
   }
 
@@ -2923,10 +3014,15 @@
     }
     var positions = result.tracks[0].positions || [];
     var startFrame = Number(result.start_frame) || 0;
-    var frames = collectRefineEditedFrames(group, result).filter(function (f) {
+    var posChecked = elements.applyChannelPosition ? elements.applyChannelPosition.checked : true;
+    var rotChecked = elements.applyChannelRotation ? elements.applyChannelRotation.checked : false;
+    var scaleChecked = elements.applyChannelScale ? elements.applyChannelScale.checked : false;
+    var frames = posChecked ? collectRefineEditedFrames(group, result).filter(function (f) {
       return !!positions[f - startFrame];
-    });
-    if (!frames.length) {
+    }) : [];
+    var rotationFrames = rotChecked ? collectRefineEditedFrames(group, result, "rot") : [];
+    var scaleFrames = scaleChecked ? collectRefineEditedFrames(group, result, "scale") : [];
+    if (!frames.length && !rotationFrames.length && !scaleFrames.length) {
       state.refineApplyFeedback = {key: "refineApplyNoEdits", type: "error", params: {object: group.name}};
       syncRefineApplyFeedback();
       return;
@@ -2934,6 +3030,9 @@
     var payload = {
       result: result,
       frames: frames,
+      rotationFrames: rotationFrames,
+      scaleFrames: scaleFrames,
+      channels: {position: posChecked, rotation: rotChecked, scale: scaleChecked},
       offsetX: readOffsetValue(elements.nullOffsetX),
       offsetY: readOffsetValue(elements.nullOffsetY)
     };
@@ -2984,9 +3083,12 @@
 
   /* Manual track correction from the comparison view (uses canonical group.manualPositions) */
 
-  function pushPatchManualUndo(group, frame) {
-    var prev = group.manualPositions && group.manualPositions[frame] ? group.manualPositions[frame].slice() : null;
-    patchManualUndoStack.push({groupId: group.id, frame: frame, prev: prev});
+  function pushPatchManualUndo(group, frame, channel) {
+    var ch = channel || "pos";
+    var map = ch === "rot" ? group.manualRotations : ch === "scale" ? group.manualScales : group.manualPositions;
+    var cur = map && map[frame] !== undefined ? map[frame] : null;
+    var prev = cur !== null ? (cur.slice ? cur.slice() : cur) : null;
+    patchManualUndoStack.push({groupId: group.id, frame: frame, channel: ch, prev: prev});
     if (patchManualUndoStack.length > 60) patchManualUndoStack.shift();
   }
 
@@ -3007,7 +3109,7 @@
     py = Math.round((py - off[1]) * 10) / 10;
     var prev = group.manualPositions && group.manualPositions[state.currentFrame] ? group.manualPositions[state.currentFrame] : null;
     if (prev && Math.abs(prev[0] - px) < 0.05 && Math.abs(prev[1] - py) < 0.05) return false;
-    if (recordUndo !== false) pushPatchManualUndo(group, state.currentFrame);
+    if (recordUndo !== false) pushPatchManualUndo(group, state.currentFrame, "pos");
     if (recordUndo !== false && typeof pushManualEditHistory === "function") pushManualEditHistory(800);
     if (!group.manualPositions) group.manualPositions = {};
     group.manualPositions[state.currentFrame] = [px, py];
@@ -3037,28 +3139,51 @@
     if (!entry) return;
     var group = findGroup(entry.groupId);
     if (!group) return;
-    if (!group.manualPositions) group.manualPositions = {};
-    if (entry.prev) group.manualPositions[entry.frame] = entry.prev.slice();
-    else delete group.manualPositions[entry.frame];
-    if (patchCachePlayer && patchCachePlayer.active) startPatchFrameRender(state.currentFrame);
+    var ch = entry.channel || "pos";
+    var map = ch === "rot" ? group.manualRotations : ch === "scale" ? group.manualScales : group.manualPositions;
+    if (!map) {
+      map = {};
+      if (ch === "rot") group.manualRotations = map;
+      else if (ch === "scale") group.manualScales = map;
+      else group.manualPositions = map;
+    }
+    if (entry.prev !== null && entry.prev !== undefined) {
+      map[entry.frame] = entry.prev.slice ? entry.prev.slice() : entry.prev;
+    } else delete map[entry.frame];
+    if (ch === "pos" && patchCachePlayer && patchCachePlayer.active) startPatchFrameRender(state.currentFrame);
     updatePointDisplay();
     updateButtons();
     drawOverlay();
     updatePatchControls();
     drawCurrentPatch();
+    if (typeof refreshPatchDiagGraph === "function") refreshPatchDiagGraph();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
   }
 
   function resetPatchManualAtFrame() {
     var group = activeGroup();
-    if (!group || !group.manualPositions || !group.manualPositions[state.currentFrame]) return;
-    pushPatchManualUndo(group, state.currentFrame);
-    delete group.manualPositions[state.currentFrame];
-    if (patchCachePlayer && patchCachePlayer.active) startPatchFrameRender(state.currentFrame);
+    if (!group) return;
+    var ch = state.patchEditChannel || "pos";
+    var map = ch === "rot" ? group.manualRotations : ch === "scale" ? group.manualScales : group.manualPositions;
+    if (!map || !map[state.currentFrame]) return;
+    pushPatchManualUndo(group, state.currentFrame, ch);
+    if (typeof pushManualEditHistory === "function") pushManualEditHistory(0);
+    delete map[state.currentFrame];
+    if (ch === "pos") {
+      if (patchCachePlayer && patchCachePlayer.active) startPatchFrameRender(state.currentFrame);
+      pointsForGroup(group.id).forEach(function (pt) {
+        if (pt.manualFrames && pt.manualFrames[state.currentFrame] && Number(pt.frame) !== state.currentFrame) {
+          delete pt.manualFrames[state.currentFrame];
+        }
+      });
+    }
     updatePointDisplay();
     updateButtons();
     drawOverlay();
     updatePatchControls();
     drawCurrentPatch();
+    if (typeof refreshPatchDiagGraph === "function") refreshPatchDiagGraph();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
   }
 
   function togglePatchEditMode() {
@@ -3066,6 +3191,136 @@
     if (!state.patchEditMode) state.patchEditDragging = false;
     updatePatchControls();
     drawCurrentPatch();
+  }
+
+  function setPatchEditChannel(ch) {
+    var next = ch === "rot" || ch === "scale" ? ch : "pos";
+    state.patchEditChannel = next;
+    try { localStorage.setItem("aipt.patchEditChannel", next); } catch (e) {}
+    if (patchLargeView) {
+      updatePatchControls();
+      drawCurrentPatch();
+      if (typeof refreshPatchDiagGraph === "function") refreshPatchDiagGraph();
+    }
+  }
+
+  function groupRotationAtFrame(group, frame) {
+    if (!group) return 0;
+    if (group.manualRotations && group.manualRotations[frame] !== undefined && group.manualRotations[frame] !== null) {
+      return Number(group.manualRotations[frame]);
+    }
+    try {
+      var res = window.AIPT_Multi.buildGroupResult(group, state.points);
+      if (res && res.rotation) {
+        var idx = window.AIPT_Multi.positionIndex(res, frame);
+        if (idx >= 0 && res.rotation[idx] !== null && res.rotation[idx] !== undefined) return Number(res.rotation[idx]);
+      }
+    } catch (e) {}
+    return 0;
+  }
+
+  function groupScaleAtFrame(group, frame) {
+    if (!group) return [100, 100];
+    if (group.manualScales && group.manualScales[frame]) return group.manualScales[frame];
+    try {
+      var res = window.AIPT_Multi.buildGroupResult(group, state.points);
+      if (res && res.scale) {
+        var idx = window.AIPT_Multi.positionIndex(res, frame);
+        if (idx >= 0 && res.scale[idx]) return res.scale[idx];
+      }
+    } catch (e) {}
+    return [100, 100];
+  }
+
+  function applyManualRotationAtFrame(deg, lightweight, recordUndo) {
+    var group = activeGroup();
+    if (!group || !state.context) return false;
+    var val = Math.round(Number(deg) * 100) / 100;
+    if (!isFinite(val)) return false;
+    val = clamp(val, -36000, 36000);
+    if (!group.manualRotations) group.manualRotations = {};
+    var prev = group.manualRotations[state.currentFrame];
+    if (prev !== undefined && prev !== null && Math.abs(Number(prev) - val) < 0.005) return false;
+    if (recordUndo !== false) {
+      pushPatchManualUndo(group, state.currentFrame, "rot");
+      if (typeof pushManualEditHistory === "function") pushManualEditHistory(800);
+    }
+    group.manualRotations[state.currentFrame] = val;
+    if (!lightweight) {
+      setMessage("manualRotationAdjusted", "success", {frame: state.currentFrame - minFrame(), value: val});
+      updatePointDisplay();
+      updateButtons();
+    }
+    updatePatchControls();
+    drawCurrentPatch();
+    if (typeof refreshPatchDiagGraph === "function") refreshPatchDiagGraph();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+    return true;
+  }
+
+  function applyManualScaleAtFrame(scalePercent, lightweight, recordUndo) {
+    var group = activeGroup();
+    if (!group || !state.context) return false;
+    var v = typeof scalePercent === "number" ? scalePercent : Number(scalePercent && scalePercent[0]);
+    if (!isFinite(v)) return false;
+    v = Math.round(clamp(v, 5, 2000) * 10) / 10;
+    if (!group.manualScales) group.manualScales = {};
+    var prev = group.manualScales[state.currentFrame];
+    if (prev && Math.abs(Number(prev[0]) - v) < 0.01 && Math.abs(Number(prev[1]) - v) < 0.01) return false;
+    if (recordUndo !== false) {
+      pushPatchManualUndo(group, state.currentFrame, "scale");
+      if (typeof pushManualEditHistory === "function") pushManualEditHistory(800);
+    }
+    group.manualScales[state.currentFrame] = [v, v];
+    if (!lightweight) {
+      setMessage("manualScaleAdjusted", "success", {frame: state.currentFrame - minFrame(), value: v});
+      updatePointDisplay();
+      updateButtons();
+    }
+    updatePatchControls();
+    drawCurrentPatch();
+    if (typeof refreshPatchDiagGraph === "function") refreshPatchDiagGraph();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+    return true;
+  }
+
+  function clearAllManualEditsForGroup(group) {
+    if (!group || state.process) return false;
+    var hasAny = Object.keys(group.manualPositions || {}).length ||
+      Object.keys(group.manualRotations || {}).length ||
+      Object.keys(group.manualScales || {}).length;
+    var members = pointsForGroup(group.id);
+    if (!hasAny) {
+      members.forEach(function (pt) {
+        for (var k in (pt.manualFrames || {})) if (pt.manualFrames[k]) hasAny = true;
+      });
+    }
+    if (!hasAny) {
+      setMessage("nothingToUndoManual", "");
+      return false;
+    }
+    if (typeof pushManualEditHistory === "function") pushManualEditHistory(0);
+    group.manualPositions = {};
+    group.manualRotations = {};
+    group.manualScales = {};
+    members.forEach(function (pt) {
+      pt.manualFrames = {};
+      if (pt.result && pt.result.tracks && pt.result.tracks[0] && pt.result.tracks[0].manual) {
+        var mArr = pt.result.tracks[0].manual;
+        for (var i = 0; i < mArr.length; i++) mArr[i] = false;
+      }
+    });
+    group.smoothedResult = null;
+    group.smoothHistory = [];
+    updatePointDisplay();
+    updateButtons();
+    drawOverlay();
+    updatePatchControls();
+    drawCurrentPatch();
+    if (typeof refreshPatchDiagGraph === "function") refreshPatchDiagGraph();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+    setMessage("manualAllEditsReset", "success", {name: group.name || group.id});
+    return true;
   }
 
   function patchCanvasClientToSource(clientX, clientY) {
@@ -3086,27 +3341,75 @@
     if (!patchLargeView || !patchLargeView.curCanvas || patchLargeView.curCanvas.__otEditInstalled) return;
     var canvas = patchLargeView.curCanvas;
     canvas.__otEditInstalled = true;
+    var channelDrag = null;
     canvas.addEventListener("pointerdown", function (event) {
       if (!state.patchEditMode || (event.button !== undefined && event.button !== 0)) return;
       event.preventDefault();
+      var ch = state.patchEditChannel || "pos";
       state.patchEditDragging = true;
       try { canvas.setPointerCapture(event.pointerId); } catch (error) {}
-      var src = patchCanvasClientToSource(event.clientX, event.clientY);
-      if (src) applyManualPositionAtFrame(src[0], src[1], false, true);
+      if (ch === "pos") {
+        channelDrag = {kind: "pos"};
+        var src = patchCanvasClientToSource(event.clientX, event.clientY);
+        if (src) applyManualPositionAtFrame(src[0], src[1], false, true);
+        return;
+      }
+      var group = activeGroup();
+      if (!group) return;
+      var rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      var cx = rect.left + rect.width * 0.5, cy = rect.top + rect.height * 0.5;
+      if (ch === "rot") {
+        var startAng = Math.atan2(event.clientY - cy, event.clientX - cx) * 180 / Math.PI;
+        channelDrag = {kind: "rot", startAngle: startAng, base: groupRotationAtFrame(group, state.currentFrame), changed: false};
+      } else {
+        var dx0 = event.clientX - cx, dy0 = event.clientY - cy;
+        var d0 = Math.sqrt(dx0 * dx0 + dy0 * dy0);
+        channelDrag = {kind: "scale", startDist: Math.max(12, d0), base: groupScaleAtFrame(group, state.currentFrame)[0], changed: false};
+      }
     });
     canvas.addEventListener("pointermove", function (event) {
       if (!state.patchEditMode || !state.patchEditDragging) return;
       event.preventDefault();
-      var src = patchCanvasClientToSource(event.clientX, event.clientY);
-      if (src) applyManualPositionAtFrame(src[0], src[1], true, false);
+      var ch = state.patchEditChannel || "pos";
+      if (ch === "pos") {
+        var src = patchCanvasClientToSource(event.clientX, event.clientY);
+        if (src) applyManualPositionAtFrame(src[0], src[1], true, false);
+        return;
+      }
+      if (!channelDrag) return;
+      var rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      var cx = rect.left + rect.width * 0.5, cy = rect.top + rect.height * 0.5;
+      if (channelDrag.kind === "rot") {
+        var curAng = Math.atan2(event.clientY - cy, event.clientX - cx) * 180 / Math.PI;
+        var dAng = curAng - channelDrag.startAngle;
+        while (dAng > 180) dAng -= 360;
+        while (dAng < -180) dAng += 360;
+        if (applyManualRotationAtFrame(channelDrag.base + dAng, true, !channelDrag.changed)) channelDrag.changed = true;
+      } else if (channelDrag.kind === "scale") {
+        var ddx = event.clientX - cx, ddy = event.clientY - cy;
+        var dist = Math.sqrt(ddx * ddx + ddy * ddy);
+        var ratio = dist / channelDrag.startDist;
+        if (ratio > 0.05 && isFinite(ratio)) {
+          if (applyManualScaleAtFrame(channelDrag.base * ratio, true, !channelDrag.changed)) channelDrag.changed = true;
+        }
+      }
     });
     function endDrag(event) {
       if (!state.patchEditDragging) return;
       state.patchEditDragging = false;
+      var hadChannelChange = !!(channelDrag && channelDrag.changed);
+      channelDrag = null;
       try { canvas.releasePointerCapture(event.pointerId); } catch (error) {}
       updatePointDisplay();
       updateButtons();
       drawOverlay();
+      if (hadChannelChange) {
+        updatePatchControls();
+        drawCurrentPatch();
+        if (typeof refreshPatchDiagGraph === "function") refreshPatchDiagGraph();
+      }
     }
     canvas.addEventListener("pointerup", endDrag);
     canvas.addEventListener("pointercancel", endDrag);
@@ -3143,6 +3446,17 @@
           var dx = event.key === "ArrowLeft" ? -step : (event.key === "ArrowRight" ? step : 0);
           var dy = event.key === "ArrowUp" ? -step : (event.key === "ArrowDown" ? step : 0);
           var group = activeGroup();
+          var eCh = state.patchEditChannel || "pos";
+          if (eCh === "rot") {
+            var deltaRot = (dx + dy) || 0;
+            if (deltaRot && group) applyManualRotationAtFrame(groupRotationAtFrame(group, state.currentFrame) + deltaRot, true, !event.repeat);
+            return;
+          }
+          if (eCh === "scale") {
+            var deltaScale = (dx + dy) || 0;
+            if (deltaScale && group) applyManualScaleAtFrame(groupScaleAtFrame(group, state.currentFrame)[0] + deltaScale, true, !event.repeat);
+            return;
+          }
           var pos = group ? groupPositionAtFrame(group, state.currentFrame) : null;
           if (pos) applyManualPositionAtFrame(pos[0] + dx, pos[1] + dy, true, !event.repeat);
           if (state.patchEditMode && patchLargeView) {
@@ -4621,22 +4935,41 @@
       return;
     }
 
+    var gCh = state.patchEditChannel || "pos";
     var xs = [], ys = [], minV = Infinity, maxV = -Infinity;
     for (var f = minF; f <= maxF; f++) {
       var idx = window.AIPT_Multi.positionIndex(result, f);
       var pos = idx >= 0 && track.positions ? track.positions[idx] : null;
-      xs.push(pos ? pos[0] : null);
-      ys.push(pos ? pos[1] : null);
-      if (pos && pos[0] !== undefined && pos[1] !== undefined && pos[0] !== null && pos[1] !== null) {
-        if (pos[0] < minV) minV = pos[0];
-        if (pos[1] < minV) minV = pos[1];
-        if (pos[0] > maxV) maxV = pos[0];
-        if (pos[1] > maxV) maxV = pos[1];
+      if (gCh === "rot") {
+        var rv = (result.rotation && idx >= 0) ? result.rotation[idx] : null;
+        xs.push(rv !== null && rv !== undefined ? Number(rv) : 0);
+        ys.push(null);
+        if (xs[xs.length - 1] !== null) {
+          if (xs[xs.length - 1] < minV) minV = xs[xs.length - 1];
+          if (xs[xs.length - 1] > maxV) maxV = xs[xs.length - 1];
+        }
+      } else if (gCh === "scale") {
+        var sv = (result.scale && idx >= 0 && result.scale[idx]) ? Number(result.scale[idx][0]) : 100;
+        xs.push(sv);
+        ys.push(null);
+        if (sv !== null) {
+          if (sv < minV) minV = sv;
+          if (sv > maxV) maxV = sv;
+        }
+      } else {
+        xs.push(pos ? pos[0] : null);
+        ys.push(pos ? pos[1] : null);
+        if (pos && pos[0] !== undefined && pos[1] !== undefined && pos[0] !== null && pos[1] !== null) {
+          if (pos[0] < minV) minV = pos[0];
+          if (pos[1] < minV) minV = pos[1];
+          if (pos[0] > maxV) maxV = pos[0];
+          if (pos[1] > maxV) maxV = pos[1];
+        }
       }
     }
     if (!isFinite(minV)) { minV = 0; maxV = 100; }
     var spanV = maxV - minV;
-    if (spanV < 10) { minV -= 5; maxV += 5; spanV = maxV - minV; }
+    if (spanV < 10) { var midV = (maxV + minV) / 2; minV = midV - 10; maxV = midV + 10; spanV = maxV - minV; }
     var padV = spanV * 0.08;
     minV -= padV; maxV += padV; spanV = maxV - minV;
     function valToY(v) { return padT + plotH - ((v - minV) / spanV) * plotH; }
@@ -4659,8 +4992,8 @@
       }
       ctx2d.stroke();
     }
-    drawSeries(xs, "#ff6b6b");
-    drawSeries(ys, "#5fd97a");
+    drawSeries(xs, gCh === "rot" ? "#7ee0ff" : (gCh === "scale" ? "#5ee59b" : "#ff6b6b"));
+    if (gCh === "pos") drawSeries(ys, "#5fd97a");
 
     var stripY = plotBottom + 5;
     ctx2d.fillStyle = "#232b38";
@@ -4718,6 +5051,8 @@
     if (!group) return map;
     function addMap(src) { for (var k in (src || {})) { if (src[k]) map[Number(k)] = true; } }
     addMap(group.manualPositions);
+    addMap(group.manualRotations);
+    addMap(group.manualScales);
     var members = (typeof pointsForGroup === "function") ? pointsForGroup(group.id) : (state.points || []).filter(function (p) { return p.groupId === group.id; });
     members.forEach(function (p) { addMap(p.manualFrames); });
     var ct = group.customTrack && group.customTrack.tracks && group.customTrack.tracks[0];
@@ -6191,6 +6526,12 @@
           rotation: !!transformOptions.rotation,
           scale: !!transformOptions.scale
         } : {position: true, rotation: false, scale: false};
+        for (var mrK in (group.manualRotations || {})) {
+          if (Object.prototype.hasOwnProperty.call(group.manualRotations, mrK)) { props.rotation = true; break; }
+        }
+        for (var msK in (group.manualScales || {})) {
+          if (Object.prototype.hasOwnProperty.call(group.manualScales, msK)) { props.scale = true; break; }
+        }
         props.hiddenMode = group.whenHidden || "model";
         props.opacity = !!group.writeOpacity;
         items.push({name: group.name, label: (group.color && typeof colorLabel === "function") ? colorLabel(group.color) : (group.label || 8), result: result, props: props, offsetX: offsetX, offsetY: offsetY});
@@ -7003,8 +7344,9 @@
   function countSessionManualEdits(groups, points) {
     var frames = {};
     (groups || []).forEach(function (g) {
-      var mp = g.manualPositions || {};
-      for (var k in mp) { if (Object.prototype.hasOwnProperty.call(mp, k) && mp[k]) frames[g.id + ":" + k] = true; }
+      [g.manualPositions, g.manualRotations, g.manualScales].forEach(function (mp) {
+        for (var k in (mp || {})) { if (Object.prototype.hasOwnProperty.call(mp, k) && mp[k] !== undefined) frames[g.id + ":" + k] = true; }
+      });
     });
     (points || []).forEach(function (p) {
       var mf = p.manualFrames || {};
@@ -7211,6 +7553,8 @@
         if (typeof g.pathVisible !== "boolean") g.pathVisible = true;
         if (g.enabled === undefined) g.enabled = true;
         if (!g.manualPositions) g.manualPositions = {};
+        if (!g.manualRotations) g.manualRotations = {};
+        if (!g.manualScales) g.manualScales = {};
       });
       state.points.forEach(function (p) {
         maxP = Math.max(maxP, numericIdSuffix(p.id));
@@ -7695,14 +8039,14 @@
 
   function cloneManualMap(map) {
     var out = {};
-    for (var k in (map || {})) if (Object.prototype.hasOwnProperty.call(map, k) && map[k] !== undefined) out[k] = map[k];
+    for (var k in (map || {})) if (Object.prototype.hasOwnProperty.call(map, k) && map[k] !== undefined) out[k] = (map[k] && map[k].slice) ? map[k].slice() : map[k];
     return out;
   }
 
   function captureManualEditSnapshot() {
     var groups = {}, points = {};
     (state.groups || []).forEach(function (g) {
-      groups[g.id] = cloneManualMap(g.manualPositions);
+      groups[g.id] = {pos: cloneManualMap(g.manualPositions), rot: cloneManualMap(g.manualRotations), scale: cloneManualMap(g.manualScales)};
     });
     (state.points || []).forEach(function (p) {
       points[p.id] = {x: p.x, y: p.y, frame: p.frame, manualFrames: cloneManualMap(p.manualFrames)};
@@ -7712,7 +8056,7 @@
 
   function pushManualEditHistory(coalesceMs) {
     var now = (typeof Date !== "undefined" && Date.now) ? Date.now() : 0;
-    var key = String(state.activeGroupId || "") + ":" + String(state.currentFrame);
+    var key = String(state.activeGroupId || "") + ":" + String(state.currentFrame) + ":" + String(state.patchEditChannel || "pos");
     var lastEntry = manualEditHistory.undo[manualEditHistory.undo.length - 1];
     var shouldCoalesce = coalesceMs > 0 && (now - manualEditHistory.lastTime) < coalesceMs && manualEditHistory.lastKey === key && manualEditHistory.undo.length > 0 && !(lastEntry && lastEntry.kind);
     manualEditHistory.lastTime = now;
@@ -7773,7 +8117,14 @@
     }
     (state.groups || []).forEach(function (g) {
       if (Object.prototype.hasOwnProperty.call(snap.groups, g.id)) {
-        g.manualPositions = cloneManualMap(snap.groups[g.id]);
+        var gs = snap.groups[g.id];
+        if (gs && (gs.pos || gs.rot || gs.scale)) {
+          g.manualPositions = cloneManualMap(gs.pos);
+          g.manualRotations = cloneManualMap(gs.rot);
+          g.manualScales = cloneManualMap(gs.scale);
+        } else {
+          g.manualPositions = cloneManualMap(gs);
+        }
         g.smoothedResult = null;
         g.smoothHistory = [];
       }
@@ -7833,7 +8184,9 @@
     var groupsInScope = onlyGroupId ? (state.groups || []).filter(function (g) { return g.id === onlyGroupId; }) : (state.groups || []);
     var pointsInScope = onlyGroupId ? (state.points || []).filter(function (p) { return p.groupId === onlyGroupId; }) : (state.points || []);
     groupsInScope.forEach(function (g) {
-      if (g.manualPositions && g.manualPositions[f]) touched = true;
+      if ((g.manualPositions && g.manualPositions[f]) ||
+          (g.manualRotations && g.manualRotations[f] !== undefined) ||
+          (g.manualScales && g.manualScales[f])) touched = true;
     });
     pointsInScope.forEach(function (p) {
       if (p.manualFrames && p.manualFrames[f]) touched = true;
@@ -7841,8 +8194,12 @@
     if (!touched) return false;
     pushManualEditHistory(0);
     groupsInScope.forEach(function (g) {
-      if (g.manualPositions && g.manualPositions[f]) {
-        delete g.manualPositions[f];
+      if ((g.manualPositions && g.manualPositions[f]) ||
+          (g.manualRotations && g.manualRotations[f] !== undefined) ||
+          (g.manualScales && g.manualScales[f])) {
+        if (g.manualPositions) delete g.manualPositions[f];
+        if (g.manualRotations) delete g.manualRotations[f];
+        if (g.manualScales) delete g.manualScales[f];
         g.smoothedResult = null;
         g.smoothHistory = [];
       }
@@ -8223,6 +8580,7 @@
       "overlayOpacitySlider", "overlayOpacityValue", "overlayThicknessSlider", "overlayThicknessValue", "updateBadgeButton",
       "lockViewButton", "patchLargeModal", "patchLargeBody", "patchLargeGroupLabel",
       "patchBackButton", "refineActionsBar", "refineApplyStatus", "refineApplyLayerButton", "refineCreateNullButton",
+      "applyChannelPosition", "applyChannelRotation", "applyChannelScale",
       "sessionBanner", "sessionBannerText", "sessionBannerSub", "sessionRestoreButton", "sessionDismissButton", "sessionDeleteButton",
       "diagnosticTimeline", "diagnosticTimelineToggle", "diagnosticTimelineBody", "diagnosticTimelineCanvas", "diagTimelineCaret", "diagAnchorCount",
       "rawModelSwitch", "viewModelButton", "viewFinalButton", "diagObjectSelect", "diagEditObjectButton", "modelPresetSelect", "modelPresetHint",

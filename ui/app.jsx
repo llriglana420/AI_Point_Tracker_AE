@@ -459,6 +459,18 @@ function PatchLargeModal() {
         </div>
         <div id="patchLargeBody" className="patch-large-body"></div>
         <div id="refineActionsBar" className="refine-actions-bar">
+          <div className="refine-apply-channels">
+            <span className="refine-apply-channels-label" data-i18n="refineApplyChannelsLabel">Переносить на слой:</span>
+            <label title="Перенести вручную исправленные ключи Position" data-i18n-title="refineChanPosTitle">
+              <input type="checkbox" id="applyChannelPosition" defaultChecked /><span data-i18n="patchChanPos">Позиция</span>
+            </label>
+            <label title="Перенести Rotation только на кадрах ручной правки поворота" data-i18n-title="refineChanRotTitle">
+              <input type="checkbox" id="applyChannelRotation" defaultChecked /><span data-i18n="patchChanRot">Поворот</span>
+            </label>
+            <label title="Перенести Scale только на кадрах ручной правки масштаба" data-i18n-title="refineChanScaleTitle">
+              <input type="checkbox" id="applyChannelScale" defaultChecked /><span data-i18n="patchChanScale">Масштаб</span>
+            </label>
+          </div>
           <div className="refine-apply-actions">
             <button id="refineApplyLayerButton" className="refine-apply-button" type="button"
               data-i18n-title="refineApplyLayerTitle"
@@ -990,7 +1002,7 @@ function App() {
           <TrackingProgress />
         </section>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.19</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.20a</span></footer>
       </main>
       <WhatsNewDialog />
       <SettingsModal />

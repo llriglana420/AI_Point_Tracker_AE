@@ -53,10 +53,20 @@
         '<span class="patch-opacity-value" data-role="diffValue">×3</span>' +
       '</div>' +
       '<div class="patch-diff-mean" data-role="diffMean" hidden></div>' +
+      '<div class="patch-channel-bar">' +
+        '<button type="button" data-role="chanPos" data-patch-channel="pos" aria-pressed="false"></button>' +
+        '<button type="button" data-role="chanRot" data-patch-channel="rot" aria-pressed="false"></button>' +
+        '<button type="button" data-role="chanScale" data-patch-channel="scale" aria-pressed="false"></button>' +
+      '</div>' +
       '<div class="patch-edit-bar">' +
         '<button type="button" class="patch-edit-toggle-button" data-role="editToggle" aria-pressed="false"></button>' +
         '<button type="button" class="patch-edit-action-button" data-role="undoEditBtn"></button>' +
         '<button type="button" class="patch-edit-action-button" data-role="resetFrameBtn"></button>' +
+        '<button type="button" class="patch-edit-action-button patch-reset-all-btn" data-role="resetAllEditBtn"></button>' +
+      '</div>' +
+      '<div class="patch-channel-value-row" data-role="channelValueRow" hidden>' +
+        '<label data-role="rotField" hidden><span data-role="rotValueLabel"></span><input type="number" data-role="rotInput" step="1" min="-36000" max="36000"><b>°</b></label>' +
+        '<label data-role="scaleField" hidden><span data-role="scaleValueLabel"></span><input type="number" data-role="scaleInput" step="1" min="5" max="2000"><b>%</b></label>' +
       '</div>' +
       '<div class="patch-edit-hint" data-role="editHint" hidden></div>' +
       '<div class="patch-diag-graph-wrap" data-role="diagGraphWrap">' +
@@ -66,8 +76,8 @@
             '<span class="patch-diag-graph-title" data-role="diagGraphTitle"></span>' +
           '</button>' +
           '<span class="patch-diag-graph-legend">' +
-            '<i class="pg-swatch pg-x"></i><span>X</span>' +
-            '<i class="pg-swatch pg-y"></i><span>Y</span>' +
+            '<span data-role="legendXWrap"><i class="pg-swatch pg-x"></i><span data-role="legendXLabel">X</span></span>' +
+            '<span data-role="legendYWrap"><i class="pg-swatch pg-y"></i><span data-role="legendYLabel">Y</span></span>' +
             '<i class="pg-swatch pg-anc"></i><span data-role="dgAncLabel"></span>' +
             '<i class="pg-swatch pg-occ"></i><span data-role="dgOccLabel"></span>' +
             '<i class="pg-swatch pg-jmp"></i><span data-role="dgJumpLabel"></span>' +
@@ -120,6 +130,17 @@
       editToggle: el(container, "editToggle"),
       undoEditBtn: el(container, "undoEditBtn"),
       resetFrameBtn: el(container, "resetFrameBtn"),
+      resetAllEditBtn: el(container, "resetAllEditBtn"),
+      chanPos: el(container, "chanPos"),
+      chanRot: el(container, "chanRot"),
+      chanScale: el(container, "chanScale"),
+      channelValueRow: el(container, "channelValueRow"),
+      rotField: el(container, "rotField"),
+      rotValueLabel: el(container, "rotValueLabel"),
+      rotInput: el(container, "rotInput"),
+      scaleField: el(container, "scaleField"),
+      scaleValueLabel: el(container, "scaleValueLabel"),
+      scaleInput: el(container, "scaleInput"),
       editHint: el(container, "editHint"),
       cacheBarWrap: el(container, "cacheBarWrap"),
       cacheBarFill: el(container, "cacheBarFill"),
@@ -129,6 +150,7 @@
       diagGraphToggle: el(container, "diagGraphToggle"),
       diagGraphCaret: el(container, "diagGraphCaret"),
       diagGraphCanvas: el(container, "diagGraphCanvas"),
+      legendXWrap: el(container, "legendXWrap"), legendXLabel: el(container, "legendXLabel"), legendYWrap: el(container, "legendYWrap"), legendYLabel: el(container, "legendYLabel"),
       dgAncLabel: el(container, "dgAncLabel"),
       dgOccLabel: el(container, "dgOccLabel"),
       dgJumpLabel: el(container, "dgJumpLabel"),
@@ -186,6 +208,27 @@
     });
     nodes.resetFrameBtn.addEventListener("click", function () {
       if (handlers.onResetFrameEdit) handlers.onResetFrameEdit();
+    });
+    nodes.resetAllEditBtn.addEventListener("click", function () {
+      if (handlers.onResetAllEdits) handlers.onResetAllEdits();
+      blurNode(nodes.resetAllEditBtn);
+    });
+    var chanButtons = container.querySelectorAll("[data-patch-channel]");
+    Array.prototype.forEach.call(chanButtons, function (btn) {
+      btn.addEventListener("click", function () {
+        if (handlers.onChannelChange) handlers.onChannelChange(btn.getAttribute("data-patch-channel"));
+        blurNode(btn);
+      });
+    });
+    nodes.rotInput.addEventListener("change", function () {
+      var v = parseFloat(nodes.rotInput.value);
+      if (isFinite(v) && handlers.onRotationChange) handlers.onRotationChange(v);
+      blurNode(nodes.rotInput);
+    });
+    nodes.scaleInput.addEventListener("change", function () {
+      var v = parseFloat(nodes.scaleInput.value);
+      if (isFinite(v) && handlers.onScaleChange) handlers.onScaleChange(v);
+      blurNode(nodes.scaleInput);
     });
 
     var scrubbing = false;
@@ -326,8 +369,37 @@
         setText(nodes.resetFrameBtn, t("patchResetFrameEdit"));
         nodes.undoEditBtn.disabled = !snap.canUndoEdit;
         nodes.resetFrameBtn.disabled = !snap.hasManualOverride;
+
+        var editCh = snap.editChannel === "rot" || snap.editChannel === "scale" ? snap.editChannel : "pos";
+        var chPairs = [[nodes.chanPos, "pos"], [nodes.chanRot, "rot"], [nodes.chanScale, "scale"]];
+        chPairs.forEach(function (pair) {
+          var active = editCh === pair[1];
+          pair[0].classList.toggle("is-active", active);
+          pair[0].setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        setText(nodes.chanPos, t("patchChanPos"));
+        setText(nodes.chanRot, t("patchChanRot"));
+        setText(nodes.chanScale, t("patchChanScale"));
+        nodes.chanPos.title = t("patchChanPosTitle");
+        nodes.chanRot.title = t("patchChanRotTitle");
+        nodes.chanScale.title = t("patchChanScaleTitle");
+        setText(nodes.resetAllEditBtn, t("patchResetAllEditsShort"));
+        nodes.resetAllEditBtn.title = t("patchResetAllEditsTitle");
+        nodes.resetAllEditBtn.disabled = !snap.hasAnyGroupManual;
+        nodes.channelValueRow.hidden = editCh === "pos";
+        nodes.rotField.hidden = editCh !== "rot";
+        nodes.scaleField.hidden = editCh !== "scale";
+        setText(nodes.rotValueLabel, t("patchRotValueLabel"));
+        setText(nodes.scaleValueLabel, t("patchScaleValueLabel"));
+        if (typeof document === "undefined" || document.activeElement !== nodes.rotInput) {
+          nodes.rotInput.value = String(snap.curRotation != null ? snap.curRotation : 0);
+        }
+        if (typeof document === "undefined" || document.activeElement !== nodes.scaleInput) {
+          nodes.scaleInput.value = String(snap.curScale != null ? snap.curScale : 100);
+        }
         nodes.editHint.hidden = !snap.editMode;
-        setText(nodes.editHint, snap.editMode ? t("patchEditHint") : "");
+        var hintKey = editCh === "rot" ? "patchEditHintRot" : (editCh === "scale" ? "patchEditHintScale" : "patchEditHint");
+        setText(nodes.editHint, snap.editMode ? t(hintKey) : "");
 
         nodes.timelineSlider.min = String(snap.minFrame || 0);
         nodes.timelineSlider.max = String(Math.max(snap.minFrame || 0, snap.maxFrame || 0));
@@ -346,6 +418,9 @@
         setText(nodes.cacheLabel, snap.cacheText || "");
         setText(nodes.timelineHint, t("patchTimelineKeysHint"));
         setText(nodes.diagGraphTitle, t("patchDiagGraphTitle"));
+        var gCh = snap.editChannel === "rot" || snap.editChannel === "scale" ? snap.editChannel : "pos";
+        setText(nodes.legendXLabel, gCh === "rot" ? "°" : (gCh === "scale" ? "%" : "X"));
+        nodes.legendYWrap.style.display = gCh === "pos" ? "" : "none";
         setText(nodes.dgAncLabel, t("diagLaneAnchorShort"));
         setText(nodes.dgOccLabel, t("graphLegendOcc"));
         setText(nodes.dgJumpLabel, t("graphLegendJump"));

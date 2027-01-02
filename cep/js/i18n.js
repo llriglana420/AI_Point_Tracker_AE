@@ -426,6 +426,28 @@
       patchRefSourceModel: "Трек до правок",
       patchRefSourceAnchor: "Кадр опоры",
       patchEditFinishLabel: "Закончить правки",
+      patchChanPos: "Позиция",
+      patchChanRot: "Поворот",
+      patchChanScale: "Масштаб",
+      patchChanPosTitle: "Правка координат X/Y точки (клик или тяга по кадру)",
+      patchChanRotTitle: "Ручная правка Rotation на текущем кадре (градусы)",
+      patchChanScaleTitle: "Ручная правка Scale на текущем кадре (проценты)",
+      patchRotValueLabel: "Поворот:",
+      patchScaleValueLabel: "Масштаб:",
+      patchResetAllEditsShort: "Сбросить все правки",
+      patchResetAllEditsTitle: "Удалить все ручные правки этого объекта (можно вернуть через Ctrl+Z)",
+      patchEditHintRot: "Поворот на этом кадре: тяните вокруг центра кадра справа или введите угол в поле. Стрелки: 1°, Shift+стрелки: 10°.",
+      patchEditHintScale: "Масштаб на этом кадре: тяните от центра кадра наружу/внутрь или введите % в поле. Стрелки: 1%, Shift+стрелки: 10%.",
+      refineApplyChannelsLabel: "Переносить на слой:",
+      refineChanPosTitle: "Перенести ключи Position только на кадрах ручных правок позиции",
+      refineChanRotTitle: "Перенести Rotation только на кадрах ручной правки поворота — остальные ключи слоя не меняются",
+      refineChanScaleTitle: "Перенести Scale только на кадрах ручной правки масштаба — остальные ключи слоя не меняются",
+      manualRotationAdjusted: "Поворот на кадре {frame} изменён вручную: {value}°.",
+      manualScaleAdjusted: "Масштаб на кадре {frame} изменён вручную: {value}%.",
+      manualAllEditsReset: "Все ручные правки объекта «{name}» сброшены к треку модели. Отмена — Ctrl+Z.",
+      reanchorPointTitle: "Бесшовная сшивка (Reanchor): следующий за этой опорой участок смещается так, чтобы путь не прыгал на смене опоры (откат — Ctrl+Z)",
+      reanchorEnabledMsg: "Опора на кадре {frame}: включена бесшовная сшивка без скачка (Reanchor).",
+      reanchorDisabledMsg: "Опора на кадре {frame}: бесшовная сшивка выключена.",
       patchTimelineKeysHint: "Ctrl + ←/→ — 1 кадр · Ctrl + Shift + ←/→ — 10 кадров",
       refineEntryTitle: "Открыть окно точной правки трека с эталоном, картой разницы и покадровой коррекцией",
       refineEntryHint: "Клик по видео — точка. «Импорт track» — Position-ключи с выделенных слоёв. «Править track» — окно правки с эталоном.",
@@ -925,6 +947,28 @@
       patchRefSourceModel: "Model track",
       patchRefSourceAnchor: "Anchor frame",
       patchEditFinishLabel: "Finish editing",
+      patchChanPos: "Position",
+      patchChanRot: "Rotation",
+      patchChanScale: "Scale",
+      patchChanPosTitle: "Edit X/Y position on this frame (click or drag on the frame)",
+      patchChanRotTitle: "Manual Rotation edit on the current frame (degrees)",
+      patchChanScaleTitle: "Manual Scale edit on the current frame (percent)",
+      patchRotValueLabel: "Rotation:",
+      patchScaleValueLabel: "Scale:",
+      patchResetAllEditsShort: "Reset all edits",
+      patchResetAllEditsTitle: "Remove all manual edits of this object (undo with Ctrl+Z)",
+      patchEditHintRot: "Rotation on this frame: drag around the crop center on the right or type the angle. Arrows: 1°, Shift+Arrows: 10°.",
+      patchEditHintScale: "Scale on this frame: drag outward/inward from the crop center or type %. Arrows: 1%, Shift+Arrows: 10%.",
+      refineApplyChannelsLabel: "Apply to layer channels:",
+      refineChanPosTitle: "Apply Position keys only on frames with manual position edits",
+      refineChanRotTitle: "Apply Rotation only on frames with manual rotation edits — other keys on the layer stay untouched",
+      refineChanScaleTitle: "Apply Scale only on frames with manual scale edits — other keys on the layer stay untouched",
+      manualRotationAdjusted: "Rotation at frame {frame} manually set to {value}°.",
+      manualScaleAdjusted: "Scale at frame {frame} manually set to {value}%.",
+      manualAllEditsReset: "All manual edits of «{name}» reset to the model track. Undo with Ctrl+Z.",
+      reanchorPointTitle: "Seamless reanchor: offsets the segment after this anchor so the path does not jump at handoff (undo with Ctrl+Z)",
+      reanchorEnabledMsg: "Anchor at frame {frame}: seamless Reanchor stitching enabled.",
+      reanchorDisabledMsg: "Anchor at frame {frame}: seamless Reanchor stitching disabled.",
       patchTimelineKeysHint: "Ctrl + ←/→ — 1 frame · Ctrl + Shift + ←/→ — 10 frames",
       refineEntryTitle: "Open the Adjust track window with reference, difference view and frame-by-frame editing",
       refineEntryHint: "Click adds a point. “Import track” imports Position keys from selected layers. “Adjust track” opens the adjustment window with reference.",
@@ -1003,6 +1047,24 @@
   };
 
   var releaseNotes = {
+    "1.0.20a": {
+      ru: [
+        "Бета 1.0.20a — ручная правка поворота и масштаба (Rotation / Scale) и бесшовная переустановка опоры Reanchor без скачка трека (канал Beta, поверх стабильной 1.0.19).",
+        "В окне «Точная правка» («Править track» / Adjust track) появился переключатель канала правки «Позиция / Поворот / Масштаб». Поворот: тяните вокруг центра кадра Current или вводите градусы в поле (стрелки ±1°, Shift — ±10°). Масштаб: тяните от центра кадра наружу/внутрь или вводите проценты (стрелки ±1%, Shift — ±10%). График под кадром показывает кривую выбранного канала.",
+        "Ручные Rotation и Scale сохраняются вместе с сессией и в JSON, учитываются в «Создать Null» и в «Модель / Итог» (переключатель «Модель» всегда показывает чистый трек нейросети без ручных правок).",
+        "«Применить к слою» теперь с явным выбором каналов (галочки Position / Rotation / Scale): на выделенный слой переносятся только вручную изменённые кадры выбранных каналов, остальные ключи и их Bezier-интерполяция не меняются, а Z масштаба 3D-слоя сохраняется.",
+        "Бесшовная сшивка опор (Guided reanchor, как Track Center Append): кнопка «↪» на строке цепочечной опоры (2-й и следующих) сдвигает весь следующий сегмент так, чтобы кривая позиции продолжалась с новой опоры без скачка в месте перехода, сохраняя локальную скорость нового трека. Повторное нажатие или Ctrl+Z снимает сшивку.",
+        "Кнопка «Сбросить все правки» в окне «Точная правка» возвращает весь трек объекта к результату модели одним действием (отменяется через Ctrl+Z). ПКМ по золотой правке в «Диагностике» также снимает ручные правки поворота/масштаба на этом кадре."
+      ],
+      en: [
+        "Beta 1.0.20a — manual Rotation and Scale editing plus seamless Guided reanchor without trajectory jumps (Beta channel, on top of stable 1.0.19).",
+        "Adjust track now has a Position / Rotation / Scale edit channel switch. Rotation: drag around the Current crop center or type degrees (arrows ±1°, Shift ±10°). Scale: drag outward/inward from the crop center or type percent (arrows ±1%, Shift ±10%). The graph shows the curve of the active channel.",
+        "Manual Rotation and Scale persist in sessions and JSON export/import, are included in Create Null and in the Model / Final switch (Model always shows raw model output without manual edits).",
+        "Apply to layer now has explicit channel checkboxes (Position / Rotation / Scale): only manually edited frames of selected channels are written, other keys and their Bezier interpolation stay untouched, and 3D Scale Z is preserved.",
+        "Guided reanchor (Track Center Append analog): the ↪ button on chain anchor rows (2nd and later) offsets the following segment so the position path continues from the new anchor with zero jump at handoff while preserving the new track's local motion. Toggle again or Ctrl+Z to undo.",
+        "New Reset all edits button in Adjust track reverts all manual corrections of the object in one Undo step. Right-clicking a gold edit in Diagnostics now also removes manual rotation/scale edits on that frame."
+      ]
+    },
     "1.0.19": {
       ru: [
         "Стабильный релиз 1.0.19 (канал Main) — объединяет всё проверенное в бетах 1.0.19a и 1.0.19b: сессии и перенос в JSON, горячие клавиши, переработанную диагностику, точную ручную правку и пресеты модели.",
@@ -1440,6 +1502,7 @@
   };
 
   var releaseDates = {
+    "1.0.20a": "2027-01-02",
     "1.0.19": "2027-01-02",
     "1.0.19b": "2027-01-02",
     "1.0.19a": "2027-01-01",

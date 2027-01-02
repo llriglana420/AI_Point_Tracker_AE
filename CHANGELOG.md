@@ -4,6 +4,20 @@
 
 ## Русский
 
+### [1.0.20a] — 2027-01-02 (Beta)
+
+Бета **1.0.20a** в канал **Beta** (на базе стабильной **1.0.19**). Канал **Main** остаётся на `1.0.19`:
+
+- **Ручная правка Rotation и Scale в окне «Точная правка»:**
+  - переключатель канала правки **«Позиция» / «Поворот» / «Масштаб»** (EN `Position` / `Rotation` / `Scale`); график траектории показывает кривую выбранного канала;
+  - **Поворот**: тяга вокруг центра кропа Current или числовое поле в градусах (стрелки `←/→/↑/↓` — ±1°, `Shift` — ±10°); ручной угол хранится с точностью до 0,01° без скачков развёртки;
+  - **Масштаб**: тяга от центра кропа наружу/внутрь или поле в процентах (стрелки — ±1%, `Shift` — ±10%); единый процент Scale в диапазоне 5–2000%;
+  - ручные Rotation/Scale накладываются поверх расчётных каналов модели, «Двух точек» и сглаживания, сохраняются в сессии и JSON и отмечаются золотым цветом ручных правок на ленте и графике;
+  - переключатель **«Модель / Итог»** при режиме «Модель» показывает чистый выход модели без ручных правок Rotation, Scale и без смещений reanchor.
+- **«Применить к слою» с выбором каналов:** галочки Position / Rotation / Scale над кнопками. Переносятся только вручную изменённые кадры выбранных каналов (`group.manualPositions` / `manualRotations` / `manualScales`); остальные ключи и Bezier-интерполяция выделенного слоя не меняются, записанные ключи получают Linear, Z масштаба 3D-слоя сохраняется. Кнопка **«Создать Null»** автоматически включает запись Rotation и Scale, если по объекту есть ручные правки этих каналов.
+- **Guided reanchor (бесшовная смена опорной текстуры):** кнопка **`↪`** на строке цепочечной опоры (второй и последующих опор в режиме «Цепочка по времени») включает автоматический offset-переход по принципу Track Center Append: весь сегмент от новой опоры смещается так, чтобы путь продолжался с той же позиции и скорости, где закончился предыдущий сегмент, без скачка на смене текстуры, сохраняя локальную траекторию нового прохода и все ручные правки. Повторный клик или `Ctrl+Z` откатывает действие.
+- **«Сбросить все правки» и улучшенная отмена:** кнопка сброса всех ручных правок выбранного объекта одним шагом (с отменой через `Ctrl+Z` вместе с позициями, поворотами и масштабами). «Сбросить кадр» теперь сбрасывает активный канал правки, а ПКМ по золотой правке в «Диагностике» удаляет ручные правки Position, Rotation и Scale на этом кадре.
+
 ### [1.0.19] — 2027-01-02 (Stable)
 
 Стабильный релиз **1.0.19** в канал **Main** — восстановление сессий, экспорт/импорт проекта трека в JSON, перезапускаемая и точная ручная доработка траектории, расширенная диагностика, готовые пресеты модели и серия исправлений точности и интерфейса по итогам тестирования бет `1.0.19a` и `1.0.19b`. Объединяет в себя всё содержимое бет `1.0.19a` и `1.0.19b`:
@@ -538,6 +552,20 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.20a] — 2027-01-02 (Beta)
+
+Beta **1.0.20a** on the **Beta** channel (built on stable **1.0.19**). The **Main** channel stays on `1.0.19`:
+
+- **Manual Rotation and Scale editing in Adjust track:**
+  - edit channel switch **Position / Rotation / Scale**; the trajectory graph plots the active channel's curve;
+  - **Rotation**: drag around the Current crop center or use the degree input (`←/→/↑/↓` ±1°, `Shift` ±10°), stored to 0.01° precision;
+  - **Scale**: drag outward/inward from the crop center or use the percent input (arrows ±1%, `Shift` ±10%), uniform 5–2000%;
+  - manual Rotation/Scale values sit on top of model, two-point and smoothed curves, persist in sessions and JSON, and appear as gold manual edits on the strip and graph;
+  - the **Model / Final** switch's Model mode shows pure model output without manual R/S or reanchor offsets.
+- **Apply to layer channel selection:** Position / Rotation / Scale checkboxes above the action buttons. Only manually edited frames of selected channels are written; other keys and their Bezier interpolation remain untouched, written keys become Linear, and 3D Scale Z is preserved. **Create Null** automatically writes Rotation and Scale when the object has manual R/S edits.
+- **Guided reanchor (seamless texture change):** a **`↪`** button on chain anchor rows (2nd anchor onward in Time chain mode) enables Track Center Append-style offset stitching: the segment from the new anchor is offset so the path continues at the same position and velocity where the previous segment ended, preserving the new pass's local motion and manual edits. Toggle again or press `Ctrl+Z` to revert.
+- **Reset all edits & improved undo:** one-click reset of all manual corrections on the selected object, undoable via `Ctrl+Z` together with positions, rotations and scales. Reset frame now resets the active edit channel, and right-clicking a gold edit in Diagnostics clears Position, Rotation and Scale manual edits on that frame.
 
 ### [1.0.19] — 2027-01-02 (Stable)
 
