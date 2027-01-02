@@ -144,6 +144,7 @@ const eCtx = {
   patchManualUndoStack: [],
   patchCachePlayer: null,
   Math,
+  minFrame: () => 0,
   activeGroup: () => editGroup,
   pointsForGroup: () => editPoints,
   findGroup: () => editGroup,

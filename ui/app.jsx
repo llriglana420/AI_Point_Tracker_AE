@@ -337,6 +337,15 @@ function SettingsModal() {
               </label>
             </div>
           </section>
+          <section className="session-file-section">
+            <h3 className="settings-section-title" data-i18n="sessionFileSectionTitle">Сессия и диагностика</h3>
+            <p className="session-file-hint" data-i18n="sessionFileHint">Сохраните точки, правки и параметры в JSON-файл вместе с диагностическим отчётом — или загрузите такой файл обратно.</p>
+            <div className="session-file-buttons">
+              <button id="exportSessionFileButton" className="session-file-btn" type="button" data-i18n="exportSessionFile">Экспорт в JSON</button>
+              <button id="importSessionFileButton" className="session-file-btn" type="button" data-i18n="importSessionFile">Импорт из JSON</button>
+            </div>
+            <div id="sessionFileStatus" className="session-file-status" role="status" aria-live="polite"></div>
+          </section>
           <div className="service-area">
             <div className="service-right">
               <details className="settings" open={true}>
@@ -688,6 +697,7 @@ function App() {
               </div>
               <div id="videoStage" className="video-stage is-empty">
                 <video id="video" preload="auto" playsInline></video>
+                <canvas id="exactVideoCanvas" className="exact-video-canvas" hidden></canvas>
                 <canvas id="overlay"></canvas>
                 <button id="resetZoomButton" className="zoom-reset" type="button" data-i18n-title="zoomTitle"
                   title="Колесико мыши — масштаб. Нажмите, чтобы сбросить.">100%</button>
@@ -708,6 +718,12 @@ function App() {
                   <button id="nextButton" className="transport-button" type="button" data-i18n-title="nextFrame"
                     data-i18n-aria="nextFrame" title="Следующий кадр" aria-label="Следующий кадр" disabled>+1</button>
                   <span id="timeLabel" className="time-label">00:00:00</span>
+                  <div id="rawModelSwitch" className="raw-model-switch transport-raw-switch" role="group" data-i18n-aria="rawModelSwitchLabel" aria-label="Режим отображения трека">
+                    <button id="viewModelButton" className="raw-model-btn" type="button" aria-pressed="false"
+                      data-i18n="viewModelButton" data-i18n-title="viewModelTitle" title="Показать сырую позицию модели без правок, сглаживания и сдвига">Модель</button>
+                    <button id="viewFinalButton" className="raw-model-btn is-active" type="button" aria-pressed="true"
+                      data-i18n="viewFinalButton" data-i18n-title="viewFinalTitle" title="Показать итоговый трек с правками, сглаживанием и сдвигом">Итог</button>
+                  </div>
                 </div>
               </div>
               <div className="track-range-bar" data-i18n-title="trackRangeBarTitle" title="Локальная подрезка диапазона трека без перезагрузки видео">
@@ -727,40 +743,42 @@ function App() {
                 data-i18n-aria="frameTimeline" aria-label="Кадры видео" />
               <div id="diagnosticTimeline" className="diagnostic-timeline">
                 <div className="diagnostic-timeline-header">
-                  <button id="diagnosticTimelineToggle" className="diag-timeline-toggle" type="button" aria-expanded="true"
-                    data-i18n-title="diagTimelineToggleTitle" title="Свернуть или развернуть ленту диагностики">
-                    <span id="diagTimelineCaret" className="diag-timeline-caret" aria-hidden="true">▾</span>
-                    <span data-i18n="diagTimelineTitle">Диагностика</span>
-                  </button>
+                  <div className="diag-timeline-title-group">
+                    <button id="diagnosticTimelineToggle" className="diag-timeline-toggle" type="button" aria-expanded="true"
+                      data-i18n-title="diagTimelineToggleTitle" title="Свернуть или развернуть ленту диагностики">
+                      <span id="diagTimelineCaret" className="diag-timeline-caret" aria-hidden="true">▾</span>
+                      <span data-i18n="diagTimelineTitle">Диагностика</span>
+                    </button>
+                    <span className="diag-timeline-frame"><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
+                  </div>
                   <div className="diag-timeline-legend">
-                    <span className="diag-key diag-key-anchor" data-i18n="diagLaneAnchorShort">Опоры</span>
-                    <span className="diag-key diag-key-occluded" data-i18n="diagLaneOccShort">Скрытие</span>
-                    <span className="diag-key diag-key-jump" data-i18n="diagLaneJumpShort">Скачок</span>
-                    <span className="diag-key diag-key-manual" data-i18n="diagLaneManualShort">Правка</span>
+                    <span className="diag-key diag-key-anchor" data-i18n-title="diagLaneAnchorTitle" title="Опорные точки объектов на ленте"><span data-i18n="diagLaneAnchorShort">Опоры</span> <b id="diagAnchorCount" className="diag-key-count">0</b></span>
+                    <button id="legendOccludedButton" className="diag-key diag-key-occluded diag-key-btn" type="button" disabled
+                      data-i18n-title="diagLaneOccTitle" title="Скрытие — нажмите, чтобы перейти к следующему такому кадру"><span data-i18n="diagLaneOccShort">Скрытие</span> <b className="diag-key-count">0</b></button>
+                    <button id="legendJumpButton" className="diag-key diag-key-jump diag-key-btn" type="button" disabled
+                      data-i18n-title="diagLaneJumpTitle" title="Скачок — нажмите, чтобы перейти к следующему такому кадру"><span data-i18n="diagLaneJumpShort">Скачок</span> <b className="diag-key-count">0</b></button>
+                    <button id="legendManualButton" className="diag-key diag-key-manual diag-key-btn" type="button" disabled
+                      data-i18n-title="diagLaneManualTitle" title="Правка — нажмите, чтобы перейти к следующей правке"><span data-i18n="diagLaneManualShort">Правка</span> <b className="diag-key-count">0</b></button>
+                    <span id="problemSummary" className="diag-timeline-total">Проблем: 0</span>
                   </div>
                 </div>
                 <div id="diagnosticTimelineBody" className="diagnostic-timeline-body">
                   <canvas id="diagnosticTimelineCanvas" className="diagnostic-timeline-canvas" height="52"></canvas>
                 </div>
-              </div>
-              <div className="frame-row">
-                <span><span data-i18n="frame">Кадр</span> <strong id="frameLabel">—</strong></span>
-              </div>
-
-
-              <div className="viewer-diagnostics">
-                <div className="preview-diagnostics">
-                  <div className="problem-navigation">
-                    <button id="previousProblemButton" type="button" data-i18n="prevProblem" disabled>Предыдущая</button>
-                    <button id="nextProblemButton" type="button" data-i18n="nextProblem" disabled>Следующая</button>
+                <div className="diag-timeline-footer">
+                  <div className="diag-object-tools">
+                    <select id="diagObjectSelect" className="diag-object-select" aria-label="Объект диагностики"
+                      data-i18n-aria="diagObjectSelectLabel" data-i18n-title="diagObjectSelectTitle"
+                      title="Объект, для которого показывается лента и счётчики диагностики"></select>
+                    <button id="diagEditObjectButton" className="diag-edit-object-btn" type="button" disabled
+                      data-i18n="adjustPointAction" data-i18n-title="diagEditObjectButtonTitle"
+                      title="Быстрая правка точки выбранного объекта на превью">Правка</button>
                   </div>
-                </div>
-                <div className="diagnostic-meta">
-                  <span id="problemSummary">Проблемных кадров нет</span>
-                  <div className="diagnostic-legend">
-                    <button id="legendOccludedButton" className="legend-chip legend-occluded" type="button" disabled>Оккл 0</button>
-                    <button id="legendJumpButton" className="legend-chip legend-jump" type="button" disabled>Скач 0</button>
-                    <button id="legendManualButton" className="legend-chip legend-manual" type="button" disabled>Прав 0</button>
+                  <div className="problem-navigation">
+                    <button id="previousProblemButton" type="button" data-i18n-title="prevProblem" data-i18n-aria="prevProblem"
+                      title="← Раньше" aria-label="Раньше" disabled>←</button>
+                    <button id="nextProblemButton" type="button" data-i18n-title="nextProblem" data-i18n-aria="nextProblem"
+                      title="Позже →" aria-label="Позже" disabled>→</button>
                   </div>
                 </div>
               </div>
@@ -784,12 +802,12 @@ function App() {
                 <button id="addPointModeButton" className="mode-button is-active" type="button" data-i18n="addPointMode">Добавить точку</button>
                 <button id="importTrackButton" className="mode-button" type="button"
                   data-i18n="importTrackButton" data-i18n-title="importTrackTitle"
-                  title="Импортировать ключи Position с выделенных в композиции слоёв">Импорт Track</button>
+                  title="Импортировать ключи Position с выделенных в композиции слоёв">Импорт track</button>
                 <button id="adjustModeButton" className="mode-button" type="button" data-i18n="adjustMode"
                   data-i18n-title="refineEntryTitle" data-i18n-aria="refineEntryTitle"
-                  title="Открыть окно точной правки трека с эталоном">Править трек</button>
+                  title="Открыть окно точной правки трека с эталоном">Править track</button>
               </div>
-              <div id="pointModeHint" className="point-mode-hint" data-i18n="refineEntryHint">Клик по видео — добавить точку. «Править трек» — окно точной правки с эталоном.</div>
+              <div id="pointModeHint" className="point-mode-hint" data-i18n="refineEntryHint">Клик по видео — точка. «Импорт track» — Position-ключи с выделенных слоёв. «Править track» — окно правки с эталоном.</div>
               <div id="partialTrackPanel" className="partial-track-panel" hidden>
                 <div className="partial-track-caption" data-i18n="partialTrackCaption">Досчёт из текущей позиции точки со склейкой</div>
                 <div className="partial-track-actions">
@@ -834,7 +852,7 @@ function App() {
                 <span data-i18n="mergeHint">Отметьте объекты для объединения</span>
               </div>
               <details className="smooth-panel" id="smoothPanel">
-                <summary data-i18n="smoothTitle">Сгладить трек</summary>
+                <summary data-i18n="smoothTitle">Сгладить (Smooth Track)</summary>
                 <div className="smooth-content">
                   <label className="smooth-radius-row">
                     <span data-i18n="smoothRadius">Окно сглаживания</span>
@@ -848,7 +866,7 @@ function App() {
                   </div>
                   <label className="smooth-start-row">
                     <input id="smoothIncludeStart" type="checkbox" />
-                    <span data-i18n="smoothIncludeStart">Сглаживать первые кадры</span>
+                    <span data-i18n="smoothIncludeStart">Сгладить начало track</span>
                   </label>
                   <p className="smooth-hint" data-i18n="smoothHint">Ручные правки и опоры не сдвигаются. Результат сразу виден на превью и записывается через «Создать Null».</p>
                   <div className="smooth-actions">
@@ -892,6 +910,17 @@ function App() {
 
             <section className="track-options" data-i18n-aria="trackOptionsTitle" aria-label="Параметры трека и Null">
               <div className="track-options-heading" data-i18n="trackOptionsTitle">Параметры трека и Null</div>
+              <label className="model-preset-row" data-i18n-title="modelPresetTitle" title="Готовый набор параметров модели под типичную задачу">
+                <span data-i18n="modelPresetLabel">Пресет модели</span>
+                <select id="modelPresetSelect" defaultValue="standard">
+                  <option value="standard" data-i18n="presetStandard">Стандарт</option>
+                  <option value="smallObject" data-i18n="presetSmallObject">Мелкий объект</option>
+                  <option value="fastPreview" data-i18n="presetFastPreview">Быстрое превью</option>
+                  <option value="complexScene" data-i18n="presetComplexScene">Сложная сцена</option>
+                  <option value="custom" disabled data-i18n="presetCustom">Свои настройки</option>
+                </select>
+              </label>
+              <div id="modelPresetHint" className="model-preset-hint"></div>
               <div className="null-offset-row" data-i18n-title="nullOffsetTitle" title="Смещение точки крепления Null в пикселях композиции">
                 <span className="null-offset-caption" data-i18n="nullOffsetLabel">Смещение Null</span>
                 <label className="null-offset-field"><span>X</span>
@@ -900,6 +929,17 @@ function App() {
                 <label className="null-offset-field"><span>Y</span>
                   <input id="nullOffsetY" type="number" step="1" defaultValue="0" />
                 </label>
+              </div>
+              <div className="null-offset-row track-offset-row" data-i18n-title="trackOffsetTitle" title="Сдвигает весь маршрут выбранного объекта в панели, на превью и при экспорте на Null или слой">
+                <span className="null-offset-caption" data-i18n="trackOffsetLabel">Сдвиг трека</span>
+                <label className="null-offset-field"><span>X</span>
+                  <input id="trackOffsetX" type="number" step="1" defaultValue="0" />
+                </label>
+                <label className="null-offset-field"><span>Y</span>
+                  <input id="trackOffsetY" type="number" step="1" defaultValue="0" />
+                </label>
+                <button id="trackOffsetResetButton" className="range-step-button track-offset-reset" type="button"
+                  data-i18n-title="trackOffsetResetTitle" title="Сбросить сдвиг трека в 0">↺</button>
               </div>
               <label className="drift-control-row" data-i18n-title="driftSensitivityTitle" title="Ищет плавное сползание точки с объекта по совпадению патча и подсвечивает такие кадры в существующих «Скачках»">
                 <span className="drift-control-caption" data-i18n="driftSensitivityLabel">Контроль сползания</span>
@@ -950,7 +990,7 @@ function App() {
           <TrackingProgress />
         </section>
 
-        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.19a</span></footer>
+        <footer><span data-i18n="localTracking">Локальный трекинг</span> · TAPNext++ · <span id="versionLabel">v1.0.19b</span></footer>
       </main>
       <WhatsNewDialog />
       <SettingsModal />

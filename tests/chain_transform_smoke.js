@@ -182,7 +182,7 @@ assert.ok(Math.abs(threeRes.scale[2][0] - 200) < 1e-4, "Outlier marker rejected:
     assert.ok(ctx.state.adjustPointId, "Enter adjust mode");
     ctx.toggleAdjustMode();
     assert.strictEqual(ctx.state.adjustPointId, null, "No-arg toggleAdjustMode (Готово) exits adjust mode");
-    assert.ok(panelSource.includes("if (groupInAdjust) toggleAdjustMode();"), "Card Готово button calls no-arg exit");
+    assert.ok(!panelSource.includes("if (groupInAdjust) toggleAdjustMode();") && panelSource.includes("toggleAdjustMode(group.id, point.id)"), "Duplicate bottom card adjust removed; row toggleAdjustMode used");
     console.log("Chain and transform smoke test: OK (plan, stitch, chain partial merge+undo, exact anchors, Готово exit, rotation/scale, outliers)");
   } finally {
     fs.rmSync(tempRoot, {recursive: true, force: true});

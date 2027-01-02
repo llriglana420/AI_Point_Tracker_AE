@@ -22,8 +22,12 @@ assert.ok(panel.includes('if (elements.importTrackButton) elements.importTrackBu
 const i18nCtx = {window: {}};
 vm.runInNewContext(fs.readFileSync(path.join(root, "cep", "js", "i18n.js"), "utf8"), i18nCtx);
 const I18N = i18nCtx.window.AIPT_I18N;
-assert.strictEqual(I18N.t("ru", "importTrackButton"), "Импорт Track");
-assert.strictEqual(I18N.t("en", "importTrackButton"), "Import Track");
+assert.strictEqual(I18N.t("ru", "importTrackButton"), "Импорт track");
+assert.strictEqual(I18N.t("ru", "adjustMode"), "Править track");
+assert.strictEqual(I18N.t("ru", "smoothTitle"), "Сгладить (Smooth Track)");
+assert.strictEqual(I18N.t("ru", "smoothIncludeStart"), "Сгладить начало track");
+assert.strictEqual(I18N.t("en", "smoothTitle"), "Smooth track");
+assert.strictEqual(I18N.t("en", "importTrackButton"), "Import track");
 ["importTrackTitle", "importTrackBusy", "importTrackDone", "importTrackDoneSkipped", "importTrackEmpty"].forEach(function (k) {
   assert.ok(I18N.has("ru", k) && I18N.has("en", k), "i18n present for " + k);
 });

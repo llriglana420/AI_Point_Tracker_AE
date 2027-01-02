@@ -87,7 +87,7 @@ assert.ok(/\.multi-point-card #pointList\s*\{[^}]*overflow-y:\s*auto/.test(css.s
 /* DOM order: range & timeline remain in viewer; options and shared actions follow the workspace */
 const rangeIdx = app.indexOf('className="track-range-bar"');
 const sliderIdx = app.indexOf('id="frameSlider"');
-const diagIdx = app.indexOf('className="viewer-diagnostics"');
+const diagIdx = app.indexOf('id="diagnosticTimeline"');
 const optionsIdx = app.indexOf('className="track-options"');
 const actIdx = app.indexOf('<section className="actions action-dock"');
 assert.ok(rangeIdx < sliderIdx && sliderIdx < diagIdx && diagIdx < optionsIdx && optionsIdx < actIdx,

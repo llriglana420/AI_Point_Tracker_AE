@@ -57,6 +57,7 @@ const renderCtx = {
   createElement: (tag, cls, text) => { const e = makeEl(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; },
   createActionButton: (text, cls) => { const e = makeEl("button"); e.textContent = text || ""; e.className = cls || ""; return e; },
   t: (key) => key,
+  minFrame: () => 0,
   findGroup: (id) => renderState.groups.find((g) => g.id === id) || null,
   findPoint: () => null,
   activeGroup: () => renderState.groups[0],

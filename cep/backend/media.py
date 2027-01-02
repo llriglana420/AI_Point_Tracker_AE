@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import math
@@ -964,7 +965,7 @@ def probe_video(input_path: str, ffmpeg: str | None = None) -> dict:
 
 def make_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("preview", "probe", "scenes", "match-patch"))
+    parser.add_argument("mode", choices=("preview", "probe", "scenes", "match-patch", "frame-server"))
     parser.add_argument("--ffmpeg", default=None)
     parser.add_argument("--source-kind", choices=("movie", "sequence"), default="movie")
     parser.add_argument("--input", default="")
@@ -980,6 +981,7 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--cache-dir", default=None)
     parser.add_argument("--output", default=None)
     parser.add_argument("--max-size", type=int, default=960)
+    parser.add_argument("--source-frame-count", type=int, default=None)
     parser.add_argument("--threshold", type=float, default=0.11)
     parser.add_argument("--jobs", default=None)
     parser.add_argument("--patch-size", type=int, default=0, help="Patch size in normalized 960px working width pixels (0 = auto)")
@@ -988,8 +990,73 @@ def make_parser() -> argparse.ArgumentParser:
     return parser
 
 
+
+def run_frame_server(args: argparse.Namespace) -> None:
+    """Long-lived stdin/stdout worker serving exact frames by absolute source index as JPEG base64.
+    Protocol: one JSON object per line {"id": n, "frame": idx} -> {"type": "frame", "id": n, "frame": idx, "data": "..."}.
+    Exits cleanly on stdin EOF or {"cmd": "quit"}.
+    """
+    ffmpeg = resolve_ffmpeg(args.ffmpeg)
+    src_path = str(Path(args.input).expanduser().resolve())
+    end_limit = int(args.source_frame_count or args.frame_count or 0)
+    if end_limit <= 0:
+        end_limit = 10_000_000
+    reader = None
+    max_w = max(64, min(int(args.max_size or 960), int(args.width or args.max_size or 960)))
+    for raw in sys.stdin:
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            req = json.loads(line)
+        except Exception:
+            continue
+        if not isinstance(req, dict):
+            continue
+        if req.get("cmd") == "quit":
+            break
+        req_id = req.get("id")
+        try:
+            frame_index = int(req.get("frame"))
+            if frame_index < 0 or frame_index >= end_limit:
+                raise MediaError("invalid_source", f"Frame {frame_index} outside [0, {end_limit})")
+            if reader is None:
+                reader = FFmpegFrameSource(
+                    ffmpeg=ffmpeg,
+                    kind=args.source_kind,
+                    input_path=src_path,
+                    color_space=args.color_space,
+                    width=int(args.width),
+                    height=int(args.height),
+                    fps=float(args.fps or 25.0),
+                    frame_count=end_limit,
+                    sequence_start=int(args.sequence_start or 0),
+                    trim_start=0,
+                    trim_end=end_limit,
+                )
+            bgr = reader.read(frame_index)
+            if bgr.shape[1] > max_w:
+                th = max(2, int(round(bgr.shape[0] * max_w / float(bgr.shape[1]))))
+                small = cv2.resize(bgr, (max_w, th), interpolation=cv2.INTER_LINEAR)
+            else:
+                small = bgr
+            ok, buf = cv2.imencode(".jpg", small, [int(cv2.IMWRITE_JPEG_QUALITY), 86])
+            if not ok:
+                raise MediaError("decode_failed", "JPEG encoding failed")
+            emit("frame", id=req_id, frame=frame_index, width=int(small.shape[1]), height=int(small.shape[0]),
+                 data=base64.b64encode(buf.tobytes()).decode("ascii"))
+        except Exception as exc:
+            emit("frame-error", id=req_id, frame=req.get("frame"), message=str(exc)[:300])
+    if reader is not None:
+        reader.close()
+
+
 def main() -> int:
     raw_mode = sys.argv[1] if len(sys.argv) > 1 else ""
+    if raw_mode == "frame-server":
+        args = make_parser().parse_args()
+        run_frame_server(args)
+        return 0
     if raw_mode != "probe" and np is None:
         emit(
             "error", code="dependencies_missing", dependencies=["numpy"],

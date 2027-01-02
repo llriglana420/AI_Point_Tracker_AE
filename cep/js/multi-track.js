@@ -867,10 +867,33 @@
     return Math.max(1, Math.round(remaining));
   }
 
+  function applyTrackOffset(result, offset) {
+    if (!result || !result.tracks || !result.tracks[0] || !offset) return result;
+    var ox = Number(offset.x) || 0, oy = Number(offset.y) || 0;
+    if (!ox && !oy) return result;
+    var track = result.tracks[0];
+    var positions = track.positions || [];
+    for (var i = 0; i < positions.length; i++) {
+      if (positions[i]) positions[i] = [positions[i][0] + ox, positions[i][1] + oy];
+    }
+    return result;
+  }
+
+  function buildRawModelResult(group, allPoints) {
+    if (!group) return null;
+    var clean = {};
+    for (var k in group) if (Object.prototype.hasOwnProperty.call(group, k)) clean[k] = group[k];
+    clean.manualPositions = {};
+    clean.smoothedResult = null;
+    clean.trackOffset = null;
+    return buildBaseGroupResult(clean, allPoints);
+  }
+
   function buildGroupResult(group, allPoints) {
     var result = group.smoothedResult ? cloneGroupResult(group.smoothedResult) : buildBaseGroupResult(group, allPoints);
     if (!result) return null;
     result = applyGroupManualOverrides(group, result);
+    result = applyTrackOffset(result, group.trackOffset);
     result = applyWhenHidden(result, group.whenHidden || "model");
     return result;
   }
@@ -1146,6 +1169,9 @@
     assembleCutTrack: assembleCutTrack,
     planCutIntervals: planCutIntervals,
     buildChainSegments: buildChainSegments,
+    buildBaseGroupResult: buildBaseGroupResult,
+    buildRawModelResult: buildRawModelResult,
+    applyTrackOffset: applyTrackOffset,
     buildGroupResult: buildGroupResult,
     buildTwoPointResult: buildTwoPointResult,
     chainOwnerIntervals: chainOwnerIntervals,

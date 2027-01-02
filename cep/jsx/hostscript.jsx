@@ -268,6 +268,33 @@ function AIPT_clampCompTime(comp, time) {
 }
 
 /* Revalidates a saved session context without changing AE selection or composition time. */
+/* Native OS file dialogs for session JSON import/export — file bytes are read/written by panel Node fs */
+function AIPT_sessionSaveFileDialog(defaultName, language) {
+    AIPT_setLanguage(language);
+    try {
+        var prompt = language === "en" ? "Save OpenTrack session JSON" : "Сохранить сессию OpenTrack в JSON";
+        var target = File.saveDialog(prompt, "*.json");
+        if (!target) return AIPT_result(true, {cancelled: true});
+        var path = target.fsName;
+        if (!/\.json$/i.test(path)) path += ".json";
+        return AIPT_result(true, {path: path});
+    } catch (error) {
+        return AIPT_result(false, {error: error.toString()});
+    }
+}
+
+function AIPT_sessionOpenFileDialog(language) {
+    AIPT_setLanguage(language);
+    try {
+        var prompt = language === "en" ? "Open OpenTrack session JSON" : "Открыть файл сессии OpenTrack JSON";
+        var target = File.openDialog(prompt, "*.json", false);
+        if (!target) return AIPT_result(true, {cancelled: true});
+        return AIPT_result(true, {path: target.fsName});
+    } catch (error) {
+        return AIPT_result(false, {error: error.toString()});
+    }
+}
+
 function AIPT_revalidateSessionContext(contextText, language) {
     AIPT_setLanguage(language);
     try {

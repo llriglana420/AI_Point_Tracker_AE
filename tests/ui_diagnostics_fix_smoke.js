@@ -91,7 +91,7 @@ for (const id of ["legendOccludedButton", "legendJumpButton", "legendManualButto
   assert.ok(app.includes(`id="${id}"`), `Missing chip ${id} in app.jsx`);
   assert.ok(panel.includes(`"${id}"`), `Missing ${id} in panel.js element init list`);
 }
-assert.ok(app.indexOf('id="problemSummary"') < app.indexOf('id="legendOccludedButton"'), "Summary and colored count chips sit together in diagnostic-meta");
+assert.ok(app.indexOf('id="problemSummary"') > app.indexOf('id="legendManualButton"'), "Total problem summary sits after the legend counts in the diagnostics header");
 assert.ok(panel.includes("var effectiveResult = point.result || (isChainGroup ? chainGroupResult : null);"), "Member row uses effective group result for chain tracks");
 
 /* 4) adjustPointAt actually corrects tracks stored in customTrack (point.result === null) and normal point.result */
@@ -107,6 +107,7 @@ function runAdjustScenario(scenario) {
   const actx = {
     window: {AIPT_Multi: M},
     state: fakeState,
+    minFrame: () => 0,
     findPoint: () => p,
     findGroup: () => g,
     pointsForGroup: () => [p],
@@ -188,7 +189,7 @@ assert.ok(css.includes(".channel-switch { flex: 0 0 auto; }"), "Channel switch n
 const updateRowRule = css.match(/\.update-controls-row\s*\{([^}]*)\}/)[1];
 assert.ok(updateRowRule.includes("flex-wrap: wrap"), "Update controls row wraps instead of clipping Beta button");
 
-assert.ok(panel.includes('"object-action" + (groupInAdjust ? " is-finish-adjust" : "")'), "Card adjust button gets finish class when in adjust mode");
+assert.ok(panel.includes('"member-action" + (point.id === state.adjustPointId ? " is-active" : "")') && panel.includes("group-add-point"), "Row adjust button highlights active state and +Point sits on row");
 assert.ok(/\.object-action\.is-finish-adjust\s*\{[^}]*background:\s*#248a3c/.test(css), "Finish adjust button has green accent like refresh footage button");
 
 assert.ok(panel.includes('var memberActionsGroup = createElement("span", "member-actions-group")') && panel.includes("memberActionsGroup.appendChild(removeButton)"), "Action buttons grouped so delete cross never orphans on next line");

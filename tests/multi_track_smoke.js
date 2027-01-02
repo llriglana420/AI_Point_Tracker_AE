@@ -65,9 +65,9 @@ const clickEnd = panel.indexOf("});", clickStart);
 const clickBlock = panel.slice(clickStart, clickEnd);
 assert.ok(clickBlock.includes('"SELECT"') && clickBlock.includes('"OPTION"'), "Card click must ignore native select interactions");
 assert.ok(!clickBlock.includes("renderPointList()"), "Card click must not destroy and recreate select DOM");
-const appendOrder = panel.indexOf("memberActionsGroup.appendChild(jumpButton)") < panel.indexOf("memberActionsGroup.appendChild(rowAdjustButton)") &&
-  panel.indexOf("memberActionsGroup.appendChild(rowAdjustButton)") < panel.indexOf("memberActionsGroup.appendChild(removeButton)") &&
-  panel.indexOf("memberActionsGroup.appendChild(jumpButton)") >= 0;
-assert.ok(appendOrder, "Row Edit button sits between Frame and Delete");
+const appendOrder = panel.indexOf("memberActionsGroup.appendChild(rowAdjustButton)") < panel.indexOf("memberActionsGroup.appendChild(removeButton)") &&
+  panel.indexOf("memberActionsGroup.appendChild(rowAdjustButton)") >= 0 && !panel.includes("memberActionsGroup.appendChild(addHereButton)");
+assert.ok(appendOrder && panel.includes('createElement("div", "object-group-tools")') && panel.indexOf("card.appendChild(groupToolsBar);") >= 0 && panel.indexOf("card.appendChild(groupToolsBar);") < panel.indexOf("card.appendChild(membersList);"),
+  "Group-level tools bar sits above member rows and row actions hold only Edit/Delete");
 
 console.log("Multi-track smoke test: OK (grouping, aligned centroids, visibility, jumps, manual edits, batch UI)");

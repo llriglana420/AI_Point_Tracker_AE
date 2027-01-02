@@ -21,6 +21,7 @@ const context = {
   t: (key, params) => "Объект " + params.number,
   nextColor: () => "#1D62DB",
   colorLabel: () => 1,
+  minFrame: () => 0,
   setMessage() {},
   updatePointDisplay() {},
   updateButtons() {},

@@ -1,7 +1,7 @@
 (function () {
   "use strict";
 
-  var CURRENT_VERSION = "1.0.19a";
+  var CURRENT_VERSION = "1.0.19b";
   var UPDATE_REPO = "llriglana420/Open_tracker_AE";
   var WHATS_NEW_STORAGE_KEY = "aipt.whatsNewSeenVersion";
   var TRACK_COLORS = ["#3b8bff", "#59d6a3", "#f59e0b", "#e879f9", "#22d3ee", "#fb7185", "#a3e635"];
@@ -211,6 +211,9 @@
     if (typeof syncRefineApplyFeedback === "function") syncRefineApplyFeedback();
     if (typeof renderSessionBanner === "function") renderSessionBanner();
     if (typeof drawDiagnosticTimeline === "function") drawDiagnosticTimeline();
+    if (typeof syncModelPresetUI === "function") syncModelPresetUI();
+    if (typeof syncRawModelSwitchUI === "function") syncRawModelSwitchUI();
+    if (typeof syncSessionFileFeedback === "function") syncSessionFileFeedback();
   }
 
   function setFootageLoading(stage, detail) {
@@ -599,7 +602,7 @@
     state.points.push(point);
     state.activeGroupId = groupId;
     state.groupSelection = [groupId];
-    setMessage("pointAdded", "", {frame: frame});
+    setMessage("pointAdded", "", {frame: frame - minFrame()});
     updatePointDisplay();
     updateButtons();
     drawOverlay();
@@ -719,9 +722,17 @@
   }
 
   function adjustPointAt(x, y) {
+    if (typeof shouldDeferEditForExactFrame === "function" && shouldDeferEditForExactFrame()) {
+      if (typeof queueExactFrameEdit === "function") {
+        var deferAdjustX = x, deferAdjustY = y, deferAdjustFrame = state.currentFrame;
+        queueExactFrameEdit(deferAdjustFrame, function () { adjustPointAt(deferAdjustX, deferAdjustY); });
+      }
+      return;
+    }
     if (state.lockView && typeof setLockView === "function") setLockView(false);
     var point = findPoint(state.adjustPointId);
     if (!point) return;
+    if (typeof pushManualEditHistory === "function") pushManualEditHistory(0);
     var pointGroup = findGroup(point.groupId);
     if (pointGroup) {
       pointGroup.smoothedResult = null;
@@ -732,13 +743,14 @@
         var chainEffective = window.AIPT_Multi.buildGroupResult(pointGroup, state.points);
         if (chainEffective) {
           if (!pointGroup.manualPositions) pointGroup.manualPositions = {};
-          pointGroup.manualPositions[state.currentFrame] = [x, y];
+          var chainOff = (pointGroup.trackOffset && typeof pointGroup.trackOffset === "object") ? [Number(pointGroup.trackOffset.x) || 0, Number(pointGroup.trackOffset.y) || 0] : [0, 0];
+          pointGroup.manualPositions[state.currentFrame] = [Math.round((x - chainOff[0]) * 10) / 10, Math.round((y - chainOff[1]) * 10) / 10];
           if (point.frame === state.currentFrame) {
             point.x = x;
             point.y = y;
           }
           state.activeGroupId = pointGroup.id;
-          setMessage("manualPointAdjusted", "success", {frame: state.currentFrame});
+          setMessage("manualPointAdjusted", "success", {frame: state.currentFrame - minFrame()});
           updatePointDisplay();
           updateButtons();
           drawOverlay();
@@ -751,7 +763,7 @@
         point.result = null;
         point.manualFrames = {};
         state.activeGroupId = pointGroup.id;
-        setMessage("manualPointAdjusted", "success", {frame: state.currentFrame});
+        setMessage("manualPointAdjusted", "success", {frame: state.currentFrame - minFrame()});
         updatePointDisplay();
         updateButtons();
         drawOverlay();
@@ -762,7 +774,8 @@
     var track = point.result && point.result.tracks ? point.result.tracks[0] : null;
     var index = window.AIPT_Multi.positionIndex(point.result, state.currentFrame);
     if (track && index >= 0) {
-      track.positions[index] = [x, y];
+      var adjOff = (pointGroup && pointGroup.trackOffset && typeof pointGroup.trackOffset === "object") ? [Number(pointGroup.trackOffset.x) || 0, Number(pointGroup.trackOffset.y) || 0] : [0, 0];
+      track.positions[index] = [Math.round((x - adjOff[0]) * 10) / 10, Math.round((y - adjOff[1]) * 10) / 10];
       track.occluded[index] = false;
       if (track.drift) track.drift[index] = false;
       point.manualFrames[state.currentFrame] = true;
@@ -779,7 +792,7 @@
     }
     var group = findGroup(point.groupId);
     if (group) state.activeGroupId = group.id;
-    setMessage("manualPointAdjusted", "success", {frame: state.currentFrame});
+    setMessage("manualPointAdjusted", "success", {frame: state.currentFrame - minFrame()});
     updatePointDisplay();
     updateButtons();
     drawOverlay();
@@ -788,6 +801,7 @@
   function mergeSelectedGroups() {
     var selected = state.groupSelection.filter(function (id) { return !!findGroup(id); });
     if (selected.length < 2 || state.process) return;
+    if (typeof pushStructureUndoSnapshot === "function") pushStructureUndoSnapshot();
     var target = null;
     for (var i = 0; i < state.groups.length; i++) {
       if (selected.indexOf(state.groups[i].id) !== -1) { target = state.groups[i]; break; }
@@ -1031,18 +1045,6 @@
       });
       hiddenLabel.appendChild(hiddenSelect);
       hiddenRow.appendChild(hiddenLabel);
-
-      var opacityLabel = createElement("label", "opacity-key-label");
-      opacityLabel.title = t("opacityKeysTitle");
-      var opacityBox = createElement("input");
-      opacityBox.type = "checkbox";
-      opacityBox.checked = !!group.writeOpacity;
-      opacityBox.disabled = busy;
-      opacityBox.setAttribute("aria-label", t("opacityKeysTitle"));
-      opacityBox.addEventListener("change", function () { group.writeOpacity = opacityBox.checked; });
-      opacityLabel.appendChild(opacityBox);
-      opacityLabel.appendChild(createElement("span", "", t("writeOpacityShort")));
-      hiddenRow.appendChild(opacityLabel);
       card.appendChild(hiddenRow);
       var hiddenHintKey = currentHiddenMode === "skip" ? "hiddenHintSkip" : (currentHiddenMode === "interpolate" ? "hiddenHintInterpolate" : "hiddenHintModel");
       card.appendChild(createElement("div", "object-mode-hint is-hidden-mode-hint", t(hiddenHintKey)));
@@ -1086,7 +1088,7 @@
         });
 
         var info = createElement("span", "member-coordinates", t("memberCoordinates", {
-          frame: point.frame, x: point.x.toFixed(0), y: point.y.toFixed(0)
+          frame: point.frame - minFrame(), x: point.x.toFixed(0), y: point.y.toFixed(0)
         }));
 
         var effectiveResult = point.result || (isChainGroup ? chainGroupResult : null);
@@ -1126,12 +1128,7 @@
         var resultLabel = createElement("span", "member-state", effectiveResult ? t("resultFrames", {
           count: resultFrameCount
         }) : t("noResultShort"));
-        var jumpButton = createActionButton(t("jumpShort"), "member-action", function () {
-          state.activeGroupId = group.id;
-          setCurrentFrame(point.frame, true);
-          updatePointDisplay();
-        }, t("jumpToQuery"));
-        var rowAdjustButton = createActionButton(t("adjustPointAction"), "member-action" + (point.id === state.adjustPointId ? " is-active" : ""), function () {
+        var rowAdjustButton = createActionButton(point.id === state.adjustPointId ? t("finishAdjust") : t("adjustPointAction"), "member-action" + (point.id === state.adjustPointId ? " is-active" : ""), function () {
           state.activeGroupId = group.id;
           if (state.adjustPointId === point.id) {
             state.adjustPointId = null;
@@ -1139,9 +1136,10 @@
             updateButtons();
             drawOverlay();
           } else {
+            if (state.currentFrame !== point.frame) setCurrentFrame(point.frame, true);
             toggleAdjustMode(group.id, point.id);
           }
-        }, t("adjustPointActionTitle"));
+        }, point.id === state.adjustPointId ? t("adjustPointActiveExitTitle") : t("adjustPointActionTitle"));
         rowAdjustButton.disabled = busy;
         var removeButton = createActionButton("×", "member-action", function () { deletePoint(point.id); }, t("deletePoint"));
         removeButton.disabled = busy;
@@ -1174,51 +1172,38 @@
         }
         memberRow.appendChild(resultLabel);
         var memberActionsGroup = createElement("span", "member-actions-group");
-        memberActionsGroup.appendChild(jumpButton);
         memberActionsGroup.appendChild(rowAdjustButton);
         memberActionsGroup.appendChild(removeButton);
         memberRow.appendChild(memberActionsGroup);
         membersList.appendChild(memberRow);
       });
-      card.appendChild(membersList);
 
-      var actions = createElement("div", "object-actions");
-      var trackIds = members.filter(function (point) { return point.enabled; }).map(function (point) { return point.id; });
-      var retrack = createActionButton(t("retrackObject"), "object-action", function () {
-        state.activeGroupId = group.id;
-        runTracking(trackIds);
-      }, t("retrackObject"));
-      retrack.disabled = busy || !group.enabled || !trackIds.length;
-      var groupInAdjust = !!(state.adjustPointId && members.some(function (point) { return point.id === state.adjustPointId; }));
-      var adjust = createActionButton(groupInAdjust ? t("finishAdjust") : t("adjustObject"), "object-action" + (groupInAdjust ? " is-finish-adjust" : ""), function () {
-        if (groupInAdjust) toggleAdjustMode();
-        else toggleAdjustMode(group.id);
-      }, t("adjustMode"));
-      adjust.disabled = busy || !members.length;
-      var addHere = createActionButton(t("addPointToObject"), "object-action object-add-point", function () {
+      var groupToolsBar = createElement("div", "object-group-tools");
+      var addHereButton = createActionButton(t("addPointToObject"), "group-add-point" + (group.id === state.addTargetGroupId ? " is-active" : ""), function () {
         toggleAddTargetGroup(group.id);
       }, t("addPointToObjectTitle"));
-      addHere.disabled = busy || !group.enabled;
-      if (group.id === state.addTargetGroupId) addHere.classList.add("is-active");
-      actions.appendChild(addHere);
-      actions.appendChild(retrack);
-      actions.appendChild(adjust);
+      addHereButton.disabled = busy || !group.enabled;
+      groupToolsBar.appendChild(addHereButton);
 
-      var selectLabel = createElement("label", "merge-check");
-      var selectInput = createElement("input");
-      selectInput.type = "checkbox";
-      selectInput.checked = state.groupSelection.indexOf(group.id) !== -1;
-      selectInput.disabled = busy;
-      selectInput.setAttribute("aria-label", t("mergeSelected"));
-      selectInput.addEventListener("change", function () {
-        if (selectInput.checked && state.groupSelection.indexOf(group.id) === -1) state.groupSelection.push(group.id);
-        if (!selectInput.checked) state.groupSelection = state.groupSelection.filter(function (id) { return id !== group.id; });
+      var mergeLabel = createElement("label", "group-merge-check");
+      mergeLabel.title = t("mergeHint");
+      var mergeBox = createElement("input");
+      mergeBox.type = "checkbox";
+      mergeBox.checked = state.groupSelection.indexOf(group.id) !== -1;
+      mergeBox.disabled = busy;
+      mergeBox.setAttribute("aria-label", t("mergeSelected"));
+      mergeBox.addEventListener("change", function () {
+        if (mergeBox.checked && state.groupSelection.indexOf(group.id) === -1) state.groupSelection.push(group.id);
+        if (!mergeBox.checked) state.groupSelection = state.groupSelection.filter(function (id) { return id !== group.id; });
         updateButtons();
       });
-      selectLabel.appendChild(selectInput);
-      selectLabel.appendChild(createElement("span", "", t("mergeShort")));
-      actions.appendChild(selectLabel);
-      card.appendChild(actions);
+      mergeLabel.appendChild(mergeBox);
+      mergeLabel.appendChild(createElement("span", "", t("mergeShort")));
+      groupToolsBar.appendChild(mergeLabel);
+
+      card.appendChild(groupToolsBar);
+      card.appendChild(membersList);
+
       renderedCards.push(card);
     });
     elements.pointList.innerHTML = "";
@@ -1330,6 +1315,7 @@
     renderPointList();
     renderOverlayObjectPathToggles();
     if (typeof updatePatchControls === "function") updatePatchControls();
+    if (typeof updateDiagnosticsUI === "function") updateDiagnosticsUI();
     if (typeof scheduleSessionSave === "function") scheduleSessionSave();
     if (typeof drawDiagnosticTimeline === "function") drawDiagnosticTimeline();
   }
@@ -1425,7 +1411,7 @@
     var adjustGroup = adjustPoint ? findGroup(adjustPoint.groupId) : null;
     var targetGroup = state.addTargetGroupId ? findGroup(state.addTargetGroupId) : null;
     if (adjustPoint && adjustGroup) {
-      elements.pointModeHint.textContent = t("adjustPointHint", {name: adjustGroup.name, anchorFrame: adjustPoint.frame, frame: state.currentFrame});
+      elements.pointModeHint.textContent = t("adjustPointHint", {name: adjustGroup.name, anchorFrame: adjustPoint.frame - minFrame(), frame: state.currentFrame - minFrame()});
       elements.pointModeHint.classList.toggle("is-adjusting", true);
     } else if (targetGroup) {
       var targetKey = (!targetGroup.mode || targetGroup.mode === "chain") ? "addTargetHint" : "addTargetMultiHint";
@@ -1442,14 +1428,118 @@
     return keys.length ? keys[0] : null;
   }
 
+  function diagScopeGroupsFallback() {
+    if (typeof diagnosticScopeGroups === "function") return diagnosticScopeGroups();
+    return state.groups || [];
+  }
+
+  function diagSelectedGroupForTools() {
+    var all = state.groups || [];
+    if (!all.length) return null;
+    var wantId = state.diagGroupId || state.activeGroupId || null;
+    var i;
+    if (wantId) {
+      for (i = 0; i < all.length; i++) if (all[i].id === wantId) return all[i];
+    }
+    if (state.activeGroupId) {
+      for (i = 0; i < all.length; i++) if (all[i].id === state.activeGroupId) return all[i];
+    }
+    return all[0];
+  }
+
+  function updateDiagEditObjectButton() {
+    var btn = elements.diagEditObjectButton;
+    if (!btn) return;
+    var group = diagSelectedGroupForTools();
+    var members = [];
+    if (group) {
+      members = (typeof pointsForGroup === "function") ? pointsForGroup(group.id) : (state.points || []).filter(function (p) { return p.groupId === group.id; });
+    }
+    btn.disabled = !group || !members.length || !!state.process || !!state.updateProcess;
+    var ap = (typeof findPoint === "function") ? findPoint(state.adjustPointId) : null;
+    var activeOnGroup = !!(ap && group && ap.groupId === group.id);
+    btn.classList.toggle("is-active", activeOnGroup);
+    btn.setAttribute("aria-pressed", activeOnGroup ? "true" : "false");
+    var labelKey = activeOnGroup ? "finishQuickEditLabel" : "adjustPointAction";
+    btn.setAttribute("data-i18n", labelKey);
+    if (typeof t === "function") {
+      btn.textContent = t(labelKey);
+      btn.title = activeOnGroup ? t("finishQuickEditLabel") : t("diagEditObjectButtonTitle");
+    }
+  }
+
+  function syncDiagObjectSelect() {
+    var sel = elements.diagObjectSelect;
+    if (sel) {
+      var groups = state.groups || [];
+      var sig = groups.map(function (g) { return g.id + ":" + (g.name || ""); }).join("|");
+      if (typeof document !== "undefined" && document.createElement && sel.__otSig !== sig) {
+        sel.innerHTML = "";
+        groups.forEach(function (g) {
+          var opt = document.createElement("option");
+          opt.value = g.id;
+          opt.textContent = g.name || t("objectName", {number: g.number || 1});
+          sel.appendChild(opt);
+        });
+        sel.__otSig = sig;
+      }
+      var activeChanged = state.activeGroupId !== state._diagLastActiveGroupId;
+      if (activeChanged) {
+        state.diagGroupId = state.activeGroupId || null;
+        state._diagLastActiveGroupId = state.activeGroupId || null;
+      }
+      var targetGroup = diagSelectedGroupForTools();
+      if (targetGroup) {
+        if (sel.value !== targetGroup.id) sel.value = targetGroup.id;
+        state.diagGroupId = targetGroup.id;
+      }
+      sel.disabled = !groups.length || !!state.process;
+    }
+    updateDiagEditObjectButton();
+  }
+
+  function editDiagScopeObject() {
+    if (state.process || state.updateProcess) return;
+    var group = diagSelectedGroupForTools();
+    if (!group) return;
+    var members = (typeof pointsForGroup === "function") ? pointsForGroup(group.id) : (state.points || []).filter(function (p) { return p.groupId === group.id; });
+    if (!members.length) return;
+    state.activeGroupId = group.id;
+    state.diagGroupId = group.id;
+    state._diagLastActiveGroupId = group.id;
+    var best = members[0];
+    for (var i = 1; i < members.length; i++) {
+      if (Math.abs(Number(members[i].frame) - state.currentFrame) < Math.abs(Number(best.frame) - state.currentFrame)) best = members[i];
+    }
+    var ap = (typeof findPoint === "function") ? findPoint(state.adjustPointId) : null;
+    if (ap && ap.groupId === group.id) {
+      state.adjustPointId = null;
+      updatePointDisplay();
+      if (typeof updateButtons === "function") updateButtons();
+      drawOverlay();
+      updateDiagEditObjectButton();
+    } else if (typeof toggleAdjustMode === "function") {
+      toggleAdjustMode(group.id, best.id);
+      updateDiagEditObjectButton();
+    }
+  }
+
   function updateDiagnosticsUI() {
     if (!elements.problemSummary || !state.context) {
       if (typeof clearDiagnosticTimeline === "function") clearDiagnosticTimeline();
       return;
     }
-    var problems = window.AIPT_Multi.collectProblems(state.points, state.groups, state.context.sourceWidth, state.context.sourceHeight);
+    var scopeGroups = diagScopeGroupsFallback();
+    var problems = window.AIPT_Multi.collectProblems(state.points, scopeGroups, state.context.sourceWidth, state.context.sourceHeight);
     var totalCount = problems.problemCount || problems.manualCount || 0;
-    elements.problemSummary.textContent = totalCount ? t("problemSummaryTotal", {count: totalCount}) : t("noProblems");
+    elements.problemSummary.textContent = t("problemSummaryTotal", {count: totalCount});
+    if (elements.diagAnchorCount) {
+      var anchorTotal = 0;
+      var scopeIds = {};
+      scopeGroups.forEach(function (g) { scopeIds[g.id] = true; });
+      (state.points || []).forEach(function (pt) { if (pt.enabled !== false && scopeIds[pt.groupId]) anchorTotal++; });
+      elements.diagAnchorCount.textContent = String(anchorTotal);
+    }
     var chips = [
       {el: elements.legendOccludedButton, count: problems.occludedCount, map: problems.occludedMap, shortKey: "diagOccShort", titleKey: "diagOccTitle"},
       {el: elements.legendJumpButton, count: problems.jumpCount, map: problems.jumpMap, shortKey: "diagJumpShort", titleKey: "diagJumpTitle"},
@@ -1457,18 +1547,23 @@
     ];
     chips.forEach(function (chip) {
       if (!chip.el) return;
-      chip.el.textContent = t(chip.shortKey, {count: chip.count});
+      var countNode = chip.el.querySelector ? chip.el.querySelector(".diag-key-count") : null;
+      if (countNode) countNode.textContent = String(chip.count);
+      else chip.el.textContent = t(chip.shortKey, {count: chip.count});
       chip.el.disabled = !chip.count || !!state.process;
-      chip.el.title = chip.count ? t(chip.titleKey, {count: chip.count, frame: firstProblemFrame(chip.map)}) : chip.el.textContent;
+      var baseTip = chip.count ? t(chip.titleKey, {count: chip.count, frame: firstProblemFrame(chip.map)}) : chip.el.textContent;
+      if (chip === chips[2] && typeof t === "function") baseTip = (baseTip ? baseTip + " · " : "") + t("diagManualPcmTipShort");
+      chip.el.title = baseTip;
     });
     elements.previousProblemButton.disabled = !problems.frames.length || !!state.process;
     elements.nextProblemButton.disabled = !problems.frames.length || !!state.process;
+    if (typeof syncDiagObjectSelect === "function") syncDiagObjectSelect();
     if (typeof drawDiagnosticTimeline === "function") drawDiagnosticTimeline(problems);
   }
 
   function jumpToProblemKind(kind) {
     if (!state.context || state.process) return;
-    var problems = window.AIPT_Multi.collectProblems(state.points, state.groups, state.context.sourceWidth, state.context.sourceHeight);
+    var problems = window.AIPT_Multi.collectProblems(state.points, diagScopeGroupsFallback(), state.context.sourceWidth, state.context.sourceHeight);
     var map = kind === "occluded" ? problems.occludedMap : (kind === "jump" ? problems.jumpMap : problems.manualMap);
     var frames = Object.keys(map || {}).map(Number).sort(function (a, b) { return a - b; });
     if (!frames.length) return;
@@ -1481,7 +1576,7 @@
 
   function jumpToProblem(direction) {
     if (!state.context) return;
-    var problems = window.AIPT_Multi.collectProblems(state.points, state.groups, state.context.sourceWidth, state.context.sourceHeight);
+    var problems = window.AIPT_Multi.collectProblems(state.points, diagScopeGroupsFallback(), state.context.sourceWidth, state.context.sourceHeight);
     var frames = problems.frames;
     if (!frames.length) return;
     var target = null;
@@ -1608,6 +1703,9 @@
     if (typeof updateRefineApplyButtons === "function") updateRefineApplyButtons();
     if (typeof scheduleSessionSave === "function") scheduleSessionSave();
     if (state.sessionCandidate && typeof renderSessionBanner === "function") renderSessionBanner();
+    if (typeof syncTrackOffsetInputs === "function") syncTrackOffsetInputs();
+    if (typeof syncRawModelSwitchUI === "function") syncRawModelSwitchUI();
+    if (typeof syncSessionFileButtons === "function") syncSessionFileButtons();
     if (elements.gearUpdateDot) elements.gearUpdateDot.hidden = !(state.updatePhase === "available" || state.updatePhase === "installed");
     if (elements.settingsGearButton) elements.settingsGearButton.classList.toggle("has-update", state.updatePhase === "available" || state.updatePhase === "installed");
     var updateLabel;
@@ -1647,6 +1745,7 @@
     elements.frameSlider.value = String(state.currentFrame);
     drawOverlay();
     updateDiagnosticsUI();
+    if (typeof refreshPatchDiagGraph === "function") refreshPatchDiagGraph();
     if (typeof updatePointModeHint === "function") updatePointModeHint();
     if (typeof updatePartialButtons === "function") updatePartialButtons();
     if (state.sceneScanDoneOnce && typeof renderSceneCutChips === "function") renderSceneCutChips();
@@ -1654,8 +1753,9 @@
 
   function groupPositionAtFrame(group, frame) {
     if (!group) return null;
+    var gOff = (group.trackOffset && typeof group.trackOffset === "object") ? [Number(group.trackOffset.x) || 0, Number(group.trackOffset.y) || 0] : [0, 0];
     if (group.manualPositions && group.manualPositions[frame]) {
-      return [Number(group.manualPositions[frame][0]), Number(group.manualPositions[frame][1])];
+      return [Number(group.manualPositions[frame][0]) + gOff[0], Number(group.manualPositions[frame][1]) + gOff[1]];
     }
     var result = null;
     try {
@@ -1672,7 +1772,7 @@
       if (point.result && point.result.tracks && point.result.tracks[0]) {
         var pIdx = window.AIPT_Multi.positionIndex(point.result, frame);
         var pPos = pIdx >= 0 ? point.result.tracks[0].positions[pIdx] : null;
-        if (pPos) return [Number(pPos[0]), Number(pPos[1])];
+        if (pPos) return [Number(pPos[0]) + gOff[0], Number(pPos[1]) + gOff[1]];
       }
     }
     for (i = 0; i < members.length; i++) {
@@ -1731,8 +1831,8 @@
 
   function drawPatchCrop(canvas, video, center, sourceCropSize) {
     if (!canvas || !video || !center || !state.context) return false;
-    var vw = Number(video.videoWidth) || 0;
-    var vh = Number(video.videoHeight) || 0;
+    var vw = Number(video.videoWidth) || Number(video.width) || 0;
+    var vh = Number(video.videoHeight) || Number(video.height) || 0;
     if (!vw || !vh) return false;
     var width = canvas.width || 128;
     var height = canvas.height || 128;
@@ -1926,7 +2026,7 @@
     if (!patchCurrentScratch) patchCurrentScratch = document.createElement("canvas");
     patchCurrentScratch.width = width;
     patchCurrentScratch.height = height;
-    if (!drawPatchCrop(patchCurrentScratch, elements.video, position, patchCropSize())) return false;
+    if (!drawPatchCrop(patchCurrentScratch, (typeof currentPatchVideoSource === "function") ? currentPatchVideoSource() : elements.video, position, patchCropSize())) return false;
     if (!patchDiffRefScratch) patchDiffRefScratch = document.createElement("canvas");
     patchDiffRefScratch.width = width;
     patchDiffRefScratch.height = height;
@@ -1971,6 +2071,7 @@
   }
 
   function drawCurrentPatch() {
+    var patchSrcVideo = (typeof currentPatchVideoSource === "function") ? currentPatchVideoSource() : elements.video;
     if (patchCachePlayer && patchCachePlayer.active) {
       drawCachedCurrentFrame(state.currentFrame);
       return;
@@ -1986,7 +2087,7 @@
     } else {
       if (refSource === "model") {
         var mPos = modelPositionAtFrame(group, state.currentFrame);
-        if (mPos) drawPatchCrop(elements.patchReferenceCanvas, elements.video, mPos, patchCropSize());
+        if (mPos) drawPatchCrop(elements.patchReferenceCanvas, patchSrcVideo, mPos, patchCropSize());
       }
       var position = groupPositionAtFrame(group, state.currentFrame);
       if (!position) {
@@ -2001,7 +2102,7 @@
         }
       } else {
         state.patchDiffMeanPercent = null;
-        if (drawPatchCrop(elements.patchCurrentCanvas, elements.video, position, patchCropSize()) &&
+        if (drawPatchCrop(elements.patchCurrentCanvas, patchSrcVideo, position, patchCropSize()) &&
             !state.patchReferencePending && !state.patchReferenceFailed && elements.patchStatus) {
           elements.patchStatus.textContent = "";
         }
@@ -2022,11 +2123,360 @@
     video.__otPatchFrameSyncInstalled = true;
     if (typeof video.requestVideoFrameCallback !== "function") return;
     var onPresentedFrame = function () {
-      if (state.patchLargeOpen) drawCurrentPatch();
+      if (!state.context) { video.requestVideoFrameCallback(onPresentedFrame); return; }
+      /* Fires exactly when a new video frame is composited into <video>, even while paused after a seek. */
+      drawOverlay(true);
+      if (state.patchLargeOpen && typeof drawCurrentPatch === "function") drawCurrentPatch();
       video.requestVideoFrameCallback(onPresentedFrame);
     };
     video.requestVideoFrameCallback(onPresentedFrame);
   }
+
+  /* EXACT_FRAME_PREVIEW_START */
+  /* CEP's HTML5 <video> can paint frame f-1 while reporting currentTime of frame f.
+     On pause we therefore display exact source frames decoded by FFmpeg in a worker
+     process (indexed by absolute source frame number, identical to the model's indexing)
+     on a dedicated canvas layered directly above <video> and below #overlay. */
+  var exactPreviewState = {
+    proc: null,
+    key: "",
+    pythonPath: "",
+    buffer: "",
+    nextId: 1,
+    busy: false,
+    busyTimer: null,
+    pendingFrame: null,
+    images: {},
+    order: [],
+    deferredEdits: [],
+    runningDeferred: false,
+    warmupTimer: null
+  };
+
+  function exactCepAvailable() {
+    return typeof isCEP !== "undefined" && !!isCEP;
+  }
+
+  function exactFrameContextKey() {
+    var ctx = state.context;
+    if (!ctx) return "";
+    return [
+      ctx.sourceInputPath || ctx.sourcePath || ctx.sourceMediaPath || "",
+      ctx.sourceKind || "movie",
+      ctx.sourceFrameRate || 25,
+      ctx.sourceWidth || 0,
+      ctx.sourceHeight || 0,
+      ctx.sourceSequenceStart || 0,
+      ctx.sourceFrameCount || 0
+    ].join("|");
+  }
+
+  function exactCacheKey(frame) {
+    return exactFrameContextKey() + ":" + frame;
+  }
+
+  function getCachedExactImage(frame) {
+    return exactPreviewState.images[exactCacheKey(frame)] || null;
+  }
+
+  function storeCachedExactImage(frame, img) {
+    var key = exactCacheKey(frame);
+    if (!exactPreviewState.images[key]) exactPreviewState.order.push(key);
+    exactPreviewState.images[key] = img;
+    while (exactPreviewState.order.length > 32) {
+      var oldest = exactPreviewState.order.shift();
+      if (oldest !== key) delete exactPreviewState.images[oldest];
+    }
+  }
+
+  function currentPatchVideoSource() {
+    if (elements.exactVideoCanvas && !elements.exactVideoCanvas.hidden &&
+        state.exactFrameDisplayed === state.currentFrame &&
+        elements.video && elements.video.paused !== false) {
+      return elements.exactVideoCanvas;
+    }
+    return elements.video;
+  }
+
+  function applyExactFrameVisibility() {
+    var canvas = elements.exactVideoCanvas;
+    if (!canvas) return;
+    var visible = !!(state.context &&
+      state.exactFrameDisplayed === state.currentFrame &&
+      elements.video && elements.video.paused !== false);
+    canvas.hidden = !visible;
+  }
+
+  function handleExactServerGone(proc) {
+    if (exactPreviewState.proc !== proc) return;
+    if (exactPreviewState.busyTimer) {
+      clearTimeout(exactPreviewState.busyTimer);
+      exactPreviewState.busyTimer = null;
+    }
+    exactPreviewState.proc = null;
+    exactPreviewState.busy = false;
+    exactPreviewState.buffer = "";
+    exactPreviewState.pendingFrame = null;
+    state.exactFrameDisplayed = null;
+    applyExactFrameVisibility();
+  }
+
+  function stopExactFrameServer() {
+    var ps = exactPreviewState;
+    var target = ps.proc;
+    if (ps.busyTimer) { clearTimeout(ps.busyTimer); ps.busyTimer = null; }
+    if (ps.warmupTimer) { clearTimeout(ps.warmupTimer); ps.warmupTimer = null; }
+    ps.proc = null;
+    ps.key = "";
+    ps.buffer = "";
+    ps.busy = false;
+    ps.pendingFrame = null;
+    ps.images = {};
+    ps.order = [];
+    ps.deferredEdits = [];
+    state.exactFrameDisplayed = null;
+    applyExactFrameVisibility();
+    if (target) {
+      try { if (target.stdin) target.stdin.end(); } catch (error) {}
+      try { target.kill(); } catch (error) {}
+    }
+  }
+
+  function ensureExactFrameServer() {
+    if (!exactCepAvailable() || !state.context) return false;
+    var key = exactFrameContextKey();
+    if (!key) return false;
+    var ps = exactPreviewState;
+    if (ps.proc && ps.key === key) return true;
+    var api = getNode();
+    if (!api || !api.spawn || !api.fs) return false;
+    var backend = resolveBackend(api);
+    var mediaPath = api.path.join(backend.root, "backend", "media.py");
+    if (!backend.root || !api.fs.existsSync(mediaPath)) return false;
+    var ctx = state.context;
+    var sourcePath = ctx.sourceInputPath || ctx.sourcePath || ctx.sourceMediaPath;
+    if (!sourcePath) return false;
+    var count = Number(ctx.sourceFrameCount) || Number(ctx.sourceTrimOutFrameExclusive) || 10000000;
+    var args = [
+      mediaPath, "frame-server",
+      "--input", sourcePath,
+      "--source-kind", ctx.sourceKind || "movie",
+      "--fps", String(ctx.sourceFrameRate || 25),
+      "--width", String(ctx.sourceWidth || 0),
+      "--height", String(ctx.sourceHeight || 0),
+      "--frame-count", String(count),
+      "--source-frame-count", String(count),
+      "--sequence-start", String(ctx.sourceSequenceStart || 0),
+      "--color-space", ctx.sourceColorSpace || "srgb",
+      "--max-size", "960"
+    ];
+    var ffmpegValue = elements.ffmpegPath && elements.ffmpegPath.value ? String(elements.ffmpegPath.value).trim() : "";
+    if (ffmpegValue) args.push("--ffmpeg", ffmpegValue);
+    var env = {};
+    var sourceEnv = (api.process && api.process.env) || {};
+    for (var envKey in sourceEnv) env[envKey] = sourceEnv[envKey];
+    env.PYTHONUNBUFFERED = "1";
+    env.PYTHONIOENCODING = "utf-8";
+    env.PYTHONUTF8 = "1";
+    var pythonPath = ps.pythonPath || resolvePython(api);
+    var child;
+    try {
+      child = api.spawn(pythonPath, args, {
+        cwd: api.path.dirname(mediaPath),
+        windowsHide: true,
+        stdio: ["pipe", "pipe", "pipe"],
+        env: env
+      });
+    } catch (error) {
+      return false;
+    }
+    stopExactFrameServer();
+    ps.pythonPath = pythonPath;
+    ps.proc = child;
+    ps.key = key;
+    ps.buffer = "";
+    ps.busy = false;
+    if (child.stdout) {
+      if (child.stdout.setEncoding) child.stdout.setEncoding("utf8");
+      child.stdout.on("data", function (chunk) { handleExactStdout(chunk); });
+    }
+    if (child.stderr) {
+      if (child.stderr.setEncoding) child.stderr.setEncoding("utf8");
+      child.stderr.on("data", function () {});
+    }
+    child.on("error", function () { handleExactServerGone(child); });
+    child.on("exit", function () { handleExactServerGone(child); });
+    return true;
+  }
+
+  function runDeferredExactFrameEdits() {
+    var ps = exactPreviewState;
+    if (ps.runningDeferred || !ps.deferredEdits.length) return;
+    var batch = ps.deferredEdits.slice();
+    ps.deferredEdits = [];
+    ps.runningDeferred = true;
+    try {
+      for (var i = 0; i < batch.length; i++) {
+        var item = batch[i];
+        if (item.frame !== state.currentFrame) continue;
+        if (!state.context || !elements.video || elements.video.paused === false) continue;
+        try { item.fn(); } catch (error) {}
+      }
+    } finally {
+      ps.runningDeferred = false;
+    }
+  }
+
+  function paintExactImage(frame, img) {
+    var canvas = elements.exactVideoCanvas;
+    if (!canvas || !img) return false;
+    var w = img.naturalWidth || img.width || 0;
+    var h = img.naturalHeight || img.height || 0;
+    if (!w || !h) return false;
+    if (state.currentFrame !== frame || !elements.video || elements.video.paused === false) return false;
+    var ctx = canvas.getContext && canvas.getContext("2d");
+    if (!ctx) return false;
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+    ctx.drawImage(img, 0, 0);
+    state.exactFrameDisplayed = frame;
+    applyExactFrameVisibility();
+    if (typeof applyZoom === "function") applyZoom();
+    if (typeof drawOverlay === "function") drawOverlay(true);
+    if (typeof drawCurrentPatch === "function") drawCurrentPatch();
+    if (typeof renderExternalPatchViews === "function") renderExternalPatchViews();
+    runDeferredExactFrameEdits();
+    return true;
+  }
+
+  function pumpExactFrameRequests() {
+    var ps = exactPreviewState;
+    if (!ps.proc || ps.busy) return;
+    if (!state.context || !elements.video || elements.video.paused === false) {
+      ps.pendingFrame = null;
+      return;
+    }
+    var frame = (typeof ps.pendingFrame === "number") ? ps.pendingFrame : state.currentFrame;
+    if (frame !== state.currentFrame) frame = state.currentFrame;
+    ps.pendingFrame = null;
+    if (ps.images[exactCacheKey(frame)]) {
+      if (frame === state.currentFrame && state.exactFrameDisplayed !== frame) {
+        paintExactImage(frame, ps.images[exactCacheKey(frame)]);
+      }
+      return;
+    }
+    var targetProc = ps.proc;
+    ps.busy = true;
+    var reqId = ps.nextId++;
+    try {
+      targetProc.stdin.write(JSON.stringify({id: reqId, frame: frame}) + "\n");
+    } catch (error) {
+      handleExactServerGone(targetProc);
+      return;
+    }
+    if (ps.busyTimer) clearTimeout(ps.busyTimer);
+    ps.busyTimer = setTimeout(function () {
+      ps.busyTimer = null;
+      if (ps.proc !== targetProc) return;
+      handleExactServerGone(targetProc);
+      if (state.context && elements.video && elements.video.paused !== false) {
+        ps.pendingFrame = state.currentFrame;
+        if (ensureExactFrameServer()) pumpExactFrameRequests();
+      }
+    }, 5000);
+  }
+
+  function handleExactStdout(chunk) {
+    var ps = exactPreviewState;
+    ps.buffer += String(chunk || "");
+    var nl;
+    while ((nl = ps.buffer.indexOf("\n")) !== -1) {
+      var line = ps.buffer.slice(0, nl).trim();
+      ps.buffer = ps.buffer.slice(nl + 1);
+      if (!line) continue;
+      var msg = null;
+      try { msg = JSON.parse(line); } catch (error) { continue; }
+      if (!msg || (msg.type !== "frame" && msg.type !== "frame-error")) continue;
+      ps.busy = false;
+      if (ps.busyTimer) { clearTimeout(ps.busyTimer); ps.busyTimer = null; }
+      if (msg.type === "frame" && msg.data && typeof Image !== "undefined") {
+        (function (frameNum, b64) {
+          var img = new Image();
+          img.onload = function () {
+            storeCachedExactImage(frameNum, img);
+            if (state.currentFrame === frameNum) paintExactImage(frameNum, img);
+            if (state.exactFrameDisplayed !== state.currentFrame) ps.pendingFrame = state.currentFrame;
+            pumpExactFrameRequests();
+          };
+          img.onerror = function () {
+            if (state.exactFrameDisplayed !== state.currentFrame) ps.pendingFrame = state.currentFrame;
+            pumpExactFrameRequests();
+          };
+          img.src = "data:image/jpeg;base64," + b64;
+        })(Number(msg.frame), msg.data);
+      } else {
+        if (state.exactFrameDisplayed !== state.currentFrame) ps.pendingFrame = state.currentFrame;
+        pumpExactFrameRequests();
+      }
+    }
+  }
+
+  function requestExactFrameForPreview() {
+    var ps = exactPreviewState;
+    if (!exactCepAvailable() || !state.context || !elements.video || elements.video.paused === false || !elements.exactVideoCanvas) {
+      ps.pendingFrame = null;
+      state.exactFrameDisplayed = null;
+      applyExactFrameVisibility();
+      return;
+    }
+    if (state.exactFrameDisplayed === state.currentFrame) {
+      applyExactFrameVisibility();
+      return;
+    }
+    var cached = getCachedExactImage(state.currentFrame);
+    if (cached && paintExactImage(state.currentFrame, cached)) {
+      ps.pendingFrame = null;
+      return;
+    }
+    state.exactFrameDisplayed = null;
+    applyExactFrameVisibility();
+    if (ensureExactFrameServer()) {
+      ps.pendingFrame = state.currentFrame;
+      pumpExactFrameRequests();
+    }
+  }
+
+  function scheduleExactFrameWarmup() {
+    if (!exactCepAvailable() || !state.context || !elements.exactVideoCanvas) return;
+    if (exactPreviewState.warmupTimer) clearTimeout(exactPreviewState.warmupTimer);
+    exactPreviewState.warmupTimer = setTimeout(function () {
+      exactPreviewState.warmupTimer = null;
+      if (!state.context) return;
+      ensureExactFrameServer();
+      requestExactFrameForPreview();
+    }, 350);
+  }
+
+  function shouldDeferEditForExactFrame() {
+    if (exactPreviewState.runningDeferred) return false;
+    if (!exactCepAvailable() || !state.context || !elements.video || elements.video.paused === false) return false;
+    if (!elements.exactVideoCanvas) return false;
+    if (state.exactFrameDisplayed === state.currentFrame) return false;
+    return ensureExactFrameServer();
+  }
+
+  function queueExactFrameEdit(frame, fn) {
+    exactPreviewState.deferredEdits.push({frame: frame, fn: fn});
+    if (exactPreviewState.deferredEdits.length > 30) exactPreviewState.deferredEdits.shift();
+  }
+
+  function installExactFramePreviewLifecycle() {
+    if (typeof window !== "undefined" && window.addEventListener && !installExactFramePreviewLifecycle.done) {
+      installExactFramePreviewLifecycle.done = true;
+      window.addEventListener("beforeunload", function () { stopExactFrameServer(); });
+    }
+  }
+  /* EXACT_FRAME_PREVIEW_END */
 
   function scheduleCurrentPatchUpdate() {
     if (!(state.patchLargeOpen) || state.patchCurrentScheduled) return;
@@ -2140,6 +2590,7 @@
       elements.video.currentTime = targetTime;
     }
     updateTimeUI();
+    if (typeof requestExactFrameForPreview === "function") requestExactFrameForPreview();
   }
 
   /* External (large modal + detached OS window) patch views and startup overlay */
@@ -2209,7 +2660,14 @@
       onTogglePlay: function () { togglePatchComparisonPlayback(); },
       onToggleEdit: togglePatchEditMode,
       onUndoEdit: undoLastPatchManual,
-      onResetFrameEdit: resetPatchManualAtFrame
+      onResetFrameEdit: resetPatchManualAtFrame,
+      onDiagGraphSeek: function (frame) {
+        setCurrentFrame(clamp(Math.round(Number(frame) || 0), minFrame(), maxFrame()), true);
+        drawOverlay();
+        drawCurrentPatch();
+        refreshPatchDiagGraph();
+      },
+      onDiagGraphVisibility: function () { refreshPatchDiagGraph(); }
     };
   }
 
@@ -2276,13 +2734,14 @@
   }
 
   function drawIntoBigView(view, canvasSize) {
+    var patchSrcVideo = (typeof currentPatchVideoSource === "function") ? currentPatchVideoSource() : elements.video;
     if (!view || !view.curCanvas || !state.context) return;
     var group = activeGroup();
     var refSource = state.patchRefSource === "anchor" ? "anchor" : "model";
     try {
       if (refSource === "model" && group) {
         var mPos = modelPositionAtFrame(group, state.currentFrame);
-        if (mPos) drawPatchCrop(view.refCanvas, elements.video, mPos, patchCropSize());
+        if (mPos) drawPatchCrop(view.refCanvas, patchSrcVideo, mPos, patchCropSize());
       } else if (view.refCanvas && view.refCanvas !== elements.patchReferenceCanvas) {
         copyPatchCanvas(elements.patchReferenceCanvas, view.refCanvas);
       }
@@ -2299,7 +2758,7 @@
         renderDiffCropTo(view.curCanvas, view.refCanvas, position);
       } else {
         state.patchDiffMeanPercent = null;
-        drawPatchCrop(view.curCanvas, elements.video, position, patchCropSize());
+        drawPatchCrop(view.curCanvas, patchSrcVideo, position, patchCropSize());
       }
       drawPatchEditHandle(view.curCanvas);
     } catch (error) {}
@@ -2310,6 +2769,7 @@
     if (state.patchLargeOpen && patchLargeView) {
       var size = state.patchMode === "side" ? 256 : 384;
       try { drawIntoBigView(patchLargeView, size); } catch (error) {}
+      try { refreshPatchDiagGraph(); } catch (error) {}
       try {
         patchLargeView.update(buildPatchSnapshot(size), t);
         if (elements.patchLargeGroupLabel) elements.patchLargeGroupLabel.textContent = buildPatchSnapshot(size).groupName;
@@ -2336,6 +2796,7 @@
       updatePointDisplay();
     }
     state.patchLargeOpen = true;
+    if (typeof requestExactFrameForPreview === "function") requestExactFrameForPreview();
     state.refineApplyFeedback = null;
     if (document.body) document.body.classList.add("patch-large-open");
     if (elements.adjustModeButton) elements.adjustModeButton.classList.add("is-active");
@@ -2347,6 +2808,7 @@
       var size = state.patchMode === "side" ? 256 : 384;
       drawIntoBigView(patchLargeView, size);
       patchLargeView.update(buildPatchSnapshot(size), t);
+      refreshPatchDiagGraph();
     }
     syncRefineApplyFeedback();
     updateRefineApplyButtons();
@@ -2529,27 +2991,38 @@
   }
 
   function applyManualPositionAtFrame(x, y, lightweight, recordUndo) {
+    if (typeof shouldDeferEditForExactFrame === "function" && shouldDeferEditForExactFrame()) {
+      if (typeof queueExactFrameEdit === "function") {
+        var deferEditX = x, deferEditY = y, deferLight = lightweight, deferUndo = recordUndo, deferEditFrame = state.currentFrame;
+        queueExactFrameEdit(deferEditFrame, function () { applyManualPositionAtFrame(deferEditX, deferEditY, deferLight, deferUndo); });
+      }
+      return true;
+    }
     var group = activeGroup();
     if (!group || !state.context) return false;
+    var off = (group.trackOffset && typeof group.trackOffset === "object") ? [Number(group.trackOffset.x) || 0, Number(group.trackOffset.y) || 0] : [0, 0];
     var px = Math.round(clamp(Number(x), 0, Number(state.context.sourceWidth) || 10000) * 10) / 10;
     var py = Math.round(clamp(Number(y), 0, Number(state.context.sourceHeight) || 10000) * 10) / 10;
+    px = Math.round((px - off[0]) * 10) / 10;
+    py = Math.round((py - off[1]) * 10) / 10;
     var prev = group.manualPositions && group.manualPositions[state.currentFrame] ? group.manualPositions[state.currentFrame] : null;
     if (prev && Math.abs(prev[0] - px) < 0.05 && Math.abs(prev[1] - py) < 0.05) return false;
     if (recordUndo !== false) pushPatchManualUndo(group, state.currentFrame);
+    if (recordUndo !== false && typeof pushManualEditHistory === "function") pushManualEditHistory(800);
     if (!group.manualPositions) group.manualPositions = {};
     group.manualPositions[state.currentFrame] = [px, py];
     group.smoothedResult = null;
     group.smoothHistory = [];
     pointsForGroup(group.id).forEach(function (point) {
       if (point.frame === state.currentFrame) {
-        point.x = px;
-        point.y = py;
+        point.x = px + off[0];
+        point.y = py + off[1];
         if (!point.manualFrames) point.manualFrames = {};
         point.manualFrames[state.currentFrame] = true;
       }
     });
     if (!lightweight) {
-      setMessage("manualPointAdjusted", "success", {frame: state.currentFrame});
+      setMessage("manualPointAdjusted", "success", {frame: state.currentFrame - minFrame()});
       updatePointDisplay();
       updateButtons();
     }
@@ -2654,6 +3127,15 @@
       }
 
       if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+      if (withMod && !event.altKey) {
+        var zKey = event.code === "KeyZ" || event.key === "z" || event.key === "Z" || event.key === "з" || event.key === "З";
+        var yKey = event.code === "KeyY" || event.key === "y" || event.key === "Y";
+        if ((zKey || yKey) && typeof undoManualEditHistory === "function" && typeof redoManualEditHistory === "function") {
+          event.preventDefault();
+          if (event.shiftKey || yKey) redoManualEditHistory(); else undoManualEditHistory();
+          return;
+        }
+      }
       if (event.key === "ArrowLeft" || event.key === "ArrowRight" || event.key === "ArrowUp" || event.key === "ArrowDown") {
         event.preventDefault();
         if (state.patchEditMode) {
@@ -3097,6 +3579,7 @@
     state.panY = clamp(state.panY, minimumPanY, 0);
     var transform = "translate(" + state.panX + "px," + state.panY + "px) scale(" + state.zoom + ")";
     elements.video.style.transform = transform;
+    if (elements.exactVideoCanvas) elements.exactVideoCanvas.style.transform = transform;
     elements.overlay.style.transform = transform;
     elements.resetZoomButton.textContent = Math.round(state.zoom * 100) + "%";
   }
@@ -3271,6 +3754,30 @@
     }
   }
 
+  function buildOverlayGroupResult(group) {
+    if (state.viewRawModel) {
+      if (window.AIPT_Multi.buildRawModelResult) return window.AIPT_Multi.buildRawModelResult(group, state.points);
+      if (window.AIPT_Multi.buildBaseGroupResult) return window.AIPT_Multi.buildBaseGroupResult(group, state.points);
+    }
+    return window.AIPT_Multi.buildGroupResult(group, state.points);
+  }
+
+  function overlayPointTrackResult(point, group) {
+    if (!point || !point.result || state.viewRawModel) return point ? point.result : null;
+    var off = groupOffsetXY(group);
+    if (!off[0] && !off[1]) return point.result;
+    var copy = {};
+    for (var k in point.result) if (Object.prototype.hasOwnProperty.call(point.result, k)) copy[k] = point.result[k];
+    var srcTrack = point.result.tracks && point.result.tracks[0];
+    if (srcTrack) {
+      var tCopy = {};
+      for (var tk in srcTrack) if (Object.prototype.hasOwnProperty.call(srcTrack, tk)) tCopy[tk] = srcTrack[tk];
+      tCopy.positions = (srcTrack.positions || []).map(function (p) { return p ? [p[0] + off[0], p[1] + off[1]] : p; });
+      copy.tracks = [tCopy];
+    }
+    return copy;
+  }
+
   function drawOverlay(playbackTick) {
     if (typeof applyLockViewPosition === "function") applyLockViewPosition();
     if (!playbackTick && typeof onPatchFrameChanged === "function") onPatchFrameChanged();
@@ -3297,7 +3804,7 @@
       var members = pointsForGroup(group.id);
 
       if (!group.mode || group.mode === "chain") {
-        var chainResult = window.AIPT_Multi.buildGroupResult(group, state.points);
+        var chainResult = buildOverlayGroupResult(group);
         var chainColors = null;
         if (chainResult) {
           chainColors = new Array(chainResult.tracks[0].positions.length);
@@ -3329,10 +3836,11 @@
       var transformPositions = [];
       members.forEach(function (point) {
         if (!point.enabled) return;
-        drawOverlayTrack(point.result, point.manualFrames, point.color || group.color, isActive, "", width, cross, null, group.whenHidden || "model", group.pathVisible !== false);
-        if (point.result && state.currentFrame !== point.frame) {
-          var pIdx = window.AIPT_Multi.positionIndex(point.result, state.currentFrame);
-          var pTrack = point.result.tracks[0];
+        var pointTrackRes = overlayPointTrackResult(point, group);
+        drawOverlayTrack(pointTrackRes, state.viewRawModel ? null : point.manualFrames, point.color || group.color, isActive, "", width, cross, null, group.whenHidden || "model", group.pathVisible !== false);
+        if (pointTrackRes && state.currentFrame !== point.frame) {
+          var pIdx = window.AIPT_Multi.positionIndex(pointTrackRes, state.currentFrame);
+          var pTrack = pointTrackRes.tracks[0];
           if (pIdx >= 0 && !pTrack.occluded[pIdx] && pTrack.positions[pIdx]) transformPositions.push(pTrack.positions[pIdx]);
         } else if (point.result) {
           transformPositions.push([point.x, point.y]);
@@ -3352,7 +3860,7 @@
         context.strokeStyle = group.color;
         context.stroke();
       }
-      var groupResult = window.AIPT_Multi.buildGroupResult(group, state.points);
+      var groupResult = buildOverlayGroupResult(group);
       drawOverlayTrack(groupResult, null, group.color, isActive, label, width, cross, null, group.whenHidden || "model", group.pathVisible !== false);
     });
     context.globalAlpha = 1;
@@ -3475,6 +3983,7 @@
       setMessage("videoLoading");
       state.directPreviewTimer = setTimeout(function () { fallbackToFFmpegPreview(); }, 7000);
     }
+    if (typeof scheduleExactFrameWarmup === "function") scheduleExactFrameWarmup();
   }
 
   function fallbackToFFmpegPreview() {
@@ -4027,11 +4536,12 @@
     var stripY = plotBottom + 5;
     ctx2d.fillStyle = "#232b38";
     ctx2d.fillRect(padL, stripY, plotW, 8);
+    var graphManualMap = group ? realManualMapForGroup(group) : {};
     for (f = minF; f < maxF; f++) {
       var si = window.AIPT_Multi.positionIndex(result, f);
       if (si < 0) continue;
       var isOcc = track.occluded && track.occluded[si];
-      var isManual = (selected.manualFrames && selected.manualFrames[f]) || (track.manual && track.manual[si]);
+      var isManual = !!graphManualMap[f] || !!(selected.manualFrames && selected.manualFrames[f]);
       var isJump = !isOcc && window.AIPT_Multi.isJumpAt ? window.AIPT_Multi.isJumpAt(result, si, state.context.sourceWidth, state.context.sourceHeight) : false;
       if (isOcc || isJump || isManual || cutFrames[f + 1] || cutFrames[f]) {
         ctx2d.fillStyle = isOcc ? "#e5484d" : (isJump ? "#f5a524" : (isManual ? "#3b8bff" : "#232b38"));
@@ -4064,6 +4574,164 @@
     ctx2d.stroke();
     ctx2d.fillStyle = "#ffd24d";
     ctx2d.fillText(String(state.currentFrame - minF), Math.min(padL + plotW - 26, Math.max(padL, playX - 12)), 10);
+  }
+
+  function drawPatchDiagGraph(canvas) {
+    if (!canvas || canvas.hidden || !canvas.getContext || !state.patchLargeOpen || !state.context) return;
+    var ctx2d = canvas.getContext("2d");
+    if (!ctx2d) return;
+    var group = activeGroup();
+    var cssWidth = Math.max(200, canvas.clientWidth || (canvas.parentNode && canvas.parentNode.clientWidth) || 420);
+    var height = 112;
+    var dpr = (typeof window !== "undefined" && window.devicePixelRatio) ? Math.min(2, window.devicePixelRatio) : 1;
+    var targetW = Math.max(1, Math.round(cssWidth * dpr));
+    var targetH = Math.round(height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) { canvas.width = targetW; canvas.height = targetH; }
+    if (ctx2d.setTransform) ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx2d.fillStyle = "#0f131a";
+    ctx2d.fillRect(0, 0, cssWidth, height);
+
+    var minF = minFrame(), maxF = maxFrame();
+    var span = Math.max(1, maxF - minF);
+    var padL = 34, padR = 10, padT = 10, plotBottom = height - 28;
+    var plotW = Math.max(10, cssWidth - padL - padR), plotH = plotBottom - padT;
+    function frameToX(f) { return padL + ((f - minF) / span) * plotW; }
+
+    ctx2d.strokeStyle = "#232b38";
+    ctx2d.lineWidth = 1;
+    for (var g = 0; g <= 3; g++) {
+      var gy = padT + (plotH / 3) * g;
+      ctx2d.beginPath(); ctx2d.moveTo(padL, gy); ctx2d.lineTo(padL + plotW, gy); ctx2d.stroke();
+    }
+
+    if (!group || !window.AIPT_Multi) {
+      ctx2d.fillStyle = "#8b95a5";
+      ctx2d.font = "10px Consolas, monospace";
+      ctx2d.fillText(t("graphEmptyPoints"), padL + 8, padT + 22);
+      return;
+    }
+
+    var result = null;
+    try { result = window.AIPT_Multi.buildGroupResult ? window.AIPT_Multi.buildGroupResult(group, state.points) : null; } catch (err) { result = null; }
+    var track = result && result.tracks && result.tracks[0];
+    if (!track) {
+      ctx2d.fillStyle = "#8b95a5";
+      ctx2d.font = "10px Consolas, monospace";
+      ctx2d.fillText(t("graphEmptyTrack"), padL + 8, padT + 22);
+      return;
+    }
+
+    var xs = [], ys = [], minV = Infinity, maxV = -Infinity;
+    for (var f = minF; f <= maxF; f++) {
+      var idx = window.AIPT_Multi.positionIndex(result, f);
+      var pos = idx >= 0 && track.positions ? track.positions[idx] : null;
+      xs.push(pos ? pos[0] : null);
+      ys.push(pos ? pos[1] : null);
+      if (pos && pos[0] !== undefined && pos[1] !== undefined && pos[0] !== null && pos[1] !== null) {
+        if (pos[0] < minV) minV = pos[0];
+        if (pos[1] < minV) minV = pos[1];
+        if (pos[0] > maxV) maxV = pos[0];
+        if (pos[1] > maxV) maxV = pos[1];
+      }
+    }
+    if (!isFinite(minV)) { minV = 0; maxV = 100; }
+    var spanV = maxV - minV;
+    if (spanV < 10) { minV -= 5; maxV += 5; spanV = maxV - minV; }
+    var padV = spanV * 0.08;
+    minV -= padV; maxV += padV; spanV = maxV - minV;
+    function valToY(v) { return padT + plotH - ((v - minV) / spanV) * plotH; }
+
+    ctx2d.fillStyle = "#8b95a5";
+    ctx2d.font = "9px Consolas, monospace";
+    ctx2d.fillText(String(Math.round(maxV - padV)), 2, padT + 6);
+    ctx2d.fillText(String(Math.round(minV + padV)), 2, plotBottom);
+
+    function drawSeries(values, strokeColor) {
+      ctx2d.strokeStyle = strokeColor;
+      ctx2d.lineWidth = 1.5;
+      ctx2d.beginPath();
+      var started = false;
+      for (var i = 0; i < values.length; i++) {
+        var v = values[i];
+        if (v === null || v === undefined) { started = false; continue; }
+        var px = frameToX(minF + i), py = valToY(v);
+        if (!started) { ctx2d.moveTo(px, py); started = true; } else { ctx2d.lineTo(px, py); }
+      }
+      ctx2d.stroke();
+    }
+    drawSeries(xs, "#ff6b6b");
+    drawSeries(ys, "#5fd97a");
+
+    var stripY = plotBottom + 5;
+    ctx2d.fillStyle = "#232b38";
+    ctx2d.fillRect(padL, stripY, plotW, 7);
+    var cutFrames = {};
+    if (group.sceneCuts) group.sceneCuts.forEach(function (cf) { cutFrames[Number(cf)] = true; });
+    var manualMap = realManualMapForGroup(group);
+    for (var f2 = minF; f2 <= maxF; f2++) {
+      var si = window.AIPT_Multi.positionIndex(result, f2);
+      if (si < 0) continue;
+      var isOcc = !!(track.occluded && track.occluded[si]);
+      var isManual = !!manualMap[f2];
+      var isJump = !isOcc && window.AIPT_Multi.isJumpAt ? window.AIPT_Multi.isJumpAt(result, si, state.context.sourceWidth, state.context.sourceHeight) : false;
+      if (isOcc || isJump || isManual) {
+        ctx2d.fillStyle = isOcc ? "#e5484d" : (isJump ? "#f5a524" : "#ffd166");
+        var x1 = frameToX(f2), x2 = frameToX(Math.min(maxF + 1, f2 + 1));
+        ctx2d.fillRect(x1, stripY, Math.max(1, x2 - x1), 7);
+      }
+      if (cutFrames[f2]) {
+        ctx2d.fillStyle = "#ffffff";
+        ctx2d.fillRect(frameToX(f2) - 0.5, padT, 1, plotH);
+      }
+    }
+
+    var anchorTicks = [];
+    (typeof pointsForGroup === "function" ? pointsForGroup(group.id) : []).forEach(function (pt) {
+      if (pt.enabled === false) return;
+      var af = Number(pt.frame);
+      if (af >= minF && af <= maxF && anchorTicks.indexOf(af) === -1) anchorTicks.push(af);
+    });
+    ctx2d.fillStyle = group.color || "#9699e6";
+    anchorTicks.forEach(function (af) {
+      ctx2d.fillRect(Math.max(padL, frameToX(af) - 1), padT, 2.5, 5);
+    });
+
+    ctx2d.fillStyle = "#8b95a5";
+    for (var ti = 0; ti <= 4; ti++) {
+      var tf = minF + (span * ti / 4);
+      ctx2d.fillText(String(Math.round(tf - minF)), frameToX(tf) - 6, height - 4);
+    }
+
+    var playX = frameToX(clamp(state.currentFrame, minF, maxF));
+    ctx2d.strokeStyle = "#ffd24d";
+    ctx2d.lineWidth = 1.5;
+    ctx2d.beginPath();
+    ctx2d.moveTo(playX, 0);
+    ctx2d.lineTo(playX, stripY + 9);
+    ctx2d.stroke();
+    ctx2d.fillStyle = "#ffd24d";
+    ctx2d.fillText(String(state.currentFrame - minF), Math.min(padL + plotW - 24, Math.max(padL, playX - 10)), 9);
+  }
+
+  function realManualMapForGroup(group) {
+    var map = {};
+    if (!group) return map;
+    function addMap(src) { for (var k in (src || {})) { if (src[k]) map[Number(k)] = true; } }
+    addMap(group.manualPositions);
+    var members = (typeof pointsForGroup === "function") ? pointsForGroup(group.id) : (state.points || []).filter(function (p) { return p.groupId === group.id; });
+    members.forEach(function (p) { addMap(p.manualFrames); });
+    var ct = group.customTrack && group.customTrack.tracks && group.customTrack.tracks[0];
+    if (ct && ct.manual) {
+      var cs = Number(group.customTrack.start_frame) || 0;
+      for (var i = 0; i < ct.manual.length; i++) if (ct.manual[i]) map[cs + i] = true;
+    }
+    return map;
+  }
+
+  function refreshPatchDiagGraph() {
+    if (state.patchLargeOpen && patchLargeView && patchLargeView.diagCanvas) {
+      try { drawPatchDiagGraph(patchLargeView.diagCanvas); } catch (error) {}
+    }
   }
 
   function pointDisplayPosition(point) {
@@ -4297,7 +4965,13 @@
     }
     if (elements.checkpointPath.value.trim()) args.push("--checkpoint", elements.checkpointPath.value.trim());
     if (elements.smoothStartCheckbox) {
-      args.push("--smooth-start", elements.smoothStartCheckbox.checked ? "14" : "0");
+      var smoothFrames = Number(state.smoothStartFrames);
+      var smoothArg = (isFinite(smoothFrames) && smoothFrames > 0) ? String(Math.round(smoothFrames)) : "14";
+      args.push("--smooth-start", elements.smoothStartCheckbox.checked ? smoothArg : "0");
+    }
+    var blurSigmaVal = Number(state.blurSigma);
+    if (isFinite(blurSigmaVal) && blurSigmaVal !== 3) {
+      args.push("--blur-sigma", String(blurSigmaVal));
     }
     if (elements.cropRefineCheckbox && elements.cropRefineCheckbox.checked) {
       args.push("--crop-refine");
@@ -6046,11 +6720,13 @@
     if (elements.video) {
       elements.video.addEventListener("play", function () {
         startVideoPlaybackSync();
+        if (typeof requestExactFrameForPreview === "function") requestExactFrameForPreview();
         if (typeof syncExternalPatchControls === "function") syncExternalPatchControls();
       });
       elements.video.addEventListener("pause", function () {
         stopVideoPlaybackSync();
         if (state.context && !(patchCachePlayer && patchCachePlayer.active)) updateTimeUI();
+        if (typeof requestExactFrameForPreview === "function") requestExactFrameForPreview();
         if (typeof syncExternalPatchControls === "function") syncExternalPatchControls();
       });
       elements.video.addEventListener("ended", function () {
@@ -6060,8 +6736,12 @@
     }
     installPatchVideoFrameSync();
     elements.video.addEventListener("seeked", function () {
-      if ((state.patchLargeOpen) && typeof elements.video.requestVideoFrameCallback !== "function") drawCurrentPatch();
+      drawOverlay(true);
+      if (state.patchLargeOpen && typeof drawCurrentPatch === "function") drawCurrentPatch();
+      if (typeof requestExactFrameForPreview === "function") requestExactFrameForPreview();
     });
+    if (typeof installPatchVideoFrameSync === "function") installPatchVideoFrameSync();
+    if (typeof installExactFramePreviewLifecycle === "function") installExactFramePreviewLifecycle();
     elements.trackButton.addEventListener("click", runTracking);
     window.addEventListener("aipt:cancel-tracking", cancelActiveTrackingFromOverlay);
     if (elements.partialBackwardButton) elements.partialBackwardButton.addEventListener("click", function () { runPartialTrack("backward"); });
@@ -6510,15 +7190,13 @@
     return m ? parseInt(m[1], 10) : 0;
   }
 
-  function restoreSessionFromBanner() {
-    var candidate = state.sessionCandidate;
-    if (!candidate || !candidate.data || state.restoringSession || state.process || state.updateProcess) return;
-    var s = candidate.data;
+  function restoreSessionDataCore(s, options) {
+    options = options || {};
     state.restoringSession = true;
     renderSessionBanner();
-    setMessage("sessionRestoring");
+    if (options.onStart) options.onStart();
     var call = "AIPT_revalidateSessionContext(" + JSON.stringify(JSON.stringify(s.context)) + "," + JSON.stringify(state.language) + ");";
-    evalHost(call).then(function (response) {
+    return evalHost(call).then(function (response) {
       if (!response || !response.ok || !response.context) throw new Error((response && response.error) || t("sessionRestoreNoContext"));
       cancelPreview();
       state.context = response.context;
@@ -6576,13 +7254,403 @@
       drawOverlay();
       scheduleSessionSave();
       prepareSourcePreview(state.context);
-      setMessage("sessionRestored", "success", {count: state.groups.length});
+      if (options.onSuccess) options.onSuccess(state.groups.length);
+      return true;
     }).catch(function (error) {
       state.restoringSession = false;
       renderSessionBanner();
-      setRawMessage(error.message || String(error), "error");
+      var msg = error.message || String(error);
+      if (options.onError) options.onError(msg);
+      else setRawMessage(msg, "error");
       updateButtons();
+      return false;
     });
+  }
+
+  function restoreSessionFromBanner() {
+    var candidate = state.sessionCandidate;
+    if (!candidate || !candidate.data || state.restoringSession || state.process || state.updateProcess) return;
+    setMessage("sessionRestoring");
+    return restoreSessionDataCore(candidate.data, {
+      onSuccess: function (count) { setMessage("sessionRestored", "success", {count: count}); }
+    });
+  }
+
+  /* 1.0.19b: track offset, raw/final model view, model presets, session JSON export/import */
+
+  var MODEL_PRESETS = {
+    standard: {resolution: "512", cropRefine: false, smoothStart: true, smoothStartFrames: 14, blurSigma: 3, driftSensitivity: "medium"},
+    smallObject: {resolution: "512", cropRefine: true, smoothStart: true, smoothStartFrames: 14, blurSigma: 3, driftSensitivity: "high"},
+    fastPreview: {resolution: "256", cropRefine: false, smoothStart: false, smoothStartFrames: 0, blurSigma: 3, driftSensitivity: "low"},
+    complexScene: {resolution: "512", cropRefine: true, smoothStart: true, smoothStartFrames: 20, blurSigma: 4, driftSensitivity: "high"}
+  };
+
+  var MODEL_PRESET_HINT_KEYS = {
+    standard: "presetHintStandard",
+    smallObject: "presetHintSmallObject",
+    fastPreview: "presetHintFastPreview",
+    complexScene: "presetHintComplexScene",
+    custom: "presetHintCustom"
+  };
+
+  function groupOffsetXY(group) {
+    if (!group || !group.trackOffset) return [0, 0];
+    if (Array.isArray(group.trackOffset)) {
+      return [Number(group.trackOffset[0]) || 0, Number(group.trackOffset[1]) || 0];
+    }
+    return [Number(group.trackOffset.x) || 0, Number(group.trackOffset.y) || 0];
+  }
+
+  function formatOffsetValue(v) {
+    var n = Math.round((Number(v) || 0) * 10) / 10;
+    return String(n === 0 ? 0 : n);
+  }
+
+  function syncTrackOffsetInputs() {
+    if (!elements.trackOffsetX || !elements.trackOffsetY) return;
+    var group = activeGroup();
+    var off = groupOffsetXY(group);
+    var disabled = !group || !!state.process;
+    elements.trackOffsetX.disabled = disabled;
+    elements.trackOffsetY.disabled = disabled;
+    if (elements.trackOffsetResetButton) elements.trackOffsetResetButton.disabled = disabled;
+    if (typeof document !== "undefined" && document.activeElement !== elements.trackOffsetX) {
+      if (elements.trackOffsetX.value !== formatOffsetValue(off[0])) elements.trackOffsetX.value = formatOffsetValue(off[0]);
+    }
+    if (typeof document !== "undefined" && document.activeElement !== elements.trackOffsetY) {
+      if (elements.trackOffsetY.value !== formatOffsetValue(off[1])) elements.trackOffsetY.value = formatOffsetValue(off[1]);
+    }
+  }
+
+  function commitGroupTrackOffsetFromInputs(lightweight) {
+    var group = activeGroup();
+    if (!group || state.process || !elements.trackOffsetX || !elements.trackOffsetY) return;
+    var ox = Math.round((Number(elements.trackOffsetX.value) || 0) * 10) / 10;
+    var oy = Math.round((Number(elements.trackOffsetY.value) || 0) * 10) / 10;
+    group.trackOffset = {x: ox, y: oy};
+    state.activeGroupId = group.id;
+    drawOverlay();
+    drawCurrentPatch();
+    if (lightweight) {
+      if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+    } else {
+      updatePointDisplay();
+      updateButtons();
+    }
+  }
+
+  function resetGroupTrackOffset() {
+    if (elements.trackOffsetX) elements.trackOffsetX.value = "0";
+    if (elements.trackOffsetY) elements.trackOffsetY.value = "0";
+    commitGroupTrackOffsetFromInputs(false);
+  }
+
+  function syncRawModelSwitchUI() {
+    if (!elements.viewModelButton || !elements.viewFinalButton) return;
+    var raw = !!state.viewRawModel;
+    elements.viewModelButton.classList.toggle("is-active", raw);
+    elements.viewModelButton.setAttribute("aria-pressed", raw ? "true" : "false");
+    elements.viewFinalButton.classList.toggle("is-active", !raw);
+    elements.viewFinalButton.setAttribute("aria-pressed", raw ? "false" : "true");
+    var disabled = !state.context || !!state.process;
+    elements.viewModelButton.disabled = disabled;
+    elements.viewFinalButton.disabled = disabled;
+  }
+
+  function setRawModelView(raw) {
+    state.viewRawModel = !!raw;
+    syncRawModelSwitchUI();
+    drawOverlay();
+  }
+
+  function initModelPresetState() {
+    var sf = parseFloat(localStorage.getItem("aipt.smoothStartFrames"));
+    state.smoothStartFrames = isFinite(sf) && sf >= 0 && sf <= 120 ? sf : 14;
+    var bs = parseFloat(localStorage.getItem("aipt.blurSigma"));
+    state.blurSigma = isFinite(bs) && bs >= 1 && bs <= 10 ? bs : 3;
+    syncModelPresetUI();
+  }
+
+  function currentModelSettingsSnapshot() {
+    return {
+      resolution: elements.resolution ? elements.resolution.value : "512",
+      cropRefine: !!(elements.cropRefineCheckbox && elements.cropRefineCheckbox.checked),
+      smoothStart: !!(elements.smoothStartCheckbox && elements.smoothStartCheckbox.checked),
+      smoothStartFrames: Number(state.smoothStartFrames === undefined ? 14 : state.smoothStartFrames),
+      blurSigma: Number(state.blurSigma === undefined ? 3 : state.blurSigma),
+      driftSensitivity: elements.driftSensitivity ? elements.driftSensitivity.value : "medium"
+    };
+  }
+
+  function detectModelPreset() {
+    var cur = currentModelSettingsSnapshot();
+    var keys = Object.keys(MODEL_PRESETS);
+    for (var i = 0; i < keys.length; i++) {
+      var p = MODEL_PRESETS[keys[i]];
+      if (cur.resolution === p.resolution &&
+          cur.cropRefine === p.cropRefine &&
+          cur.smoothStart === p.smoothStart &&
+          Number(cur.smoothStartFrames) === Number(p.smoothStartFrames) &&
+          Number(cur.blurSigma) === Number(p.blurSigma) &&
+          cur.driftSensitivity === p.driftSensitivity) {
+        return keys[i];
+      }
+    }
+    return "custom";
+  }
+
+  function updateModelPresetHint(key) {
+    if (!elements.modelPresetHint) return;
+    elements.modelPresetHint.textContent = t(MODEL_PRESET_HINT_KEYS[key] || MODEL_PRESET_HINT_KEYS.custom);
+  }
+
+  function syncModelPresetUI() {
+    if (!elements.modelPresetSelect) return;
+    var detected = detectModelPreset();
+    elements.modelPresetSelect.value = detected;
+    updateModelPresetHint(detected);
+  }
+
+  function applyModelPreset(key) {
+    var p = MODEL_PRESETS[key];
+    if (!p) { syncModelPresetUI(); return; }
+    if (elements.resolution) {
+      elements.resolution.value = p.resolution;
+      localStorage.setItem("aipt.resolution", p.resolution);
+    }
+    if (elements.cropRefineCheckbox) {
+      elements.cropRefineCheckbox.checked = p.cropRefine;
+      localStorage.setItem("aipt.cropRefine", p.cropRefine ? "1" : "0");
+    }
+    if (elements.smoothStartCheckbox) {
+      elements.smoothStartCheckbox.checked = p.smoothStart;
+      localStorage.setItem("aipt.smoothStart", p.smoothStart ? "1" : "0");
+    }
+    if (elements.driftSensitivity) {
+      elements.driftSensitivity.value = p.driftSensitivity;
+      localStorage.setItem("aipt.driftSensitivity", p.driftSensitivity);
+    }
+    state.smoothStartFrames = p.smoothStartFrames;
+    state.blurSigma = p.blurSigma;
+    localStorage.setItem("aipt.smoothStartFrames", String(p.smoothStartFrames));
+    localStorage.setItem("aipt.blurSigma", String(p.blurSigma));
+    if (elements.modelPresetSelect) elements.modelPresetSelect.value = key;
+    updateModelPresetHint(key);
+  }
+
+  function buildSessionDiagnosticReport() {
+    var problems = {problemCount: 0, occludedCount: 0, jumpCount: 0, manualCount: 0, sampleFrames: []};
+    try {
+      if (window.AIPT_Multi && window.AIPT_Multi.collectProblems && state.context) {
+        var pr = window.AIPT_Multi.collectProblems(state.points, state.groups, state.context.sourceWidth, state.context.sourceHeight);
+        problems = {
+          problemCount: pr.problemCount || 0,
+          occludedCount: pr.occludedCount || 0,
+          jumpCount: pr.jumpCount || 0,
+          manualCount: pr.manualCount || 0,
+          sampleFrames: (pr.frames || []).slice(0, 120)
+        };
+      }
+    } catch (e) {}
+    return {
+      generatedAt: new Date().toISOString(),
+      panelVersion: CURRENT_VERSION,
+      userAgent: (typeof navigator !== "undefined" && navigator.userAgent) ? navigator.userAgent : "",
+      settings: {
+        resolution: elements.resolution ? elements.resolution.value : "",
+        device: elements.device ? elements.device.value : "",
+        frameEngine: elements.frameEngine ? elements.frameEngine.value : "",
+        cropRefine: !!(elements.cropRefineCheckbox && elements.cropRefineCheckbox.checked),
+        smoothStart: !!(elements.smoothStartCheckbox && elements.smoothStartCheckbox.checked),
+        smoothStartFrames: Number(state.smoothStartFrames),
+        blurSigma: Number(state.blurSigma),
+        driftSensitivity: elements.driftSensitivity ? elements.driftSensitivity.value : ""
+      },
+      source: state.context ? {
+        width: state.context.sourceWidth,
+        height: state.context.sourceHeight,
+        fps: state.context.sourceFrameRate,
+        path: state.context.sourcePath,
+        compName: state.context.compName,
+        layerName: state.context.layerName
+      } : null,
+      trim: {minFrame: minFrame(), maxFrame: maxFrame()},
+      direction: state.direction,
+      counts: {
+        groups: state.groups.length,
+        points: state.points.length,
+        manualEdits: countSessionManualEdits(state.groups, state.points)
+      },
+      problems: problems
+    };
+  }
+
+  function setSessionFileRaw(text, type) {
+    state.sessionFileFeedback = {raw: String(text || ""), type: type || ""};
+    renderSessionFileFeedback();
+  }
+
+  function setSessionFileFeedback(key, type, params) {
+    state.sessionFileFeedback = {key: key, params: params || null, type: type || ""};
+    renderSessionFileFeedback();
+  }
+
+  function renderSessionFileFeedback() {
+    if (!elements.sessionFileStatus) return;
+    var fb = state.sessionFileFeedback;
+    var text = fb ? (fb.key ? t(fb.key, fb.params || undefined) : (fb.raw || "")) : "";
+    elements.sessionFileStatus.textContent = text;
+    elements.sessionFileStatus.className = "session-file-status" + (fb && fb.type ? " is-" + fb.type : "");
+  }
+
+  function syncSessionFileFeedback() {
+    renderSessionFileFeedback();
+  }
+
+  function syncSessionFileButtons() {
+    if (!elements.exportSessionFileButton && !elements.importSessionFileButton) return;
+    var busy = !!state.sessionFileBusy || state.restoringSession;
+    if (elements.exportSessionFileButton) {
+      elements.exportSessionFileButton.disabled = busy || !state.groups.length;
+    }
+    if (elements.importSessionFileButton) {
+      elements.importSessionFileButton.disabled = busy || !!state.process || !!state.updateProcess;
+    }
+  }
+
+  function sessionDefaultFileName() {
+    var base = (state.context && (state.context.layerName || state.context.compName)) || "track";
+    if (!base && state.context && state.context.sourcePath) base = String(state.context.sourcePath).split(/[\\/]/).pop();
+    base = String(base || "track").replace(/\.[^.]+$/, "").replace(/[\\/:*?"<>|\x00-\x1f]+/g, "_").trim() || "track";
+    var stamp = "";
+    try {
+      var d = new Date();
+      var pad = function (n) { return n < 10 ? "0" + n : String(n); };
+      stamp = d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes());
+    } catch (e) { stamp = String(Date.now()); }
+    return "OpenTrack-session-" + base.slice(0, 60) + "-" + stamp + ".json";
+  }
+
+  function validSessionFileData(data) {
+    return !!(data && data.format === 1 && data.context && data.context.sourcePath &&
+      Array.isArray(data.groups) && data.groups.length);
+  }
+
+  function exportSessionToJsonFile() {
+    if (state.sessionFileBusy) return Promise.resolve(false);
+    if (!state.groups.length) {
+      setSessionFileFeedback("sessionExportEmpty", "error");
+      return Promise.resolve(false);
+    }
+    var api = getNode();
+    if (!api || !api.fs || !isCEP) {
+      setSessionFileFeedback("sessionFileCEPOnly", "error");
+      return Promise.resolve(false);
+    }
+    state.sessionFileBusy = true;
+    syncSessionFileButtons();
+    setSessionFileFeedback("sessionExporting", "");
+    var dialogCall = "AIPT_sessionSaveFileDialog(" + JSON.stringify(sessionDefaultFileName()) + "," + JSON.stringify(state.language) + ");";
+    return evalHost(dialogCall).then(function (response) {
+      if (!response || response.cancelled) {
+        state.sessionFileBusy = false;
+        state.sessionFileFeedback = null;
+        renderSessionFileFeedback();
+        syncSessionFileButtons();
+        return false;
+      }
+      if (!response.ok || !response.path) throw new Error((response && response.error) || t("sessionFileDialogError"));
+      var payload = buildSessionPayload();
+      payload.diagnosticReport = buildSessionDiagnosticReport();
+      var json = JSON.stringify(payload);
+      api.fs.writeFileSync(response.path, json, "utf8");
+      var sizeKb = Math.max(1, Math.round(json.length / 1024));
+      var name = String(response.path).split(/[\\/]/).pop();
+      state.sessionFileBusy = false;
+      setSessionFileFeedback("sessionExportDone", "success", {file: name, size: sizeKb});
+      syncSessionFileButtons();
+      return true;
+    }).catch(function (error) {
+      state.sessionFileBusy = false;
+      setSessionFileRaw((error && error.message) ? error.message : String(error), "error");
+      syncSessionFileButtons();
+      return false;
+    });
+  }
+
+  function importSessionFromJsonFile() {
+    if (state.sessionFileBusy || state.restoringSession || state.process || state.updateProcess) return Promise.resolve(false);
+    var api = getNode();
+    if (!api || !api.fs || !isCEP) {
+      setSessionFileFeedback("sessionFileCEPOnly", "error");
+      return Promise.resolve(false);
+    }
+    state.sessionFileBusy = true;
+    syncSessionFileButtons();
+    var openCall = "AIPT_sessionOpenFileDialog(" + JSON.stringify(state.language) + ");";
+    return evalHost(openCall).then(function (response) {
+      if (!response || response.cancelled) {
+        state.sessionFileBusy = false;
+        renderSessionFileFeedback();
+        syncSessionFileButtons();
+        return false;
+      }
+      if (!response.ok || !response.path) throw new Error((response && response.error) || t("sessionFileDialogError"));
+      var raw = api.fs.readFileSync(response.path, "utf8");
+      if (!raw || raw.length > 60 * 1024 * 1024) throw new Error(t("sessionImportBadFile"));
+      var data = null;
+      try { data = JSON.parse(raw); } catch (parseErr) { data = null; }
+      if (!validSessionFileData(data)) throw new Error(t("sessionImportBadFile"));
+      setSessionFileFeedback("sessionRestoring", "");
+      setMessage("sessionRestoring");
+      state.sessionFileBusy = false;
+      return restoreSessionDataCore(data, {
+        onSuccess: function (count) {
+          setSessionFileFeedback("sessionImportDone", "success", {count: count});
+          setMessage("sessionRestored", "success", {count: count});
+          syncSessionFileButtons();
+        },
+        onError: function (msg) {
+          setSessionFileRaw(msg, "error");
+          setRawMessage(msg, "error");
+          syncSessionFileButtons();
+        }
+      });
+    }).catch(function (error) {
+      state.sessionFileBusy = false;
+      setSessionFileRaw((error && error.message) ? error.message : String(error), "error");
+      syncSessionFileButtons();
+      return false;
+    });
+  }
+
+  function bind1019bFeatureEvents() {
+    if (elements.viewModelButton) elements.viewModelButton.addEventListener("click", function () { setRawModelView(true); });
+    if (elements.viewFinalButton) elements.viewFinalButton.addEventListener("click", function () { setRawModelView(false); });
+    if (elements.modelPresetSelect) {
+      elements.modelPresetSelect.addEventListener("change", function () {
+        var key = elements.modelPresetSelect.value;
+        if (key && key !== "custom") applyModelPreset(key);
+      });
+    }
+    [elements.resolution, elements.cropRefineCheckbox, elements.smoothStartCheckbox, elements.driftSensitivity].forEach(function (el) {
+      if (el) el.addEventListener("change", function () { syncModelPresetUI(); });
+    });
+    if (elements.trackOffsetX) {
+      elements.trackOffsetX.addEventListener("input", function () { commitGroupTrackOffsetFromInputs(true); });
+      elements.trackOffsetX.addEventListener("change", function () { commitGroupTrackOffsetFromInputs(false); });
+    }
+    if (elements.trackOffsetY) {
+      elements.trackOffsetY.addEventListener("input", function () { commitGroupTrackOffsetFromInputs(true); });
+      elements.trackOffsetY.addEventListener("change", function () { commitGroupTrackOffsetFromInputs(false); });
+    }
+    if (elements.trackOffsetResetButton) elements.trackOffsetResetButton.addEventListener("click", resetGroupTrackOffset);
+    if (elements.exportSessionFileButton) elements.exportSessionFileButton.addEventListener("click", function () { exportSessionToJsonFile(); });
+    if (elements.importSessionFileButton) elements.importSessionFileButton.addEventListener("click", function () { importSessionFromJsonFile(); });
+    syncModelPresetUI();
+    syncRawModelSwitchUI();
+    syncTrackOffsetInputs();
+    syncSessionFileButtons();
   }
 
   function deleteSessionCandidate() {
@@ -6621,6 +7689,183 @@
     setTimeout(maybeOfferSessionRestore, 6000);
   }
 
+  /* Manual edit removal (back to model) + Undo/Redo history for edits */
+
+  var manualEditHistory = {undo: [], redo: [], lastTime: 0, lastKey: ""};
+
+  function cloneManualMap(map) {
+    var out = {};
+    for (var k in (map || {})) if (Object.prototype.hasOwnProperty.call(map, k) && map[k] !== undefined) out[k] = map[k];
+    return out;
+  }
+
+  function captureManualEditSnapshot() {
+    var groups = {}, points = {};
+    (state.groups || []).forEach(function (g) {
+      groups[g.id] = cloneManualMap(g.manualPositions);
+    });
+    (state.points || []).forEach(function (p) {
+      points[p.id] = {x: p.x, y: p.y, frame: p.frame, manualFrames: cloneManualMap(p.manualFrames)};
+    });
+    return {frame: state.currentFrame, groups: groups, points: points};
+  }
+
+  function pushManualEditHistory(coalesceMs) {
+    var now = (typeof Date !== "undefined" && Date.now) ? Date.now() : 0;
+    var key = String(state.activeGroupId || "") + ":" + String(state.currentFrame);
+    var lastEntry = manualEditHistory.undo[manualEditHistory.undo.length - 1];
+    var shouldCoalesce = coalesceMs > 0 && (now - manualEditHistory.lastTime) < coalesceMs && manualEditHistory.lastKey === key && manualEditHistory.undo.length > 0 && !(lastEntry && lastEntry.kind);
+    manualEditHistory.lastTime = now;
+    manualEditHistory.lastKey = key;
+    if (shouldCoalesce) {
+      manualEditHistory.redo = [];
+      return;
+    }
+    manualEditHistory.undo.push(captureManualEditSnapshot());
+    if (manualEditHistory.undo.length > 80) manualEditHistory.undo.shift();
+    manualEditHistory.redo = [];
+    if (typeof updatePatchControls === "function") { try { updatePatchControls(); } catch (e) {} }
+  }
+
+  function cloneStructureData(value) {
+    return JSON.parse(JSON.stringify(value));
+  }
+
+  function captureStructureSnapshot(kind) {
+    return {
+      kind: kind || "structure",
+      frame: state.currentFrame,
+      groupsData: cloneStructureData(state.groups || []),
+      pointsData: cloneStructureData(state.points || []),
+      activeGroupId: state.activeGroupId || null,
+      groupSelection: (state.groupSelection || []).slice(),
+      addTargetGroupId: state.addTargetGroupId || null
+    };
+  }
+
+  function pushStructureUndoSnapshot() {
+    if (state.process) return;
+    manualEditHistory.undo.push(captureStructureSnapshot("structure"));
+    if (manualEditHistory.undo.length > 80) manualEditHistory.undo.shift();
+    manualEditHistory.redo = [];
+    manualEditHistory.lastTime = 0;
+    manualEditHistory.lastKey = "";
+  }
+
+  function applyManualEditSnapshot(snap) {
+    if (!snap) return;
+    if (snap.kind === "structure" && snap.groupsData && snap.pointsData) {
+      state.groups = cloneStructureData(snap.groupsData);
+      state.points = cloneStructureData(snap.pointsData);
+      state.activeGroupId = snap.activeGroupId || (state.groups[0] && state.groups[0].id) || null;
+      state.groupSelection = (snap.groupSelection || []).filter(function (id) { return !!findGroup(id); });
+      state.addTargetGroupId = snap.addTargetGroupId || null;
+      state.adjustPointId = null;
+      state.currentFrame = clamp(Math.round(Number(snap.frame) || minFrame()), minFrame(), maxFrame());
+      if (typeof updateTimeUI === "function") updateTimeUI();
+      updatePointDisplay();
+      updateButtons();
+      drawOverlay();
+      if (typeof drawCurrentPatch === "function") drawCurrentPatch();
+      if (typeof updatePatchControls === "function") updatePatchControls();
+      if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+      return;
+    }
+    (state.groups || []).forEach(function (g) {
+      if (Object.prototype.hasOwnProperty.call(snap.groups, g.id)) {
+        g.manualPositions = cloneManualMap(snap.groups[g.id]);
+        g.smoothedResult = null;
+        g.smoothHistory = [];
+      }
+    });
+    (state.points || []).forEach(function (p) {
+      var sp = snap.points[p.id];
+      if (sp) {
+        p.x = sp.x;
+        p.y = sp.y;
+        if (typeof sp.frame === "number") p.frame = sp.frame;
+        p.manualFrames = cloneManualMap(sp.manualFrames);
+      }
+    });
+    var targetFrame = clamp(Math.round(Number(snap.frame) || minFrame()), minFrame(), maxFrame());
+    state.currentFrame = targetFrame;
+    if (typeof updateTimeUI === "function") updateTimeUI();
+    updatePointDisplay();
+    updateButtons();
+    drawOverlay();
+    if (typeof drawCurrentPatch === "function") drawCurrentPatch();
+    if (typeof updatePatchControls === "function") updatePatchControls();
+    if (typeof startPatchFrameRender === "function" && typeof patchCachePlayer !== "undefined" && patchCachePlayer && patchCachePlayer.active) {
+      startPatchFrameRender(state.currentFrame);
+    }
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+  }
+
+  function undoManualEditHistory() {
+    if (!manualEditHistory.undo.length || state.process) {
+      setMessage("nothingToUndoManual", "");
+      return false;
+    }
+    var snap = manualEditHistory.undo.pop();
+    manualEditHistory.redo.push(snap.kind === "structure" ? captureStructureSnapshot("structure") : captureManualEditSnapshot());
+    applyManualEditSnapshot(snap);
+    setMessage("manualUndoDone", "");
+    return true;
+  }
+
+  function redoManualEditHistory() {
+    if (!manualEditHistory.redo.length || state.process) {
+      setMessage("nothingToRedoManual", "");
+      return false;
+    }
+    var snap = manualEditHistory.redo.pop();
+    manualEditHistory.undo.push(snap.kind === "structure" ? captureStructureSnapshot("structure") : captureManualEditSnapshot());
+    applyManualEditSnapshot(snap);
+    setMessage("manualRedoDone", "");
+    return true;
+  }
+
+  function clearManualEditsAtFrameAllGroups(frame, onlyGroupId) {
+    if (!state.context || state.process) return false;
+    var f = Math.round(Number(frame));
+    if (!isFinite(f)) return false;
+    var touched = false;
+    var groupsInScope = onlyGroupId ? (state.groups || []).filter(function (g) { return g.id === onlyGroupId; }) : (state.groups || []);
+    var pointsInScope = onlyGroupId ? (state.points || []).filter(function (p) { return p.groupId === onlyGroupId; }) : (state.points || []);
+    groupsInScope.forEach(function (g) {
+      if (g.manualPositions && g.manualPositions[f]) touched = true;
+    });
+    pointsInScope.forEach(function (p) {
+      if (p.manualFrames && p.manualFrames[f]) touched = true;
+    });
+    if (!touched) return false;
+    pushManualEditHistory(0);
+    groupsInScope.forEach(function (g) {
+      if (g.manualPositions && g.manualPositions[f]) {
+        delete g.manualPositions[f];
+        g.smoothedResult = null;
+        g.smoothHistory = [];
+      }
+    });
+    pointsInScope.forEach(function (p) {
+      if (p.manualFrames && p.manualFrames[f]) {
+        delete p.manualFrames[f];
+      }
+      if (p.result && p.result.tracks && p.result.tracks[0] && p.result.tracks[0].manual) {
+        var idx = window.AIPT_Multi.positionIndex(p.result, f);
+        if (idx >= 0) p.result.tracks[0].manual[idx] = false;
+      }
+    });
+    updatePointDisplay();
+    updateButtons();
+    drawOverlay();
+    if (typeof drawCurrentPatch === "function") drawCurrentPatch();
+    if (typeof updatePatchControls === "function") updatePatchControls();
+    if (typeof scheduleSessionSave === "function") scheduleSessionSave();
+    setMessage("manualEditRemovedToModel", "success", {frame: f - minFrame()});
+    return true;
+  }
+
   /* Unified diagnostic timeline */
 
   var diagTimelineCache = {key: "", canvas: null, info: null};
@@ -6645,6 +7890,23 @@
     }
   }
 
+  function diagnosticScopeGroups() {
+    var all = state.groups || [];
+    if (!all.length) return all;
+    var wantId = state.diagGroupId || state.activeGroupId || null;
+    if (!wantId) return all;
+    var chosen = null;
+    for (var i = 0; i < all.length; i++) {
+      if (all[i].id === wantId) { chosen = all[i]; break; }
+    }
+    if (!chosen) return all;
+    if (chosen.enabled) return [chosen];
+    var copy = {};
+    for (var k in chosen) copy[k] = chosen[k];
+    copy.enabled = true;
+    return [copy];
+  }
+
   function drawDiagnosticTimeline(problems) {
     var canvas = elements.diagnosticTimelineCanvas;
     if (!canvas || state.diagTimelineCollapsed) return;
@@ -6657,7 +7919,8 @@
     var span = Math.max(1, maxF - minF + 1);
 
     var anchorList = [], cutList = [];
-    state.groups.forEach(function (g) {
+    var scopeGroups = diagnosticScopeGroups();
+    scopeGroups.forEach(function (g) {
       if (!g.enabled) return;
       pointsForGroup(g.id).forEach(function (p) {
         if (p.enabled && Number(p.frame) >= minF && Number(p.frame) <= maxF) anchorList.push({frame: Number(p.frame), color: g.color || p.color || "#9699e6"});
@@ -6671,7 +7934,7 @@
       for (var k in map) if (map[k]) { h = (h * 31 + Number(k)) | 0; c++; }
       return c + ":" + h;
     }
-    var sig = [minF, maxF, cssW, dpr, mapHash(problems.occludedMap), mapHash(problems.jumpMap), mapHash(problems.manualMap),
+    var sig = [scopeGroups.map(function (g) { return g.id; }).join(","), minF, maxF, cssW, dpr, mapHash(problems.occludedMap), mapHash(problems.jumpMap), mapHash(problems.manualMap),
       anchorList.map(function (a) { return a.frame + ":" + a.color; }).join(","), cutList.join(",")].join("|");
 
     var pad = 3, innerW = Math.max(1, cssW - pad * 2), slot = innerW / span;
@@ -6763,6 +8026,25 @@
   function bindDiagnosticTimelineEvents() {
     var canvas = elements.diagnosticTimelineCanvas;
     updateDiagnosticTimelineCollapseUI();
+    if (elements.diagObjectSelect && !elements.diagObjectSelect.__otBound) {
+      elements.diagObjectSelect.__otBound = true;
+      elements.diagObjectSelect.addEventListener("change", function () {
+        var gid = elements.diagObjectSelect.value;
+        if (!gid) return;
+        state.diagGroupId = gid;
+        state.activeGroupId = gid;
+        state._diagLastActiveGroupId = gid;
+        if (typeof syncCardSelectionClasses === "function") syncCardSelectionClasses();
+        if (typeof updatePointDisplay === "function") updatePointDisplay();
+        if (typeof updateDiagnosticsUI === "function") updateDiagnosticsUI();
+        if (typeof updateButtons === "function") updateButtons();
+        drawOverlay();
+      });
+    }
+    if (elements.diagEditObjectButton && !elements.diagEditObjectButton.__otBound) {
+      elements.diagEditObjectButton.__otBound = true;
+      elements.diagEditObjectButton.addEventListener("click", function () { editDiagScopeObject(); });
+    }
     if (elements.diagnosticTimelineToggle) {
       elements.diagnosticTimelineToggle.addEventListener("click", function () {
         state.diagTimelineCollapsed = !state.diagTimelineCollapsed;
@@ -6791,9 +8073,10 @@
         var anchorsAt = 0;
         info.anchors.forEach(function (a) { if (a.frame === frame) anchorsAt++; });
         canvas.title = t("diagTimelineTip", {
-          frame: frame, anchors: anchorsAt,
+          frame: frame - minFrame(), anchors: anchorsAt,
           occ: info.occMap[frame] ? 1 : 0, jump: info.jumpMap[frame] ? 1 : 0, manual: info.manualMap[frame] ? 1 : 0
         });
+        if (info.manualMap[frame]) canvas.title += " · " + t("diagTimelineManualHint");
       }
       if (!state.diagTimelineDragging) return;
       pendingEvent = event;
@@ -6811,6 +8094,14 @@
       state.diagTimelineDragging = false;
       try { canvas.releasePointerCapture(event.pointerId); } catch (e) {}
     };
+    canvas.addEventListener("contextmenu", function (event) {
+      if (event && event.preventDefault) event.preventDefault();
+      if (typeof clearManualEditsAtFrameAllGroups !== "function") return;
+      var frame = diagTimelineFrameFromEvent(event);
+      var scope = diagnosticScopeGroups();
+      var onlyId = scope.length === 1 ? scope[0].id : null;
+      if (frame !== null) clearManualEditsAtFrameAllGroups(frame, onlyId);
+    });
     canvas.addEventListener("pointerup", endScrub);
     canvas.addEventListener("pointercancel", endScrub);
     canvas.addEventListener("pointerleave", function () {
@@ -6851,6 +8142,22 @@
         }
         if (didSomething) event.preventDefault();
         return;
+      }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+        var hk = String(event.code || "");
+        var isZ = hk === "KeyZ" || event.key === "z" || event.key === "Z" || event.key === "з" || event.key === "З";
+        var isY = hk === "KeyY" || event.key === "y" || event.key === "Y";
+        if (isZ || isY) {
+          if (!state.context || state.process) return;
+          event.preventDefault();
+          var doRedo = !!event.shiftKey || isY;
+          if (doRedo) {
+            if (typeof redoManualEditHistory === "function") redoManualEditHistory();
+          } else {
+            if (typeof undoManualEditHistory === "function") undoManualEditHistory();
+          }
+          return;
+        }
       }
       if (event.ctrlKey || event.metaKey || event.altKey || !state.context || state.process) return;
 
@@ -6894,7 +8201,7 @@
     [
       "refreshButton", "updateButton", "sourceStatus", "layerName", "compName", "sourceMeta", "sourceMetaFormat", "sourceMetaRange",
       "footageLoadingPanel", "footageLoadingDetail", "footageStepLayer", "footageStepCodec", "footageStepPreview", "footageStepVideo",
-      "viewerSection", "videoStage", "video", "overlay", "emptyState", "resetZoomButton", "playButton",
+      "viewerSection", "videoStage", "video", "exactVideoCanvas", "overlay", "emptyState", "resetZoomButton", "playButton",
       "previousButton", "nextButton", "timeLabel", "frameSlider", "frameLabel",
       "pointLabel", "pointList", "pointModeHint", "addPointModeButton", "importTrackButton", "adjustModeButton", "mergeGroupsButton",
       "showPathsCheckbox", "previousProblemButton", "nextProblemButton", "problemSummary", "applyButtonLabel",
@@ -6917,7 +8224,9 @@
       "lockViewButton", "patchLargeModal", "patchLargeBody", "patchLargeGroupLabel",
       "patchBackButton", "refineActionsBar", "refineApplyStatus", "refineApplyLayerButton", "refineCreateNullButton",
       "sessionBanner", "sessionBannerText", "sessionBannerSub", "sessionRestoreButton", "sessionDismissButton", "sessionDeleteButton",
-      "diagnosticTimeline", "diagnosticTimelineToggle", "diagnosticTimelineBody", "diagnosticTimelineCanvas", "diagTimelineCaret",
+      "diagnosticTimeline", "diagnosticTimelineToggle", "diagnosticTimelineBody", "diagnosticTimelineCanvas", "diagTimelineCaret", "diagAnchorCount",
+      "rawModelSwitch", "viewModelButton", "viewFinalButton", "diagObjectSelect", "diagEditObjectButton", "modelPresetSelect", "modelPresetHint",
+      "trackOffsetX", "trackOffsetY", "trackOffsetResetButton", "exportSessionFileButton", "importSessionFileButton", "sessionFileStatus",
       "startupOverlay", "startupDetail", "startupStepLayer",
       "startupStepCodec", "startupStepPreview", "startupStepVideo", "startupSkipButton"
     ].forEach(function (id) { elements[id] = byId(id); });
@@ -6941,8 +8250,10 @@
     );
 
     loadSettings();
+    if (typeof initModelPresetState === "function") initModelPresetState();
     elements.versionLabel.textContent = "v" + CURRENT_VERSION;
     bindEvents();
+    if (typeof bind1019bFeatureEvents === "function") bind1019bFeatureEvents();
     if (typeof installSessionPersistence === "function") installSessionPersistence();
     if (typeof installMainPanelHotkeys === "function") installMainPanelHotkeys();
     if (typeof bindDiagnosticTimelineEvents === "function") bindDiagnosticTimelineEvents();

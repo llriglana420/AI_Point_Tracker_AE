@@ -59,6 +59,23 @@
         '<button type="button" class="patch-edit-action-button" data-role="resetFrameBtn"></button>' +
       '</div>' +
       '<div class="patch-edit-hint" data-role="editHint" hidden></div>' +
+      '<div class="patch-diag-graph-wrap" data-role="diagGraphWrap">' +
+        '<div class="patch-diag-graph-head">' +
+          '<button type="button" class="patch-diag-graph-toggle" data-role="diagGraphToggle" aria-expanded="true">' +
+            '<span class="patch-diag-graph-caret" data-role="diagGraphCaret">▾</span>' +
+            '<span class="patch-diag-graph-title" data-role="diagGraphTitle"></span>' +
+          '</button>' +
+          '<span class="patch-diag-graph-legend">' +
+            '<i class="pg-swatch pg-x"></i><span>X</span>' +
+            '<i class="pg-swatch pg-y"></i><span>Y</span>' +
+            '<i class="pg-swatch pg-anc"></i><span data-role="dgAncLabel"></span>' +
+            '<i class="pg-swatch pg-occ"></i><span data-role="dgOccLabel"></span>' +
+            '<i class="pg-swatch pg-jmp"></i><span data-role="dgJumpLabel"></span>' +
+            '<i class="pg-swatch pg-man"></i><span data-role="dgManLabel"></span>' +
+          '</span>' +
+        '</div>' +
+        '<canvas class="patch-diag-graph-canvas" data-role="diagGraphCanvas" height="112"></canvas>' +
+      '</div>' +
       '<div class="patch-timeline-block">' +
         '<div class="patch-cache-bar" data-role="cacheBarWrap" hidden><i data-role="cacheBarFill"></i></div>' +
         '<input type="range" class="patch-big-timeline" data-role="timelineSlider" min="0" max="0" step="1" value="0">' +
@@ -107,6 +124,15 @@
       cacheBarWrap: el(container, "cacheBarWrap"),
       cacheBarFill: el(container, "cacheBarFill"),
       timelineSlider: el(container, "timelineSlider"),
+      diagGraphWrap: el(container, "diagGraphWrap"),
+      diagGraphTitle: el(container, "diagGraphTitle"),
+      diagGraphToggle: el(container, "diagGraphToggle"),
+      diagGraphCaret: el(container, "diagGraphCaret"),
+      diagGraphCanvas: el(container, "diagGraphCanvas"),
+      dgAncLabel: el(container, "dgAncLabel"),
+      dgOccLabel: el(container, "dgOccLabel"),
+      dgJumpLabel: el(container, "dgJumpLabel"),
+      dgManLabel: el(container, "dgManLabel"),
       prevBtn: el(container, "prevBtn"),
       nextBtn: el(container, "nextBtn"),
       playBtn: el(container, "playBtn"),
@@ -124,14 +150,18 @@
         if (handlers.onMode) handlers.onMode(button.getAttribute("data-patch-big-mode"));
       });
     });
+    function blurNode(node) { try { if (node && node.blur) node.blur(); } catch (e) {} }
     nodes.objectSelect.addEventListener("change", function () {
       if (handlers.onSelectObject) handlers.onSelectObject(nodes.objectSelect.value);
+      blurNode(nodes.objectSelect);
     });
     nodes.refSelect.addEventListener("change", function () {
       if (handlers.onReference) handlers.onReference(nodes.refSelect.value);
+      blurNode(nodes.refSelect);
     });
     nodes.refSourceSelect.addEventListener("change", function () {
       if (handlers.onRefSource) handlers.onRefSource(nodes.refSourceSelect.value);
+      blurNode(nodes.refSourceSelect);
     });
     nodes.opacitySlider.addEventListener("input", function () {
       if (handlers.onOpacity) handlers.onOpacity(Number(nodes.opacitySlider.value) / 100);
@@ -179,9 +209,32 @@
       }
       if (handlers.onScrubFrame) handlers.onScrubFrame(frame);
     });
-    nodes.timelineSlider.addEventListener("change", endScrub);
-    nodes.timelineSlider.addEventListener("pointerup", endScrub);
+    nodes.timelineSlider.addEventListener("change", function () { endScrub(); blurNode(nodes.timelineSlider); });
+    nodes.timelineSlider.addEventListener("pointerup", function () { endScrub(); blurNode(nodes.timelineSlider); });
     nodes.timelineSlider.addEventListener("keyup", endScrub);
+    var diagGraphCollapsed = false;
+    try { if (typeof localStorage !== "undefined" && localStorage.getItem("aipt.patchDiagGraphCollapsed") === "1") diagGraphCollapsed = true; } catch (e) {}
+    function applyDiagGraphCollapse() {
+      nodes.diagGraphCanvas.hidden = diagGraphCollapsed;
+      if (nodes.diagGraphWrap && nodes.diagGraphWrap.classList) nodes.diagGraphWrap.classList.toggle("is-collapsed", diagGraphCollapsed);
+      nodes.diagGraphToggle.setAttribute("aria-expanded", diagGraphCollapsed ? "false" : "true");
+      setText(nodes.diagGraphCaret, diagGraphCollapsed ? "▸" : "▾");
+      try { if (typeof localStorage !== "undefined") localStorage.setItem("aipt.patchDiagGraphCollapsed", diagGraphCollapsed ? "1" : "0"); } catch (e) {}
+    }
+    nodes.diagGraphToggle.addEventListener("click", function () {
+      diagGraphCollapsed = !diagGraphCollapsed;
+      applyDiagGraphCollapse();
+      if (handlers.onDiagGraphVisibility) handlers.onDiagGraphVisibility(!diagGraphCollapsed);
+    });
+    applyDiagGraphCollapse();
+    nodes.diagGraphCanvas.addEventListener("click", function (event) {
+      var range = nodes.diagGraphCanvas.__otRange || {minFrame: 0, maxFrame: 0};
+      var rect = nodes.diagGraphCanvas.getBoundingClientRect();
+      var width = rect.width || 360;
+      var ratio = Math.max(0, Math.min(1, ((event.clientX - rect.left) - 34) / Math.max(1, width - 44)));
+      var frame = Math.round(range.minFrame + ratio * (range.maxFrame - range.minFrame));
+      if (handlers.onDiagGraphSeek) handlers.onDiagGraphSeek(frame);
+    });
 
     var optionSignature = "";
     var objectSignature = "";
@@ -189,6 +242,7 @@
       container: container,
       refCanvas: nodes.refCanvas,
       curCanvas: nodes.curCanvas,
+      diagCanvas: nodes.diagGraphCanvas,
       stage: nodes.stage,
       update: function (snap, t) {
         snap = snap || {};
@@ -291,6 +345,12 @@
           Math.max(0, Math.round((snap.maxFrame || 0) - (snap.minFrame || 0))));
         setText(nodes.cacheLabel, snap.cacheText || "");
         setText(nodes.timelineHint, t("patchTimelineKeysHint"));
+        setText(nodes.diagGraphTitle, t("patchDiagGraphTitle"));
+        setText(nodes.dgAncLabel, t("diagLaneAnchorShort"));
+        setText(nodes.dgOccLabel, t("graphLegendOcc"));
+        setText(nodes.dgJumpLabel, t("graphLegendJump"));
+        setText(nodes.dgManLabel, t("graphLegendManual"));
+        nodes.diagGraphCanvas.__otRange = {minFrame: Number(snap.minFrame) || 0, maxFrame: Number(snap.maxFrame) || 0};
 
         var progress = Math.max(0, Math.min(1, Number(snap.cacheProgress) || 0));
         nodes.cacheBarWrap.hidden = !snap.cacheBarVisible;

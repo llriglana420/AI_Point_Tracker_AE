@@ -18,7 +18,7 @@ assert.ok(viewerIdx > workspaceIdx && viewerIdx < rightColIdx && actionsIdx > ri
   "Viewer stays in the workspace while the persistent action dock follows both columns");
 const rangeBarIdx = app.indexOf('className="track-range-bar"');
 const sliderIdx = app.indexOf('id="frameSlider"');
-const diagnosticsIdx = app.indexOf('className="viewer-diagnostics"');
+const diagnosticsIdx = app.indexOf('id="diagnosticTimeline"');
 assert.ok(rangeBarIdx > viewerIdx && rangeBarIdx < actionsIdx, "Range bar sits inside viewer section");
 assert.ok(transportIdx < rangeBarIdx && rangeBarIdx < sliderIdx && sliderIdx < diagnosticsIdx && diagnosticsIdx < actionsIdx,
   "Range, timeline and diagnostics stay below preview; primary actions remain outside the scroll region");

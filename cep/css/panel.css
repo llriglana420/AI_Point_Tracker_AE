@@ -189,7 +189,7 @@ a.brand-author.is-link:hover, a.brand-author.is-link:focus-visible { color: var(
 .member-actions-group { display: inline-flex; align-items: center; gap: 4px; flex: 0 0 auto; margin-left: auto; }
 .member-action { min-width: 20px; min-height: 24px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; font-size: 10px; white-space: nowrap; flex: 0 0 auto; }
 .member-action:hover:not(:disabled) { color: var(--text); border-color: var(--line-strong); }
-.member-action.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-bright); }
+.member-action.is-active { border-color: #2fbf71; background: rgba(47, 191, 113, 0.16); color: #6ee7a4; }
 .object-card.is-add-target { border-color: var(--accent-bright); box-shadow: 0 0 0 1px rgba(59, 139, 255, 0.35); }
 .object-mode-row { margin-top: 8px; }
 .object-mode-select {
@@ -1487,3 +1487,164 @@ body.patch-large-open #patchLargeModal { display: flex; z-index: 910; }
 .diagnostic-timeline-body { padding: 0 4px 4px; }
 .diagnostic-timeline-body[hidden] { display: none; }
 .diagnostic-timeline-canvas { display: block; width: 100%; height: 52px; cursor: crosshair; touch-action: none; }
+
+/* 1.0.19b: raw/final switch, model presets, track offset, session JSON */
+.viewer-section .diagnostic-timeline { width: 100%; max-width: 512px; align-self: center; }
+.raw-model-switch {
+  display: inline-flex; align-items: center; gap: 2px; padding: 1px;
+  border: 1px solid var(--line); border-radius: 7px; background: var(--bg); flex-shrink: 0;
+}
+.raw-model-btn {
+  min-height: 22px; padding: 1px 9px; border: 0; border-radius: 5px;
+  background: transparent; color: var(--muted); font-size: 10.5px; cursor: pointer;
+}
+.raw-model-btn:hover:not(:disabled) { color: var(--text); }
+.raw-model-btn.is-active { background: var(--accent-soft); color: var(--accent-bright); }
+.raw-model-btn:disabled { opacity: 0.45; cursor: default; }
+.model-preset-row { display: flex; flex-direction: column; align-items: stretch; gap: 4px; margin: 0 0 4px; }
+.model-preset-row > span { color: var(--muted); font-size: 11px; }
+.model-preset-row select {
+  width: 100%; height: 26px; min-height: 26px; padding: 0 7px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--text); font-size: 11px;
+}
+.model-preset-hint { color: var(--muted); font-size: 10.5px; line-height: 1.35; margin: 3px 0 8px; }
+.track-options .track-offset-row { margin-top: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+.track-offset-reset { flex: 0 0 26px; width: 26px; height: 26px; padding: 0; }
+.session-file-section { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.session-file-hint { margin: 0 0 10px; color: var(--muted); font-size: 11px; line-height: 1.4; }
+.session-file-buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.session-file-btn {
+  flex: 1 1 130px; min-height: 30px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px;
+  background: var(--surface-raised, var(--bg)); color: var(--text); font-size: 11.5px; cursor: pointer;
+}
+.session-file-btn:hover:not(:disabled) { border-color: var(--accent); }
+.session-file-btn:disabled { opacity: 0.45; cursor: default; }
+.session-file-status { min-height: 14px; margin-top: 8px; font-size: 10.5px; line-height: 1.35; color: var(--muted); word-break: break-word; }
+.session-file-status:empty { display: none; }
+.session-file-status.is-success { color: var(--success); }
+.session-file-status.is-error { color: var(--error); }
+
+/* 1.0.19b revised unified diagnostics card */
+.viewer-section .diagnostic-timeline { width: 100%; max-width: 512px; align-self: center; margin-top: 6px; }
+.diag-timeline-title-group { display: inline-flex; align-items: center; gap: 9px; flex-wrap: nowrap; flex-shrink: 0; }
+.diag-timeline-frame { color: var(--muted); font-size: 11px; white-space: nowrap; }
+.diag-timeline-frame strong { color: var(--text); font-family: Consolas, monospace; font-weight: 600; }
+.diag-timeline-legend { display: flex; align-items: center; justify-content: flex-end; gap: 4px 7px; flex-wrap: wrap; }
+.diag-timeline-legend .diag-key { gap: 4px; font-size: 10px; white-space: nowrap; color: var(--muted); }
+.diag-key-count { color: var(--text); font-family: Consolas, monospace; font-weight: 600; font-size: 10px; }
+button.diag-key-btn {
+  padding: 2px 5px; border: 1px solid transparent; border-radius: 5px;
+  background: transparent; cursor: pointer; font-family: inherit; line-height: 1.2;
+}
+button.diag-key-btn:hover:not(:disabled) { background: var(--bg); border-color: var(--line); }
+button.diag-key-btn:disabled { opacity: 0.65; cursor: default; }
+.diag-timeline-total {
+  margin-left: 3px; padding-left: 8px; border-left: 1px solid var(--line);
+  color: var(--text); font-size: 10.5px; font-weight: 600; white-space: nowrap;
+}
+.diag-timeline-footer {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 4px 7px; border-top: 1px solid var(--line); background: var(--surface);
+}
+.diagnostic-timeline.is-collapsed .diag-timeline-footer { display: none; }
+.diag-timeline-footer .problem-navigation { display: flex; gap: 5px; }
+.diag-timeline-footer .problem-navigation button {
+  min-height: 24px; padding: 2px 8px; border: 1px solid var(--line); border-radius: 5px;
+  background: var(--bg); color: var(--text); font-size: 10.5px; cursor: pointer;
+}
+.diag-timeline-footer .problem-navigation button:hover:not(:disabled) { border-color: var(--accent); }
+.diag-timeline-footer .problem-navigation button:disabled { opacity: 0.45; cursor: default; }
+@media (max-width: 899px) {
+  .viewer-section #diagnosticTimeline { order: 6; width: 100%; max-width: 512px; align-self: center; }
+}
+
+/* Keep legend + total together on a single wrapped line on narrow panels */
+.diag-timeline-legend { flex: 0 0 auto; flex-wrap: nowrap; justify-content: flex-start; gap: 4px 7px; }
+.diag-timeline-legend .diag-key { gap: 3px; }
+button.diag-key-btn { padding: 2px 3px; }
+.diag-timeline-total { margin-left: 1px; padding-left: 7px; }
+.diagnostic-timeline-header { justify-content: space-between; }
+
+/* Compact narrow-header legend so it fits inside 336px card without clipping */
+.diag-timeline-legend { gap: 3px 6px; }
+button.diag-key-btn { padding: 2px 1px; }
+.diag-timeline-total { margin-left: 3px; padding-left: 0; border-left: 0; color: var(--accent-bright); }
+
+.diag-timeline-legend .diag-key { font-size: 9.5px; }
+
+.video-stage .exact-video-canvas {
+  position: absolute; inset: 0; display: block; width: 100%; height: 100%;
+  transform-origin: 0 0; pointer-events: none; background: #0d1117;
+}
+.video-stage .exact-video-canvas[hidden] { display: none; }
+.video-stage.is-empty .exact-video-canvas { visibility: hidden; }
+
+/* Track display switch in transport bar + object-scoped diagnostics footer */
+.transport > .time-label { margin-left: 6px; }
+.transport-raw-switch { margin-left: auto; flex-shrink: 0; }
+.transport-raw-switch .raw-model-btn { min-height: 28px; padding: 3px 11px; font-size: 11px; }
+@media (min-width: 900px) {
+  .transport-raw-switch { margin-left: 8px; }
+}
+.diag-object-tools { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 1 1 auto; }
+.diag-object-select {
+  max-width: 200px; min-width: 80px; flex: 0 1 auto; min-height: 24px; padding: 2px 6px;
+  border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--text); font-size: 10.5px;
+}
+.diag-object-select:disabled { opacity: 0.45; }
+.diag-edit-object-btn {
+  min-height: 24px; padding: 2px 10px; border: 1px solid var(--line-strong); border-radius: 5px;
+  background: var(--bg); color: var(--text); font-size: 10.5px; cursor: pointer; flex-shrink: 0;
+}
+.diag-edit-object-btn:hover:not(:disabled) { border-color: var(--accent); }
+.diag-edit-object-btn.is-active { border-color: #2fbf71; background: rgba(47, 191, 113, 0.16); color: #6ee7a4; }
+.diag-edit-object-btn:disabled { opacity: 0.45; cursor: default; }
+
+/* Compact arrow-only problem navigation, Adjust track diag graph and selector focus polish */
+.diag-timeline-footer .problem-navigation { flex-shrink: 0; }
+.diag-timeline-footer .problem-navigation button { min-width: 26px; padding: 2px 6px; font-size: 11px; line-height: 1.2; }
+.patch-diag-graph-wrap { margin: 6px 0 2px; border: 1px solid var(--line); border-radius: 8px; background: #0f131a; overflow: hidden; }
+.patch-diag-graph-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 4px 8px; border-bottom: 1px solid #1d2430; }
+.patch-diag-graph-title { font-size: 10.5px; font-weight: 600; color: var(--text); }
+.patch-diag-graph-legend { display: inline-flex; align-items: center; gap: 4px 8px; font-size: 9.5px; color: var(--muted); }
+.pg-swatch { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 2px; }
+.pg-swatch.pg-x { background: #ff6b6b; }
+.pg-swatch.pg-y { background: #5fd97a; }
+.pg-swatch.pg-occ { background: #e5484d; }
+.pg-swatch.pg-jmp { background: #f5a524; }
+.pg-swatch.pg-man { background: #ffd166; }
+.patch-diag-graph-canvas { display: block; width: 100%; height: 112px; cursor: pointer; }
+
+/* Cleaner object card rows and explicit anchor markers on graphs */
+.member-add-point.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-bright); }
+.member-merge-check {
+  display: inline-flex; align-items: center; gap: 3px; min-height: 24px; margin-right: 2px;
+  color: var(--muted); font-size: 10px; white-space: nowrap; cursor: pointer; user-select: none;
+}
+.member-merge-check input { margin: 0; }
+.pg-swatch.pg-anc { background: #9699e6; }
+
+/* Collapsible Adjust track diagnostics graph */
+.patch-diag-graph-toggle {
+  display: inline-flex; align-items: center; gap: 5px; padding: 0; border: 0;
+  background: transparent; color: var(--text); font: inherit; cursor: pointer;
+}
+.patch-diag-graph-toggle:hover .patch-diag-graph-title { color: var(--accent-bright); }
+.patch-diag-graph-caret { width: 10px; color: var(--muted); font-size: 10px; text-align: center; }
+.patch-diag-graph-canvas[hidden] { display: none; }
+.patch-diag-graph-wrap.is-collapsed .patch-diag-graph-head { border-bottom-color: transparent; }
+
+/* Object-level action bar above point rows (one per group, visible in collapsed card too) */
+.object-group-tools { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.group-add-point {
+  min-height: 25px; padding: 2px 10px; border: 1px solid var(--line-strong); border-radius: 6px;
+  background: var(--bg); color: var(--text); font-size: 10.5px; cursor: pointer; flex: 0 0 auto;
+}
+.group-add-point:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-bright); }
+.group-add-point.is-active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-bright); }
+.group-add-point:disabled { opacity: 0.45; cursor: default; }
+.group-merge-check {
+  display: inline-flex; align-items: center; gap: 4px; min-height: 25px;
+  color: var(--muted); font-size: 10.5px; white-space: nowrap; cursor: pointer; user-select: none;
+}
+.group-merge-check input { margin: 0; }

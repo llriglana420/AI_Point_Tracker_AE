@@ -39,7 +39,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-VERSION = "1.0.19a"
+VERSION = "1.0.19b"
 LANGUAGE = "ru"
 MESSAGES = {
     "ru": {
@@ -1065,7 +1065,8 @@ def run(args: argparse.Namespace) -> dict:
 
     blur_smooth_flag = not getattr(args, "no_blur_smooth", False)
     if blur_smooth_flag:
-        track_array, smooth_count = blur_aware_smooth(track_array, sharp_array, visible_array, anchor_index)
+        blur_sigma = max(1.0, min(10.0, float(getattr(args, "blur_sigma", 3.0) or 3.0)))
+        track_array, smooth_count = blur_aware_smooth(track_array, sharp_array, visible_array, anchor_index, sigma=blur_sigma)
         track_array[anchor_index] = points
         if smooth_count:
             emit("log", message=text("blur_smoothed_log", count=smooth_count))
@@ -1158,6 +1159,7 @@ def make_parser() -> argparse.ArgumentParser:
     parser.add_argument("--crop-size", type=int, default=0, help="Размер стороны кропа в пикселях исходника (0 — авто)")
     parser.add_argument("--drift-sensitivity", default="medium", choices=("off", "low", "medium", "high"), help="Чувствительность к медленному сползанию")
     parser.add_argument("--no-blur-smooth", action="store_true", help="Не сглаживать дрожание на размытых кадрах")
+    parser.add_argument("--blur-sigma", type=float, default=3.0, help="Окно сглаживания (сигма в кадрах) для кадров с потерей резкости, по умолчанию 3.0")
     return parser
 
 

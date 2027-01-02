@@ -29,7 +29,7 @@ assert.ok(overlayComponent.includes('event.key !== "Escape"'), "Overlay settings
 assert.ok(overlayComponent.includes('document.addEventListener("mousedown"'), "Overlay settings close on outside pointer input");
 assert.ok(overlayComponent.includes('window.addEventListener("scroll"'), "Overlay settings do not detach from their anchor during scroll");
 
-const viewerDiagnostics = app.slice(app.indexOf('className="viewer-diagnostics"'), app.indexOf('className="layout-col layout-col-right"'));
+const viewerDiagnostics = app.slice(app.indexOf('id="diagnosticTimeline"'), app.indexOf('className="layout-col layout-col-right"'));
 assert.ok(!viewerDiagnostics.includes('id="overlayOpacitySlider"') && !viewerDiagnostics.includes('id="showPathsCheckbox"'),
   "Viewer diagnostics no longer contain the large overlay style block");
 
