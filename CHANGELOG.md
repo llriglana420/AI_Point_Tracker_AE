@@ -4,6 +4,39 @@
 
 ## Русский
 
+### [1.0.19] — 2027-01-02 (Stable)
+
+Стабильный релиз **1.0.19** в канал **Main** — восстановление сессий, экспорт/импорт проекта трека в JSON, перезапускаемая и точная ручная доработка траектории, расширенная диагностика, готовые пресеты модели и серия исправлений точности и интерфейса по итогам тестирования бет `1.0.19a` и `1.0.19b`. Объединяет в себя всё содержимое бет `1.0.19a` и `1.0.19b`:
+
+- **Восстановление сессии и перенос в JSON:**
+  - автосохранение групп, точек, результатов треков, ручных правок, сглаживания, диапазона I/O, направления, видимости линий и zoom/pan в `%LOCALAPPDATA%\OpenTrack\sessions\` (атомарная запись, последние 8 сессий, пустое состояние не затирает сохранённое); баннер «Сохранённая работа» с кнопками «Восстановить», «Скрыть», «Удалить», перепроверка слоя в After Effects и переподключение превью при необходимости;
+  - **экспорт и импорт сессии в JSON-файл** в «Настройках» («Сессия и диагностика») с диагностическим отчётом (версия панели, параметры модели, число объектов, правок, скачков и скрытых кадров) — перенос трека между проектами и удобный баг-репорт.
+- **Горячие клавиши главной панели** (привязаны к физическим клавишам, работают при русской раскладке): `Space` — плей/пауза, `←/→` — ±1 кадр (`Shift` — ±10), `I`/`O` — начало/конец диапазона, `N` — следующая проблема (`Shift+N` — предыдущая), `A` — добавить точку, `E` — окно правки трека, `Esc` — выйти из режима правки / поставить на паузу; защита от срабатывания в текстовых полях, модальных окнах и с `Ctrl`/`Alt`.
+- **Переработанная карточка «Диагностика» под превью:**
+  - единая лента дорожек (опоры в цветах объектов, скрытия и скачки, ручные правки, склейки, playhead, скраббинг кликом/тягой, сворачивание);
+  - **выбор объекта диагностики**: лента, счётчики «Опоры / Скрытие / Скачок / Правка», «Проблем: N» и компактные переходы `←` / `→` (а также клики по легенде) показывают только выбранный объект; номер текущего кадра стоит рядом с названием;
+  - кнопка **«Правка»** рядом с выбором объекта включает быструю правку на текущем кадре и превращается в зелёную **«Завершить правку»**;
+  - **ПКМ по золотой правке** удаляет её и возвращает позицию модели (при выбранном объекте — только у него), **`Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y`)** отменяют и повторяют ручные правки;
+  - переключатель **«Модель / Итог»** вынесен в правый край строки транспорта (рядом с Play и таймкодом): одно нажатие сравнивает сырой выход нейросети с итоговой траекторией (правки, сглаживание и сдвиг).
+- **Окно точной правки (кнопка «Править track» / EN `Adjust track`):**
+  - добавлен **сворачиваемый график траектории и диагностики** над таймлайном: кривые X/Y, полоса скрытий/скачков/ручных правок, отметки склеек и **отдельные цветные засечки «Опоры»** (опорные кадры больше не смешиваются с ручными правками); клик по графику переходит к кадру; по умолчанию развёрнут, настройка запоминается;
+  - после переключения объекта, типа эталона или опоры в выпадающих списках **фокус снимается**, поэтому шаг по кадрам `Ctrl + ←/→` (±1 кадр, `Ctrl + Shift + ←/→` — ±10 кадров), стрелки в режиме правки (сдвиг точки на 1 пикс., `Shift` — 10) и `Ctrl+Z` сразу работают, а не меняют значение списка;
+  - текст кнопки завершения всегда явный: «Закончить правку» на строке точки («Завершить правку» в карточке «Диагностика»), «Закончить правки» в окне «Точная правка».
+- **Чистые карточки объектов и надёжная быстрая правка:**
+  - общие действия **`+ Точка`** и **чекбокс «В группу»** собраны в одну полоску **над строками точек** — не дублируются на каждой траектории и доступны без раскрытия карточки; «Объединить» объединяет отмеченные объекты;
+  - убраны редко используемые/дублирующие элементы: кнопка «Трек объекта» (пересчёт по выбранным галочкам делает общий «Отследить»), нижняя дублирующая «Правка», кнопка «Кадр» и чекбокс «Ключи Opacity»;
+  - **«Правка» у точки переносит на её кадр опоры** (раньше на чужом кадре можно было нечаянно сдвинуть сегмент другой опоры), подсвечивается зелёным текстом «Закончить правку»;
+  - **«Объединить» теперь отменяется через `Ctrl+Z`** (и повторяется через `Ctrl+Shift+Z` / `Ctrl+Y`) в правильной хронологии вместе с ручными правками.
+- **Пресеты модели и сдвиг трека (Track Offset):**
+  - 4 готовых пресета («Стандарт», «Мелкий объект», «Быстрое превью», «Сложная сцена») задают сразу разрешение (512/256), уточнение кропом (2-й проход), сглаживание старта (вкл/выкл и число кадров), чувствительность контроля сползания и сглаживание при потере резкости (`--blur-sigma`); если вручную изменить параметры так, что набор перестанет совпадать с пресетом, список сам переключится на «Свои настройки»;
+  - **«Сдвиг трека» X/Y** со сбросом сдвигает маршрут выбранного объекта на превью и во всех экспортах (Null и «Применить к слою»), сохраняя ручные правки относительно маршрута, и сохраняется в сессии.
+- **Исправления точности и стабильности:**
+  - **точное покадровое превью на паузе (сдвиг правки на 1 кадр в CEP):** встроенный `<video>` CEP на паузе мог показывать пиксели кадра N−1 при времени кадра N. На паузе панель и кропы окна правки читают точный кадр по номеру из фонового FFmpeg-процесса (индексация 1:1 с моделью), `<video>` используется только для живого Play, а клик правки применяется лишь после того, как точный кадр действительно на экране;
+  - **единая нумерация кадров:** в заголовке «Диагностики», всплывающих подсказках ленты и сообщениях об операциях везде указывается номер кадра от начала подрезки слоя (совпадает с ключами на таймлайне AE);
+  - **исправлен прогресс двухпроходного уточнения кропом:** отдельные заголовки проходов, монотонная полоса (0–50% и 50–100%), понятный процент прохода кропами вместо «шага X из 100», не сбрасывающаяся ETA;
+  - исправлено падение меню при выключении первого объекта галочкой и некорректная работа режима «Наложение» при сравнении кропов.
+- **Приведены в порядок названия локализации:** RU — «Править track», «Импорт track», «Сгладить (Smooth Track)», «Сгладить начало track»; EN — «Adjust track» (кнопка, заголовок окна и подсказки), «Import track», «Smooth track» без дублей.
+
 ### [1.0.19b] — 2027-01-02 (Beta)
 
 Вторая предварительная бета **1.0.19b** в канал **Beta** (на базе `1.0.19a` и стабильной **1.0.18**). Канал **Main** и стабильная `1.0.18` не меняются:
@@ -505,6 +538,19 @@ Beta с автоматическим перезапуском CEP-панели �
 - EXR использует базовое преобразование Linear → BT.709, а не настройки ACES/OCIO проекта After Effects.
 
 ## English
+
+### [1.0.19] — 2027-01-02 (Stable)
+
+Stable release **1.0.19** on the **Main** channel — session restore and JSON transfer, refined manual track editing with exact paused frames, expanded diagnostics, ready-made model presets and a broad UI polish based on the `1.0.19a` and `1.0.19b` betas. Includes everything from `1.0.19a` and `1.0.19b`:
+
+- **Session restore & JSON export/import:** automatic atomic session snapshots in `%LOCALAPPDATA%\OpenTrack\sessions\` (last 8 kept, never overwritten by an empty state) with a Restore / Dismiss / Delete banner that revalidates the AE layer; plus **session JSON export/import** in Settings with a diagnostic report (panel version, model settings, object/edit/jump/hidden counts).
+- **Main panel hotkeys** (physical-key based, layout-independent): `Space`, `←/→` (`Shift` = 10 frames), `I/O`, `N` (`Shift+N`), `A`, `E` (Adjust track), `Esc`, guarded in text fields and modals.
+- **Rebuilt Diagnostics card:** unified lane strip (anchors, occlusions/jumps, manual edits, scene cuts, playhead, scrubbing, collapse); **per-object selector** scoping the strip, legend counters, issue total and compact `←`/`→` navigation to that object; inline quick **Edit / Finish edit** button; **right-click** a gold edit to restore the model position and **`Ctrl+Z` / `Ctrl+Shift+Z` (`Ctrl+Y`)** undo/redo. **Model / Final** toggle now sits in the transport bar.
+- **Adjust track window:** new **collapsible X/Y & diagnostics graph** above the timeline (occlusion/jump/manual lanes, cuts, distinct colored **anchor ticks** separate from manual edits, click-to-seek, expanded by default and remembered); selectors release focus after switching object/reference/anchor so `Ctrl + ←/→` (±1 frame) and `Ctrl + Shift + ←/→` (±10 frames) stepping, edit-mode arrow nudges and `Ctrl+Z` work immediately; explicit finish-edit labels.
+- **Cleaner object cards & safe point editing:** group-level **`+ Point`** and merge checkbox on one bar above point rows (visible even when collapsed); removed redundant `Track object`, duplicate footer Edit, `Frame` button and Opacity keys checkbox; point-row **Edit jumps to its anchor frame** and turns into green «Finish edit»; **Merge groups is undoable with `Ctrl+Z`** (and redoable), interleaved chronologically with manual edits.
+- **Model presets & Track offset:** 4 presets (Standard, Small object, Fast preview, Complex scene) bundling resolution, crop refinement, start smoothing, drift control sensitivity and blur smoothing (`--blur-sigma`); manual parameter changes switch to Custom settings; **Track offset X/Y** with reset across preview and all exports, persisted in session.
+- **Accuracy & stability fixes:** exact FFmpeg-decoded frames on pause in panel preview and Adjust track (fixes CEP `<video>` painting frame N−1 pixels and shifting manual edits by 1 frame; edit clicks wait until the exact frame is displayed); unified frame numbering from layer trim start; fixed two-pass crop refinement progress; fixed menu collapse when disabling the first object and Overlay comparison behavior.
+- **Consistent labels:** EN `Adjust track`, `Import track`, `Smooth track` (duplicates removed); RU «Править track», «Импорт track», «Сгладить (Smooth Track)», «Сгладить начало track».
 
 ### [1.0.19b] — 2027-01-02 (Beta)
 

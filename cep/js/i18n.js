@@ -1003,6 +1003,26 @@
   };
 
   var releaseNotes = {
+    "1.0.19": {
+      ru: [
+        "Стабильный релиз 1.0.19 (канал Main) — объединяет всё проверенное в бетах 1.0.19a и 1.0.19b: сессии и перенос в JSON, горячие клавиши, переработанную диагностику, точную ручную правку и пресеты модели.",
+        "Восстановление сессии и перенос в JSON: автосохранение работы на диск и баннер «Сохранённая работа» с восстановлением в один клик; экспорт и импорт сессии в JSON-файл с диагностическим отчётом в «Настройках» («Сессия и диагностика»).",
+        "Горячие клавиши главной панели (работают и в русской раскладке): Space — плей/пауза, ←/→ — ±1 кадр (Shift — ±10), I/O — границы диапазона, N — следующая проблема (Shift+N — предыдущая), A — добавить точку, E — окно «Точная правка», Esc — выйти из правки или поставить на паузу.",
+        "Переработанная «Диагностика» под превью: единая лента дорожек, выбор объекта (лента, счётчики и переходы ←/→ — только по нему), кнопка быстрой «Правка» с зелёным «Завершить правку». ПКМ по золотой правке возвращает позицию модели, Ctrl+Z / Ctrl+Shift+Z отменяют и повторяют ручные правки и объединения групп. Переключатель «Модель / Итог» — в строке транспорта.",
+        "Чистые карточки объектов: общая полоска «+ Точка» и «В группу» над строками точек (видна и свёрнутой), убраны лишние кнопки «Кадр», «Трек объекта» и чекбокс «Ключи Opacity». «Правка» у точки переносит на кадр её опоры и становится зелёной «Закончить правку».",
+        "Окно точной правки («Править track» / EN «Adjust track»): сворачиваемый график X/Y и диагностики с отдельными засечками «Опоры» и переходом к кадру по клику; горячие клавиши работают сразу после смены объекта, эталона или опоры.",
+        "Пресеты модели и сдвиг трека: 4 готовых пресета («Стандарт», «Мелкий объект», «Быстрое превью», «Сложная сцена») и «Сдвиг трека» X/Y со сбросом. Исправлен сдвиг ручной правки на 1 кадр (точный кадр FFmpeg на паузе), единая нумерация кадров от начала подрезки слоя и плавный прогресс двух проходов уточнения кропом."
+      ],
+      en: [
+        "Stable 1.0.19 (Main channel) — combines everything verified in betas 1.0.19a and 1.0.19b: session restore and JSON transfer, hotkeys, rebuilt diagnostics, exact manual editing and model presets.",
+        "Session restore & JSON: automatic on-disk autosave with a Saved session banner for one-click restore, plus session JSON export/import with a diagnostic report in Settings (Session and diagnostics).",
+        "Main panel hotkeys (layout-independent, work on Russian keyboards too): Space — play/pause, Left/Right — ±1 frame (Shift — ±10), I/O — range bounds, N — next problem (Shift+N — previous), A — add point, E — Adjust track window, Esc — exit edit mode / pause.",
+        "Rebuilt Diagnostics card: unified lane strip, object selector (strip, counters and Left/Right navigation scoped to that object), inline quick Edit / Finish edit button. Right-click a gold edit to restore the model position; Ctrl+Z / Ctrl+Shift+Z undo/redo manual edits and group merges. Model / Final toggle sits in the transport bar.",
+        "Cleaner object cards: group-level + Point and In group bar above point rows (visible even when collapsed), redundant Frame / Track object buttons and Opacity keys checkbox removed. Point-row Edit jumps to its anchor frame and turns into green Finish edit.",
+        "Adjust track window: collapsible X/Y & diagnostics graph with distinct anchor ticks and click-to-seek; hotkeys work immediately after switching object, reference or anchor.",
+        "Model presets & track offset: 4 ready-made presets (Standard, Small object, Fast preview, Complex scene) and Track offset X/Y with reset. Fixed the 1-frame manual edit shift (exact FFmpeg frame on pause), unified frame numbering from layer trim start, and smooth monotonic two-pass progress."
+      ]
+    },
     "1.0.19b": {
       ru: [
         "Бета 1.0.19b — пресеты модели, переключатель «Модель / Итог», сдвиг трека и перенос сессии через JSON (канал Beta).",
@@ -1420,6 +1440,7 @@
   };
 
   var releaseDates = {
+    "1.0.19": "2027-01-02",
     "1.0.19b": "2027-01-02",
     "1.0.19a": "2027-01-01",
     "1.0.18": "2027-01-01",
