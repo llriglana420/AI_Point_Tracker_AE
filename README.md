@@ -187,7 +187,7 @@ Wide panels (~900 px+) use two columns; narrow docks stack into a clean single v
 
 ### Recommended — `OpenTrack-Setup.exe` wizard
 
-1. Open the [latest release](https://github.com/llriglana420/Open_tracker_AE/releases/latest) and download **`OpenTrack-Setup-v1.0.18.exe`** (or [direct download v1.0.18](https://github.com/llriglana420/Open_tracker_AE/releases/download/v1.0.18/OpenTrack-Setup-v1.0.18.exe)).
+1. Open the [latest release](https://github.com/llriglana420/Open_tracker_AE/releases/latest) and download **`OpenTrack-Setup-v1.0.19.exe`** (or [direct download v1.0.19](https://github.com/llriglana420/Open_tracker_AE/releases/download/v1.0.19/OpenTrack-Setup-v1.0.19.exe)).
 2. **Close After Effects** and run the downloaded installer (**no administrator rights required**).
 3. Pick the engine mode: **Auto** (CUDA 12.8 if an NVIDIA GPU is present, CPU otherwise), **CUDA 12.8**, or **CPU only**. Keep "Install Python engine now" checked — the wizard downloads and verifies the runtime with a live progress bar and log window. Initial package download is ~**3 GB** for CUDA or ~**300 MB** for CPU (internet required).
 4. Restart After Effects and open **Window → Extensions → OpenTrack**.
@@ -203,7 +203,7 @@ Wide panels (~900 px+) use two columns; narrow docks stack into a clean single v
 <details>
 <summary><b>Alternative — ZIP archive install &amp; runtime details (click to expand)</b></summary>
 
-1. Download and extract **`OpenTrack-Setup-v1.0.18.zip`** from the release.
+1. Download and extract **`OpenTrack-Setup-v1.0.19.zip`** from the release.
 2. **Close After Effects** and run **`install.bat`** (or **`install-cuda.bat`** for a forced NVIDIA CUDA install). Force CPU with `install.bat --cpu`.
 3. Start After Effects and open **Window → Extensions → OpenTrack**.
 
@@ -224,7 +224,7 @@ OpenTrack updates itself straight from **GitHub Releases** — no manual zip cop
 - **Rollback** lists earlier releases allowed by your channel and restores them with the same safety checks. Your settings, checkpoint paths, language, and `venv` survive.
 - **What's new** opens once for a new version with **full version history** pinned below the current release (offline RU/EN archive), and reopens anytime from the Updates heading. Network is used **only** when you click — zero background calls.
 
-> **Already have OpenTrack 1.0.14 or 1.0.15b installed?** Version **1.0.16** completed the full migration to clean OpenTrack naming: extension ID `com.opentrack.panel`, folder `com.opentrack.panel`, runtime folder `%LOCALAPPDATA%\OpenTrack` and repository `Open_tracker_AE`. Download and run **`OpenTrack-Setup-v1.0.18.exe`** once: the installer (and `install.bat`) automatically moves our old `com.aipointtracker.panel` panel folder into a backup outside Adobe's `extensions` folder, so **Window → Extensions shows exactly one OpenTrack**. Your downloaded model weights (~2.5 GB in `~/.cache/tapnextpp`) are **not** downloaded again, and a working legacy Python runtime keeps working seamlessly while the clean runtime folder is prepared. Older releases on GitHub (`1.0.14`, `1.0.15a`, `1.0.15b`) remain available via GitHub's automatic repository redirects — note that their built-in updater cannot switch the extension ID by itself, so those versions should be upgraded by running the new `.exe` installer.
+> **Already have OpenTrack 1.0.14 or 1.0.15b installed?** Version **1.0.16** completed the full migration to clean OpenTrack naming: extension ID `com.opentrack.panel`, folder `com.opentrack.panel`, runtime folder `%LOCALAPPDATA%\OpenTrack` and repository `Open_tracker_AE`. Download and run **`OpenTrack-Setup-v1.0.19.exe`** once: the installer (and `install.bat`) automatically moves our old `com.aipointtracker.panel` panel folder into a backup outside Adobe's `extensions` folder, so **Window → Extensions shows exactly one OpenTrack**. Your downloaded model weights (~2.5 GB in `~/.cache/tapnextpp`) are **not** downloaded again, and a working legacy Python runtime keeps working seamlessly while the clean runtime folder is prepared. Older releases on GitHub (`1.0.14`, `1.0.15a`, `1.0.15b`) remain available via GitHub's automatic repository redirects — note that their built-in updater cannot switch the extension ID by itself, so those versions should be upgraded by running the new `.exe` installer.
 
 ---
 
